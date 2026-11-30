@@ -7,7 +7,7 @@ from sqlmodel import Session, select
 from sqlalchemy import func
 from ..topics import service as topics
 from ..topics.models import TopicWorkspace, TopicHandoff
-from ..research import service as research
+from ..research import lifecycle, service as research
 from ..research.models import ResearchCase, ResearchReport, ResearchClaim, ResearchSource, ShortScriptBrief
 from ..storage.models import Article, ArticleEventLink, Event, ScriptPackage, ScriptState, ScriptExport, VideoProduction, TaskRecord, utc_now_iso
 from ..storage.articles import lock_news
@@ -17,6 +17,14 @@ from ..tasks.control import TaskConflict
 from .models import ContentTask, ContentBinding, ContentRequest, ContentTaskTrash
 
 PHASES={'selection':'选题','research':'研究','creation':'创作','works':'作品'}
+
+
+WORKSPACE_STAGES = {'selection': '选题', 'research': '研究'}
+
+
+def display_stage(phase):
+    return 'selection' if phase == 'selection' else 'research'
+
 
 
 class Start(BaseModel):
@@ -251,6 +259,8 @@ def detail(s,key):
     cases=[];scripts=[]
     for b in bindings:
         if b.kind=='case':
+            if lifecycle.archive_state(s, b.ref)['deleted_at']:
+                continue
             case=s.get(ResearchCase,b.ref)
             if case:cases.append(dict(id=b.ref,title=case.title,cutoff=case.cutoff,
                 short=bool(s.get(ShortScriptBrief,b.ref))))
@@ -276,15 +286,15 @@ def detail(s,key):
         ResearchSource.case_id.in_(case_ids), ResearchSource.kind.notin_(('event_metadata','search_snippet')),
         ResearchSource.paragraphs_json.notin_(('', '[]')))).one() if case_ids else 0
     if reports:
-        materials.update(stage='report',label='已有研究报告',next_step='选择报告形成可编辑初稿，核对引用后继续创作。')
+        materials.update(stage='report',label='已有研究报告',next_step='在研究页阅读报告、核对引用或继续补充资料。')
     elif materials['research_readable']:
         materials.update(stage='readable',label='研究中已读取原文',next_step='在研究页核对已读来源与判断，整理研究报告。')
     trash=s.get(ContentTaskTrash,key)
-    result=dict(key=key,title=w.title,angle=w.angle,phase=task.phase,version=task.version,topic_revision=w.revision,
+    result=dict(key=key,title=w.title,angle=w.angle,phase=task.phase,stage=display_stage(task.phase),version=task.version,topic_revision=w.revision,
         trash_version=trash.version if trash else 0,
         event=task.event,watch=task.watch,watch_name=watch.name if watch else '',watch_deleted=watch_deleted,
         sources=selection['sources'],materials=materials,
-        pending_handoffs=[t for t in selection['tasks'] if not t['started']],
+        pending_handoffs=[t for t in selection['tasks'] if not t['started'] and not t['short']],
         updated=max(task.updated,w.updated_at),cases=cases,scripts=scripts,
         reports=[dict(id=r.report_id,case=r.case_id,title=r.title,version=r.version,cutoff=r.cutoff,completeness=r.completeness) for r in reports],
         exports=[dict(id=e.export_key,package=e.package_key,revision=e.revision,
@@ -324,6 +334,7 @@ def from_report(engine,storage,key,report_id,request_id,version):
         report=s.get(ResearchReport,report_id)
         if not report or not s.get(ContentBinding,stable_id(key,'case',report.case_id)):
             raise ValueError('研究报告不属于当前任务')
+        lifecycle.require_open(s, report.case_id)
         case=s.get(ResearchCase,report.case_id)
         ordered=list(dict.fromkeys(cid for section in json.loads(report.sections_json) for cid in section.get('claim_ids',[])))
         segments=[];omitted=[]
@@ -361,7 +372,7 @@ def related(s,*,event='',watch=''):
     stmt=stmt.where(visible_task(ContentTask.key))
     if event:stmt=stmt.where(ContentTask.event==event)
     if watch:stmt=stmt.where(ContentTask.watch==watch)
-    return [dict(key=t.key,title=w.title,phase=PHASES[t.phase]) for t,w in s.exec(stmt.order_by(ContentTask.updated.desc()).limit(20))]
+    return [dict(key=t.key,title=w.title,phase=WORKSPACE_STAGES[display_stage(t.phase)]) for t,w in s.exec(stmt.order_by(ContentTask.updated.desc()).limit(20))]
 
 
 def adopt(engine,kind,ref):

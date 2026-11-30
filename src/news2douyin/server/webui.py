@@ -92,7 +92,9 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
 
     @app.get('/scripts', response_class=HTMLResponse)
     def page_scripts(event_key: str = ''):
-        return RedirectResponse('/workbench?view=creation',303)
+        with session_scope(engine) as session:
+            scripts = script_workbench.list_scripts(session, event_key=event_key, limit=100)
+        return render('historical_scripts.html', active='scripts', scripts=scripts)
 
     @app.get('/events/{event_key}/generate', response_class=HTMLResponse)
     def page_generation(event_key: str):
@@ -103,12 +105,7 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
 
     @app.get('/scripts/{package_key}', response_class=HTMLResponse)
     def page_script(package_key: str):
-        from .workbench import owner
-        from ..workbench.service import sync
         with session_scope(engine) as session:
-            sync(session);session.commit()
-            task=owner(session,'script',package_key)
-            if task:return RedirectResponse(f'/workbench/{task}/creation?script={package_key}',303)
             script = script_call(script_workbench.script_detail, session, package_key)
         return render('script_editor.html', active='scripts', script=script)
 
@@ -129,10 +126,7 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
 
     @app.get('/scripts/{package_key}/video', response_class=HTMLResponse)
     def page_video_setup(package_key: str, from_task: str = ''):
-        from .workbench import owner
         with session_scope(engine) as session:
-            task=owner(session,'script',package_key)
-            if task and not from_task:return RedirectResponse(f'/workbench/{task}/creation?mode=video&script={package_key}',303)
             script = video_call(script_workbench.script_detail, session, package_key)
         previous = video_call(production_detail, engine, from_task) if from_task else None
         if previous and previous['package_key'] != package_key:
@@ -144,12 +138,6 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
 
     @app.get('/videos/{task_id}', response_class=HTMLResponse)
     def page_video_result(task_id: str):
-        from .workbench import owner
-        from ..storage.models import VideoProduction
-        with session_scope(engine) as session:
-            production=session.get(VideoProduction,task_id)
-            task=owner(session,'script',production.package_key) if production else None
-            if task:return RedirectResponse(f'/workbench/{task}/works?video={task_id}',303)
         video = video_call(production_detail, engine, task_id)
         return render('video_detail.html', active='videos', video=video)
 
@@ -340,6 +328,8 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
     register_georisk(app, engine, render)
     from .world_radar import register as register_world_radar
     register_world_radar(app, engine, render)
+    from .world_brief import register as register_world_brief
+    register_world_brief(app, engine, render)
     from .semantic_map import register as register_semantic_map
     register_semantic_map(app, engine, render)
     from .world_relations import register as register_world_relations

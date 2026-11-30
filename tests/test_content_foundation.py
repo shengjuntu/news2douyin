@@ -65,10 +65,10 @@ def test_event_task_report_to_script_and_provenance(tmp_path):
     assert len(task['sources'])==1 and task['event']=='e_a'
     assert c.post('/api/workbench',json=body).json()['key']==key
     assert c.post('/api/workbench',json=dict(body,angle='Different')).status_code==409
-    for stage in ('selection','research','creation','works'):
+    for stage in ('selection','research'):
         page=c.get('/workbench/'+key+'/'+stage)
         assert page.status_code==200,page.text
-        assert '内容任务阶段' in page.text and 'Explain the historical context' in page.text
+        assert '研究工作台阶段' in page.text and 'Explain the historical context' in page.text
     assert '形成选题' in c.get('/events/e_a').text
     assert 'Treaty signing' in c.get('/workbench').text
     assert c.get('/topics',follow_redirects=False).headers['location']=='/workbench'
@@ -90,7 +90,7 @@ def test_event_task_report_to_script_and_provenance(tmp_path):
     assert c.post('/api/workbench/'+key+'/from-report',json=request,headers={'Origin':'https://evil.example'}).status_code==403
     other=c.post('/api/workbench',json={'request_id':'content-request-2','title':'Other'}).json()['key']
     assert c.post('/api/workbench/'+other+'/from-report',json=request).status_code==422
-    assert c.get('/scripts/'+made.json()['package'],follow_redirects=False).headers['location']==made.json()['url']
+    assert c.get(made.json()['url'],follow_redirects=False).headers['location']=='/scripts/'+made.json()['package']
 
 
 @pytest.fixture

@@ -13,6 +13,7 @@ from ..workbench.service import candidate_material
 from ..world_radar.market import classify
 from . import service
 from .materials import original_body, source_document
+from .lifecycle import visible
 from .models import ResearchCase, ResearchReport, ResearchRun
 
 QUESTIONS = [
@@ -117,6 +118,7 @@ def create_case(engine, selection):
 def related(session, event_key):
     query = select(ResearchCase.case_id, ResearchCase.title, ResearchCase.active_run_id).where(
         ResearchCase.event_key == event_key,
+        visible(ResearchCase.case_id),
         json_text(ResearchCase.strategy_json, 'market_impact').is_not(None),
     ).order_by(ResearchCase.updated_at.desc(), ResearchCase.case_id).limit(5)
     result = []

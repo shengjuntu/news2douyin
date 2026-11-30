@@ -148,8 +148,8 @@ def material_status(sources):
     return dict(stage=stage, readable=readable, leads=leads, total=len(sources),
                 can_write_from_sources=bool(readable),
                 label={'readable':'已有可读材料', 'leads':'只有线索，待补原文', 'empty':'尚未选择材料'}[stage],
-                next_step={'readable':'可继续研究历史背景、核对不同来源，再进入创作。',
-                    'leads':'先补充原文与背景；事件元数据、榜单标题和摘要不能单独用来写稿。',
+                next_step={'readable':'可继续研究历史背景，核对不同来源。',
+                    'leads':'先补充原文与背景；再核对事件详情与各方报道。',
                     'empty':'先加入资料或线索，再开展补材和研究。'}[stage])
 
 
@@ -195,9 +195,17 @@ def detail(s, workspace_id):
             reply=json.loads(m.reply_json) if m.reply_json else None,
             read_count=len(json.loads(m.reads_json)),
             search_count=len(list(s.exec(select(TopicSearch.search_id).where(TopicSearch.run_id==m.run_id))))))
-    data['tasks'] = [dict(handoff_id=h.handoff_id,request_id=h.request_id,case_id=h.case_id,
-        action=json.loads(h.payload_json)['action'],started=bool(h.run_id),url=('/short-scripts/' if json.loads(h.payload_json).get('short_options') else '/research/')+h.case_id)
-        for h in s.exec(select(TopicHandoff).where(TopicHandoff.workspace_id == workspace_id).order_by(TopicHandoff.created_at.desc()))]
+    from ..research.lifecycle import visible
+    handoffs = s.exec(select(TopicHandoff).where(TopicHandoff.workspace_id == workspace_id,
+                      visible(TopicHandoff.case_id)).order_by(TopicHandoff.created_at.desc()))
+    data['tasks'] = []
+    for handoff in handoffs:
+        payload = json.loads(handoff.payload_json)
+        short = bool(payload.get('short_options'))
+        data['tasks'].append(dict(handoff_id=handoff.handoff_id, request_id=handoff.request_id,
+                                 case_id=handoff.case_id, action=payload['action'], short=short,
+                                 started=bool(handoff.run_id),
+                                 url=('/short-scripts/' if short else '/research/') + handoff.case_id))
     from ..workbench.models import ContentTask
     if s.get(ContentTask,workspace_id):
         for task in data['tasks']:
@@ -322,7 +330,11 @@ def handoff(engine,runtime,wid,payload):
             opts=dict(article_keys=[d['article_key'] for d in docs],output_language=value.output_language,
                 duration_sec=value.duration_sec,find_images=value.find_images if value.action=='materials' else False,
                 angle=w.angle,source_only=value.action=='short') if short else None
-            description='仅使用所选资料生成短稿' if value.action=='short' else '补充背景、核对关键问题、寻找配图线索并整理素材报告' if value.action=='materials' else '深入研究并保存有据报告'
+            description = {
+                'short': '仅使用所选资料生成短稿',
+                'materials': '补充背景、核对关键问题并整理素材报告',
+                'deep': '深入研究并保存有据报告',
+            }[value.action]
             language={'zh-CN':'简体中文','en':'English','ja':'日本語'}[value.output_language]
             goal=description+'。选题：'+w.title+'。角度：'+w.angle+'。用'+language+'交付。初始资料检索范围：'+w.scope_json
             if any(d.get('source_kind') == 'event_metadata' for d in docs):
@@ -332,7 +344,10 @@ def handoff(engine,runtime,wid,payload):
             if any(d.get('reconstruction') for d in docs):
                 goal+='。GDELT 片段重建材料待核，请读取出版方原文，核对动作、数字及引语后再引用。'
             if value.action=='materials' and not value.find_images:goal+='。本次不寻找配图，专注背景与来源核对。'
-            if value.action=='materials' and not short:goal+='。本次仅交付带引用的素材报告、缺口和配图所在页面线索，不生成脚本。配图是线索，不代表已授权或已下载。'
+            if value.action == 'materials' and value.find_images:
+                goal += '。寻找可核对的配图出处，记录原页面链接。'
+            if value.action == 'materials' and not short:
+                goal += '。交付带引用的素材报告，列出需要补充的证据。'
             prepared=dict(action=value.action,short_options=opts,documents=docs,
                 case_payload=dict(article_keys=[d['article_key'] for d in docs],title=w.title,goal=goal),
                 budget_override=dict(language=value.output_language,**(dict(max_searches=0,max_reads=0,max_minutes=5) if value.action=='short' else dict(max_searches=3,max_reads=6,max_minutes=5) if value.action=='materials' else {})))
@@ -341,6 +356,8 @@ def handoff(engine,runtime,wid,payload):
     from ..workbench.service import bind, require as require_task
     with Session(engine) as s:
         rs.locked(s)
+        if not s.get(TopicHandoff, hid):
+            raise KeyError('交接任务不存在')
         task,_=require_task(s,wid)
         from ..workbench.models import ContentBinding
         from ..extraction.schema import stable_id
@@ -359,12 +376,19 @@ def handoff(engine,runtime,wid,payload):
 
 
 def resume_handoff(engine,runtime,wid,hid):
-    with Session(engine) as s:
-        row=s.get(TopicHandoff,hid)
-        if not row or row.workspace_id!=wid:raise KeyError('交接任务不存在')
-        data=json.loads(row.payload_json)
-    opts=data['short_options']
-    prep=dict(request_key=hid,request_hash=rs.digest(opts),options=opts) if opts else None
-    rs.create_case(engine,data['case_payload'],preparation=prep,frozen_sources=data['documents'],fixed_case_id=row.case_id,budget_override=data['budget_override'])
-    runtime.enqueue(row.case_id,handoff_id=hid)
-    return dict(handoff_id=hid,case_id=row.case_id,url=f'/workbench/{wid}/research?case='+row.case_id)
+    from ..research.lifecycle import require_open
+
+    with Session(engine, expire_on_commit=False) as s:
+        rs.locked(s)
+        row = s.get(TopicHandoff, hid)
+        if not row or row.workspace_id != wid:
+            raise KeyError('交接任务不存在')
+        require_open(s, row.case_id)
+        data = json.loads(row.payload_json)
+        opts = data['short_options']
+        prep = dict(request_key=hid, request_hash=rs.digest(opts), options=opts) if opts else None
+        rs.create_case(engine, data['case_payload'], preparation=prep, frozen_sources=data['documents'],
+                       fixed_case_id=row.case_id, budget_override=data['budget_override'], session=s)
+        s.commit()
+    runtime.enqueue(row.case_id, handoff_id=hid)
+    return dict(handoff_id=hid, case_id=row.case_id, url=f'/workbench/{wid}/research?case='+row.case_id)

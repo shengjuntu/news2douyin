@@ -32,6 +32,12 @@ class ResearchCase(SQLModel, table=True):
     updated_at: str = Field(default_factory=utc_now_iso, index=True)
 
 
+class ResearchCaseTrash(SQLModel, table=True):
+    case_id: str = Field(primary_key=True)
+    version: int = 0
+    deleted_at: str = Field(default='', index=True)
+
+
 class ResearchRun(SQLModel, table=True):
     run_id: str = Field(primary_key=True)
     case_id: str = Field(index=True)

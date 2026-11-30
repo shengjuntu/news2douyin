@@ -1,59 +1,72 @@
 {% extends 'base.html' %}
-{% block title %}内容工作台 · news2douyin{% endblock %}
+{% block title %}研究工作台 · news2douyin{% endblock %}
 {% block content %}
 <div class="row" style="justify-content:space-between">
-  <h1>内容工作台</h1>
-  <a class="action-link" href="/workbench/new">＋ 新建选题</a>
+  <h1>研究工作台</h1>
+  <div class="row">
+    {% if view == 'selection' %}<a class="action-link" href="/workbench/new">＋ 新建选题</a>{% endif %}
+    <a href="/research/settings">研究设置</a>
+  </div>
 </div>
-<nav class="work-stages" aria-label="内容任务">
-  <a class="{{ 'on' if not view }}" href="/workbench">全部</a>
-  {% for key,label in phases.items() %}<a class="{{ 'on' if view==key }}" href="/workbench?view={{ key }}">{{ label }}</a>{% endfor %}
-  <a class="{{ 'on' if view=='history' }}" href="/workbench?view=history">历史成果</a>
-  <a class="{{ 'on' if view=='trash' }}" href="/workbench?view=trash">回收站</a>
+<nav class="work-stages" aria-label="研究工作台">
+  {% for key,label in phases.items() %}
+    <a class="{{ 'on' if view==key }}" href="/workbench?view={{ key }}" {% if view==key %}aria-current="page"{% endif %}>{{ label }}</a>
+  {% endfor %}
+  <a class="{{ 'on' if view=='trash' }}" href="/workbench?view=trash" {% if view=='trash' %}aria-current="page"{% endif %}>回收站</a>
 </nav>
 <form class="row work-actions">
   <input type="hidden" name="view" value="{{ view }}">
-  <input name="q" value="{{ q }}" placeholder="搜索内容任务" aria-label="搜索内容任务">
+  <input name="q" value="{{ q }}" placeholder="按标题搜索" aria-label="按标题搜索" maxlength="200">
   <button class="ghost">搜索</button>
 </form>
 <p id="work-message" class="desk-error" role="status"></p>
-{% if view=='history' %}
-  <p><a href="/videos">查看历史视频作品</a></p>
-  {% for h in historical %}
-  <article class="desk-pane">
-    <a href="{{ h.url }}">{{ h.title }}</a> <span class="badge">{{ '研究' if h.kind=='case' else '稿件' }}</span>
-    <button class="ghost" data-adopt-kind="{{ h.kind }}" data-adopt-ref="{{ h.id }}">继续这项工作</button>
-  </article>
-  {% else %}<p>暂无独立历史成果。</p>{% endfor %}
-{% else %}
 <div class="work-cards">
-  {% for t,w,trash in rows %}
-  <article class="card">
-    <span class="badge">{{ phases[t.phase] }}</span>
-    {% if view=='trash' %}
-      <h2>{{ w.title }}</h2>
-      <button type="button" class="ghost" data-work-trash="restore" data-work-key="{{ t.key }}"
-        data-work-trash-version="{{ trash.version }}" aria-label="恢复选题 {{ w.title }}">恢复</button>
-    {% else %}
-      <h2><a href="/workbench/{{ t.key }}">{{ w.title }}</a></h2>
-      {% if w.angle %}<p>{{ w.angle }}</p>{% endif %}
-      <p class="muted small">更新 {{ w.updated_at }}</p>
-      {% if t.phase=='selection' %}
-        <button type="button" class="ghost" data-work-trash="remove" data-work-key="{{ t.key }}"
-          data-work-trash-version="{{ trash.version if trash else 0 }}" aria-label="删除选题 {{ w.title }}">删除选题</button>
+  {% for case in cases %}
+    <article class="card">
+      {% if view=='trash' %}
+        <span class="badge">研究</span>
+        <h2>{{ case.title }}</h2>
+        <p class="muted small">归档于 {{ case.deleted_at|local_ts('Asia/Shanghai') }}</p>
+        <div class="row">
+          <button type="button" class="ghost" data-case-action="restore" data-case-id="{{ case.id }}" data-case-version="{{ case.version }}">恢复</button>
+          <button type="button" class="ghost" data-case-action="purge" data-case-id="{{ case.id }}" data-case-version="{{ case.version }}">永久删除</button>
+        </div>
+      {% else %}
+        <h2><a href="/research/{{ case.id|urlencode }}">{{ case.title }}</a></h2>
+        <p class="muted small">更新于 {{ case.updated_at|local_ts('Asia/Shanghai') }}{% if case.running %} · 研究进行中{% endif %}</p>
+        <button type="button" class="ghost" data-case-action="archive" data-case-id="{{ case.id }}" data-case-version="{{ case.version }}">归档</button>
       {% endif %}
-    {% endif %}
-  </article>
-  {% else %}
-    {% if view=='trash' %}<p>回收站为空。</p>
-    {% else %}<p>暂无内容任务。<a href="/radar">查看雷达</a> · <a href="/focus">查看焦点</a></p>{% endif %}
+    </article>
+  {% endfor %}
+  {% for task,topic,trash in rows %}
+    <article class="card">
+      {% if view=='trash' %}
+        <span class="badge">选题</span>
+        <h2>{{ topic.title }}</h2>
+        <button type="button" class="ghost" data-work-trash="restore" data-work-key="{{ task.key }}"
+          data-work-trash-version="{{ trash.version }}" aria-label="恢复选题 {{ topic.title }}">恢复</button>
+      {% else %}
+        <h2><a href="/workbench/{{ task.key }}/selection">{{ topic.title }}</a></h2>
+        {% if topic.angle %}<p>{{ topic.angle }}</p>{% endif %}
+        <p class="muted small">更新于 {{ topic.updated_at|local_ts('Asia/Shanghai') }}</p>
+        {% if task.phase=='selection' %}
+          <button type="button" class="ghost" data-work-trash="remove" data-work-key="{{ task.key }}"
+            data-work-trash-version="{{ trash.version if trash else 0 }}" aria-label="删除选题 {{ topic.title }}">删除选题</button>
+        {% endif %}
+      {% endif %}
+    </article>
   {% endfor %}
 </div>
+{% if not cases and not rows %}
+  {% if q %}<p>没有匹配的记录。</p>
+  {% elif view=='trash' %}<p>回收站为空。</p>
+  {% elif view=='research' %}<p>暂无研究。<a href="/workbench?view=selection">从选题发起研究</a></p>
+  {% else %}<p>暂无选题。<a href="/radar">查看雷达</a> · <a href="/focus">查看焦点</a></p>{% endif %}
+{% endif %}
 <div class="row work-actions">
   {% if offset %}<a href="?view={{ view }}&q={{ q|urlencode }}&offset={{ [0,offset-40]|max }}">上一页</a>{% endif %}
-  {% if rows|length==40 %}<a href="?view={{ view }}&q={{ q|urlencode }}&offset={{ offset+40 }}">下一页</a>{% endif %}
+  {% if has_more %}<a href="?view={{ view }}&q={{ q|urlencode }}&offset={{ offset+40 }}">下一页</a>{% endif %}
 </div>
-{% endif %}
-<script src="/research-assets/workbench.js" defer></script>
-<script>for(const b of document.querySelectorAll('[data-adopt-ref]'))b.onclick=async()=>{b.disabled=true;try{const r=await fetch('/api/workbench/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({kind:b.dataset.adoptKind,ref:b.dataset.adoptRef})});const d=await r.json();if(!r.ok)throw Error(d.detail);location.href='/workbench/'+d.key;}catch(e){document.getElementById('work-message').textContent=e.message;b.disabled=false;}};</script>
+<script src="/research-assets/workbench.js?v=0.65.0" defer></script>
+<script src="/research-assets/research-archive.js?v=0.65.0" defer></script>
 {% endblock %}

@@ -1,5 +1,5 @@
 {% extends 'base.html' %}{% block title %}形成选题 · news2douyin{% endblock %}{% block content %}
-<a href="/workbench">← 内容工作台</a><h1>新建选题</h1>
+<a href="/workbench">← 研究工作台</a><h1>新建选题</h1>
 <form id="work-new" class="card desk-form"><label>选题标题<input name="title" maxlength="250" value="{{ title }}" required></label>
 <label>讲述角度或核心问题<textarea name="angle" rows="3" maxlength="1500"></textarea></label>
 {% if watch %}<p>来自焦点 {{ watch_name }}</p><div class="row"><label>材料起始日期<input type="date" name="date_from"></label><label>材料结束日期<input type="date" name="date_to"></label></div>{% endif %}

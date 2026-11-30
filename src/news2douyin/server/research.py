@@ -1,12 +1,13 @@
 """Research UI/API and stateless MCP Streamable HTTP endpoint."""
 import os
-from contextlib import contextmanager
 import hmac
 import json
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from fastapi import Form, Query, Request, HTTPException
+from pydantic import BaseModel, Field
+from typing import Literal
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from jinja2 import Environment, FileSystemLoader, select_autoescape
 from sqlmodel import Session, select
@@ -15,10 +16,15 @@ from starlette.staticfiles import StaticFiles
 
 from ..research.config import SettingsStore
 from ..research.models import ResearchCase, ResearchRun, ResearchSource
-from ..research import service as svc
+from ..research import lifecycle, service as svc
 from ..research.runtime import ResearchRuntime
 from ..research.rundesk import bootstrap, connection_check
 from ..research.tools import ResearchTools, tool_list
+
+
+class ArchiveRequest(BaseModel):
+    version: int = Field(ge=0)
+    action: Literal['archive', 'restore', 'purge']
 
 
 def call(fn, *args, **kwargs):
@@ -26,6 +32,8 @@ def call(fn, *args, **kwargs):
         return fn(*args, **kwargs)
     except KeyError:
         raise HTTPException(404, '研究资源不存在') from None
+    except lifecycle.ResearchConflict as exc:
+        raise HTTPException(409, str(exc)) from None
     except ValueError as exc:
         raise HTTPException(400, str(exc)[:1200]) from None
 
@@ -65,7 +73,7 @@ def register_research_routes(app, engine, storage_root):
     env = Environment(loader=FileSystemLoader(str(Path(__file__).parent / 'templates')), autoescape=select_autoescape(['html']))
 
     def page(name, **context):
-        return HTMLResponse(env.get_template(name).render(active='research', **context))
+        return HTMLResponse(env.get_template(name).render(active='workbench', **context))
 
     @app.get('/research/settings', response_class=HTMLResponse)
     def settings_page():
@@ -76,7 +84,7 @@ def register_research_routes(app, engine, storage_root):
         from urllib.parse import urlencode
         if article_key or event_key:
             return RedirectResponse('/workbench/new?'+urlencode(dict(article=article_key,event=event_key)),303)
-        return RedirectResponse('/workbench?view=history',303)
+        return RedirectResponse('/workbench?view=research',303)
 
     @app.get('/research/market-impact', response_class=HTMLResponse)
     def market_impact_page(event_key: str = Query('', max_length=160),
@@ -117,22 +125,20 @@ def register_research_routes(app, engine, storage_root):
         from .workbench import owner
         with Session(engine, expire_on_commit=False) as s:
             case = call(svc.require_case, s, case_id)
+            case_archive = lifecycle.archive_state(s, case_id)
+            if case_archive['deleted_at']:
+                return RedirectResponse('/workbench?view=trash', 303)
             task=owner(s,'case',case_id)
             if task:return RedirectResponse(f'/workbench/{task}/research?case={case_id}&mode=evidence',303)
             from ..desk.models import WatchReview, Watch
             from ..extraction.models import SurveyPacket
             packet = s.get(SurveyPacket,case_id)
             plan = json.loads(packet.data) if packet else None
-            continuous_key = (json.loads(case.strategy_json).get('focus_watch') or {}).get('watch')
-            if continuous_key:
-                watch = s.get(Watch, continuous_key)
-            else:
-                watch = s.exec(select(Watch).join(WatchReview, WatchReview.watch == Watch.key)
-                               .where(WatchReview.case_key == case_id)).first()
+            watch = s.exec(select(Watch).join(WatchReview, WatchReview.watch == Watch.key)
+                           .where(WatchReview.case_key == case_id)).first()
             from ..desk.focus_lifecycle import is_deleted
             if watch and is_deleted(s,watch.key):watch=None
-        return page('research_case.html', case_id=case_id, watch=watch, continuous_case=bool(continuous_key),
-                    event_key=case.event_key, plan=plan)
+        return page('research_case.html', case_id=case_id, watch=watch, event_key=case.event_key, plan=plan, case_archive=case_archive)
 
     @app.get('/api/research/settings')
     def read_settings():
@@ -143,34 +149,13 @@ def register_research_routes(app, engine, storage_root):
             if s.exec(select(ResearchRun).where(ResearchRun.status.in_(svc.ACTIVE))).first():
                 raise ValueError('有活动研究任务，请先停止后再修改研究环境')
 
-    @contextmanager
-    def guard_environment(previous, incoming):
-        from ..desk.focus_watch_models import FocusBotBinding
-        from ..storage.articles import lock_news
-        with Session(engine) as session:
-            lock_news(session, 'research-host-binding')
-            bound = session.exec(select(FocusBotBinding.watch).where(FocusBotBinding.owned.is_(True),
-                                  FocusBotBinding.host_url != incoming['rundesk_url']).limit(1)).first()
-            if bound:
-                raise ValueError('请先将焦点 ' + bound + ' 的持续研究交回本地，等候 RunDesk 确认后再更换地址。'
-                                 '若焦点在回收站中，请先恢复。')
-            changed = {k for k, value in incoming.items() if previous.get(k) != value}
-            if changed != {'rundesk_token'}:
-                if session.exec(select(ResearchRun.run_id).where(ResearchRun.status.in_(svc.ACTIVE)).limit(1)).first():
-                    raise ValueError('有活动研究任务，请先停止后再修改研究环境')
-            yield
-            session.commit()
-
     @app.put('/api/research/settings')
     async def update_settings(request: Request):
         same_origin(request)
         payload = await body(request)
-        if not payload.get('callback_url') and set(payload) <= {'rundesk_url', 'rundesk_token'} and payload.get('rundesk_token'):
-            current = settings.get()
-            payload.setdefault('rundesk_url', current['rundesk_url'])
-            payload['callback_url'] = current['callback_url']
+        call(ensure_idle)
         payload['callback_url'] = payload.get('callback_url') or os.getenv('NEWS2DOUYIN_PUBLIC_URL') or str(request.base_url).rstrip('/')
-        return await run_in_threadpool(call, settings.update, payload, guard=guard_environment)
+        return await run_in_threadpool(call, settings.update, payload)
 
     @app.post('/api/research/setup')
     def setup_research(request: Request):
@@ -199,7 +184,7 @@ def register_research_routes(app, engine, storage_root):
         with Session(engine, expire_on_commit=False) as s:
             result = []
             from ..topics.models import TopicWorkspace
-            for row in s.exec(select(ResearchCase).where(~ResearchCase.case_id.in_(select(TopicWorkspace.case_id))).order_by(ResearchCase.updated_at.desc()).limit(100)):
+            for row in s.exec(select(ResearchCase).where(~ResearchCase.case_id.in_(select(TopicWorkspace.case_id)), lifecycle.visible(ResearchCase.case_id)).order_by(ResearchCase.updated_at.desc()).limit(100)):
                 run = s.get(ResearchRun, row.active_run_id)
                 result.append(dict(case_id=row.case_id, title=row.title, goal=row.goal, updated_at=row.updated_at,
                                    status=run.status if run else 'draft'))
@@ -215,6 +200,13 @@ def register_research_routes(app, engine, storage_root):
     def get_case(case_id: str):
         with Session(engine, expire_on_commit=False) as s:
             return call(svc.detail, s, case_id)
+
+    @app.post('/api/research/cases/{case_id}/archive')
+    def archive_case(case_id: str, data: ArchiveRequest, request: Request):
+        same_origin(request)
+        if request.headers.get('sec-fetch-site') == 'cross-site':
+            raise HTTPException(403, '跨来源请求被拒绝')
+        return call(lifecycle.change, engine, case_id, data.version, data.action)
 
     @app.post('/api/research/cases/{case_id}/start')
     async def start_case(case_id: str, request: Request):
@@ -285,7 +277,7 @@ def register_research_routes(app, engine, storage_root):
             version = params.get('protocolVersion')
             result = {'protocolVersion': version if version in supported else '2025-03-26',
                       'capabilities': {'tools': {'listChanged': False}},
-                      'serverInfo': {'name': 'news2douyin-research', 'version': '0.65.0'}}
+                      'serverInfo': {'name': 'news2douyin-research', 'version': '0.67.0'}}
         elif method == 'ping':
             result = {}
         elif method == 'tools/list':

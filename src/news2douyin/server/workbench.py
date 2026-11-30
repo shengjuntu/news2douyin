@@ -7,10 +7,11 @@ from sqlmodel import Session, select
 from ..workbench import service as work
 from ..workbench.models import ContentTask, ContentBinding, ContentTaskTrash
 from ..topics.models import TopicWorkspace
-from ..research.models import ResearchCase, ShortScriptBrief
+from ..research.models import ResearchCase
+from ..research import lifecycle
 from ..extraction.models import SurveyPacket
 from ..desk.models import Watch
-from ..storage.models import Event, ScriptPackage
+from ..storage.models import Event
 from .research import same_origin
 from .tasks import task_call
 
@@ -40,30 +41,31 @@ def register(app,engine,storage,render):
         with Session(engine,expire_on_commit=False) as s:yield s
 
     @app.get('/workbench')
-    def listing(view:str='',q:str='',offset:int=Query(0,ge=0),s=Depends(db)):
-        stmt=(select(ContentTask,TopicWorkspace,ContentTaskTrash)
-            .join(TopicWorkspace,TopicWorkspace.workspace_id==ContentTask.key)
-            .outerjoin(ContentTaskTrash,ContentTaskTrash.task==ContentTask.key))
-        if view=='trash':
-            stmt=stmt.where(ContentTaskTrash.deleted_at!='').order_by(ContentTaskTrash.deleted_at.desc())
-        else:
-            stmt=stmt.where((ContentTaskTrash.task==None) | (ContentTaskTrash.deleted_at==''))
-        if view in work.PHASES:stmt=stmt.where(ContentTask.phase==view)
-        if q:stmt=stmt.where(TopicWorkspace.title.contains(q[:200]))
-        rows=s.exec(stmt.order_by(ContentTask.updated.desc(),ContentTask.key).offset(offset).limit(40)).all()
-        historical=[]
-        if view=='history':
-            from ..video.workbench import list_scripts
-            scripts=list_scripts(s,limit=100)
-            for item in scripts:
-                if not owner(s,'script',item['package_key']):
-                    historical.append(dict(kind='script',id=item['package_key'],title=item['title'] or item['package_key'],url='/scripts/'+item['package_key']))
-            for c in s.exec(select(ResearchCase).where(~ResearchCase.case_id.in_(select(TopicWorkspace.case_id)))
-                    .order_by(ResearchCase.created_at.desc()).limit(100)):
-                if not owner(s,'case',c.case_id):
-                    historical.append(dict(kind='case',id=c.case_id,title=c.title,url='/research/'+c.case_id))
-        return render('workbench.html',active='workbench',rows=rows,phases=work.PHASES,view=view,q=q,
-            offset=offset,historical=historical)
+    def listing(view: str = 'selection', q: str = Query('', max_length=200),
+                offset: int = Query(0, ge=0), s=Depends(db)):
+        if view in ('history', 'creation', 'works'):
+            return RedirectResponse('/workbench?view=research', 303)
+        if view not in ('selection', 'research', 'trash'):
+            view = 'selection'
+        q = q.strip()
+        cases = []
+        if view in ('research', 'trash'):
+            cases = lifecycle.listing(s, archived=view == 'trash', query=q, offset=offset, limit=41)
+        rows = []
+        if view != 'research':
+            stmt = (select(ContentTask, TopicWorkspace, ContentTaskTrash)
+                    .join(TopicWorkspace, TopicWorkspace.workspace_id == ContentTask.key)
+                    .outerjoin(ContentTaskTrash, ContentTaskTrash.task == ContentTask.key))
+            if view == 'trash':
+                stmt = stmt.where(ContentTaskTrash.deleted_at != '').order_by(ContentTaskTrash.deleted_at.desc())
+            else:
+                stmt = stmt.where(work.visible_task(ContentTask.key))
+            if q:
+                stmt = stmt.where(TopicWorkspace.title.contains(q, autoescape=True))
+            rows = s.exec(stmt.order_by(ContentTask.updated.desc(), ContentTask.key).offset(offset).limit(41)).all()
+        return render('workbench.html', active='workbench', rows=rows[:40], cases=cases[:40],
+                      phases=work.WORKSPACE_STAGES, view=view, q=q, offset=offset,
+                      has_more=len(cases) > 40 or len(rows) > 40)
 
     @app.get('/workbench/new')
     def new(event:str='',watch:str='',article:str='',digest_day:str=Query('',max_length=10),
@@ -136,7 +138,7 @@ def register(app,engine,storage,render):
         if work.is_trashed(s,key):
             return RedirectResponse('/workbench?view=trash',303)
         t,w=task_call(work.require,s,key);s.commit()
-        return RedirectResponse(f'/workbench/{key}/{t.phase}',303)
+        return RedirectResponse(f'/workbench/{key}/{work.display_stage(t.phase)}',303)
 
     @app.get('/workbench/{key}/{stage}')
     def workspace(key:str,stage:str,case:str='',script:str='',video:str='',mode:str='',s=Depends(db)):
@@ -144,31 +146,25 @@ def register(app,engine,storage,render):
         if work.is_trashed(s,key):
             return RedirectResponse('/workbench?view=trash',303)
         data=task_call(work.detail,s,key);s.commit()
-        context=dict(active='workbench',work=data,work_stage=stage,phases=work.PHASES)
-        if stage=='selection':
-            return render('topics.html',**context)
-        if stage=='research' and data['cases']:
-            cid=case or data['cases'][-1]['id']
-            if cid not in {c['id'] for c in data['cases']}:raise HTTPException(404,'研究不属于当前任务')
-            item=s.get(ResearchCase,cid)
-            packet=s.get(SurveyPacket,cid)
-            if s.get(ShortScriptBrief,cid) and mode!='evidence':
-                return render('short_scripts.html',case_id=cid,**context)
-            return render('research_case.html',case_id=cid,watch=s.get(Watch,data['watch']) if data['watch'] else None,
-                event_key=item.event_key,plan=json.loads(packet.data) if packet else None,**context)
-        if stage=='creation' and data['scripts']:
-            chosen=script or data['scripts'][-1]['id']
-            if chosen not in {p['id'] for p in data['scripts']}:raise HTTPException(404,'稿件不属于当前任务')
-            from ..video.workbench import script_detail
-            doc=task_call(script_detail,s,chosen)
-            if mode=='video':
-                from ..video.templates import catalog,scene_plan
-                from ..video.production import VideoOptions
-                return render('video_setup.html',script=doc,previous=None,
-                    scenes=scene_plan(doc,VideoOptions().model_dump()) if doc.get('document') else [],templates=catalog(),**context)
-            return render('script_editor.html',script=doc,**context)
-        if stage=='works' and video:
-            if video not in {v['id'] for v in data['videos']}:raise HTTPException(404,'视频不属于当前任务')
-            from ..video.production import production_detail
-            return render('video_detail.html',video=task_call(production_detail,engine,video),**context)
-        return render('workbench_stage.html',**context)
+        if stage in ('creation', 'works'):
+            # Old bookmarks can still open a specific historical asset on its own page.
+            if stage == 'creation' and script and script in {p['id'] for p in data['scripts']}:
+                return RedirectResponse(f'/scripts/{script}' + ('/video' if mode == 'video' else ''), 303)
+            if stage == 'works' and video and video in {v['id'] for v in data['videos']}:
+                return RedirectResponse(f'/videos/{video}', 303)
+            return RedirectResponse(f'/workbench/{key}/research', 303)
+        context = dict(active='workbench', work=data, work_stage=stage, phases=work.WORKSPACE_STAGES)
+        if stage == 'selection':
+            return render('topics.html', **context)
+        if case and lifecycle.archive_state(s, case)['deleted_at'] and owner(s, 'case', case) == key:
+            return RedirectResponse('/workbench?view=trash', 303)
+        if data['cases']:
+            cid = case or data['cases'][-1]['id']
+            if cid not in {c['id'] for c in data['cases']}:
+                raise HTTPException(404, '研究不属于当前选题')
+            item = s.get(ResearchCase, cid)
+            packet = s.get(SurveyPacket, cid)
+            return render('research_case.html', case_id=cid, case_archive=lifecycle.archive_state(s, cid),
+                          watch=s.get(Watch, data['watch']) if data['watch'] and not data['watch_deleted'] else None,
+                          event_key=item.event_key, plan=json.loads(packet.data) if packet else None, **context)
+        return render('workbench_stage.html', **context)

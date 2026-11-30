@@ -6,7 +6,7 @@
 </style>
 <div class="work-head"><div><h1 id="event-title">{{ view.title }}</h1><div class="work-counts muted small" id="event-counts"></div></div><div class="button-line"><a href="{{ back }}">← 返回{{ '原焦点' if back.startswith('/focus') else '焦点图谱' if back.startswith('/graphs') else '查找前因' if back.startswith('/radar/causes') else '事件雷达' }}</a><a class="action-link" href="/workbench/new?event={{ view.event_key|urlencode }}">形成选题</a><a href="/api/events/{{ view.event_key }}/evidence-export" download>导出证据包</a><button id="edit-event" class="ghost">编辑标题与摘要</button></div></div>
 {% include 'graph_status.html' %}
-{% if content_tasks %}<details class="card"><summary>相关选题与作品</summary>{% for t in content_tasks %}<p><a href="/workbench/{{ t.key }}">{{ t.title }}</a> · {{ t.phase }}</p>{% endfor %}</details>{% endif %}
+{% if content_tasks %}<details class="card"><summary>相关选题与研究</summary>{% for t in content_tasks %}<p><a href="/workbench/{{ t.key }}">{{ t.title }}</a> · {{ t.phase }}</p>{% endfor %}</details>{% endif %}
 <details class="card work-actions"><summary>相关事件图</summary><div data-knowledge-graph data-event="{{ view.event_key }}"></div></details>
 {% if view.sources or related_market %}
 <section class="card desk-gap" aria-label="市场研究">

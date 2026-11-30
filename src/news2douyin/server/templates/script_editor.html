@@ -15,7 +15,7 @@ button:disabled { opacity:.4; cursor:not-allowed; }
 #history-preview { white-space:pre-wrap; max-height:300px; }
 @media(max-width:850px) { .workspace { grid-template-columns:1fr; } header { flex-wrap:wrap; } nav { flex-wrap:wrap; } }
 </style>
-<div class="row" style="justify-content:space-between"><h1>脚本编辑</h1><div class="row">{% if script.event_key %}<a href="/events/{{ script.event_key }}">查看事件</a>{% endif %}<a href="/scripts/{{ script.package_key }}/video">制作视频</a>{% if work is not defined %}<a href="/workbench?view=history">历史成果</a>{% endif %}</div></div>
+<div class="row" style="justify-content:space-between"><h1>脚本编辑</h1><div class="row">{% if script.event_key %}<a href="/events/{{ script.event_key }}">查看事件</a>{% endif %}<a href="/scripts/{{ script.package_key }}/video">制作视频</a>{% if work is not defined %}<a href="/scripts">历史稿件</a>{% endif %}</div></div>
 <p class="muted small">{{ script.package_key }} · <span id="revision"></span> · <span id="status"></span> <span id="dirty"></span></p>
 <a class="small" href="/handoff">交接到外部制作工具</a>
 <div id="message" role="status" aria-live="polite"></div>

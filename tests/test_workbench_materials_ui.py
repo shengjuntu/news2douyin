@@ -27,7 +27,7 @@ def test_official_source_is_a_snapshot_with_a_real_radar_return(research):
     assert '/articles/gdelt_event' not in page.text
     assert '事件线索快照，尚无原文' in page.text
     assert 'data-work-source="topic-source-official-90001"' in page.text
-    assert 'id="topic-short" class="ghost" disabled' in page.text
+    assert 'id="topic-short"' not in page.text
     assert 'id="work-source-translate"' in page.text
     assert 'id="topic-source-translate"' in page.text
     data=client.get('/api/workbench/'+key).json()
@@ -35,7 +35,7 @@ def test_official_source_is_a_snapshot_with_a_real_radar_return(research):
     assert data['materials']['can_write_from_sources'] is False
 
 
-def test_research_and_creation_offer_actionable_original_reading(research):
+def test_research_offers_actionable_original_reading(research):
     app, client, _ = research
     key, _, _ = selected_metadata(app)
     research_page=client.get('/workbench/'+key+'/research')
@@ -43,10 +43,9 @@ def test_research_and_creation_offer_actionable_original_reading(research):
     assert 'data-work-handoff="materials"' in research_page.text
     assert '补充原文与背景' in research_page.text
     assert 'data-work-handoff="deep"' in research_page.text
-    creation_page=client.get('/workbench/'+key+'/creation')
-    assert creation_page.status_code==200
-    assert '当前只有事件线索' in creation_page.text
-    assert 'data-work-handoff="materials"' in creation_page.text
+    legacy=client.get('/workbench/'+key+'/creation', follow_redirects=False)
+    assert legacy.status_code==303
+    assert legacy.headers['location']=='/workbench/'+key+'/research'
     # Reading a page is not a research submission.
     assert client.get('/api/topics/'+key).json()['tasks']==[]
 
@@ -63,9 +62,9 @@ def test_readable_materials_and_reports_have_distinct_next_steps(research):
     data=client.get('/api/workbench/'+key).json()
     assert data['materials']['stage']=='report'
     assert data['materials']['research_readable']==1
-    creation=client.get('/workbench/'+key+'/creation')
-    assert 'id="work-from-report"' in creation.text
-    assert '回到研究阶段，选择报告' not in creation.text
+    research_page=client.get('/workbench/'+key+'/research')
+    assert 'id="work-from-report"' not in research_page.text
+    assert '导出报告' in research_page.text
 
 
 def test_source_links_reject_untrusted_metadata_and_preserve_snapshot(research):

@@ -11,6 +11,7 @@
       <button type="button" data-world-view="events" aria-pressed="true">事件进展</button>
       <button type="button" data-world-view="signals" aria-pressed="false">报道升温</button>
       <button type="button" data-world-view="market" aria-pressed="false">商品研究线索</button>
+      <a id="world-brief-link" class="semantic-map-link" href="/radar/world/brief{% if world_filters.day != world_day %}?day={{ world_filters.day|default(world_day) }}{% endif %}">全球态势简报</a>
       <a class="semantic-map-link" href="/radar/world/semantic">语义地图</a>
     </div>
   </div>
@@ -58,5 +59,5 @@
   <noscript><p>请启用 JavaScript 查看地图。也可直接打开<a href="/radar?source=local">已整理事件</a>或<a href="/radar/georisk">地缘报道详情</a>。</p></noscript>
 </div>
 <script type="application/json" id="world-bootstrap">{{ {'today':world_day,'filters':world_filters|default({}),'categories':world_categories|default({}),'countries':world_countries|default({})}|tojson }}</script>
-<script src="/research-assets/world-radar.js?v=0.61.0" defer></script>
+<script src="/research-assets/world-radar.js?v=0.67.0" defer></script>
 {% endblock %}

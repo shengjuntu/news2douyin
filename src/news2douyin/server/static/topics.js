@@ -30,10 +30,10 @@
  }
  function controls(){
   const w=state.workspace,running=w?.messages?.some(m=>active.has(m.status));
-  for(const id of ['topic-title','topic-angle','topic-query','topic-period','topic-from','topic-to','topic-time','topic-kind','topic-language','topic-duration','topic-images','topic-write','new-topic-brief'])$(id).disabled=state.busy;
-  for(const id of ['topic-create','topic-list','topic-search','topic-save','topic-prev','topic-next','topic-short','topic-materials','topic-deep','topic-sync'])$(id).disabled=state.busy||(!w&&id!=='topic-create'&&id!=='topic-list');
+  for(const id of ['topic-title','topic-angle','topic-query','topic-period','topic-from','topic-to','topic-time','topic-kind','topic-language','new-topic-brief'])$(id).disabled=state.busy;
+  for(const id of ['topic-create','topic-list','topic-search','topic-save','topic-prev','topic-next','topic-materials','topic-deep','topic-sync'])$(id).disabled=state.busy||(!w&&id!=='topic-create'&&id!=='topic-list');
   if(w){$('topic-prev').disabled=state.busy||state.offset===0;$('topic-next').disabled=state.busy||state.offset+20>=state.total;}
-  let pending=null;try{pending=stored(pendingKey('message'));const creation=stored(pendingKey('create','new'));$('topic-create').textContent=creation?'确认上次选题创建':'新建选题 / 开始讨论';const task=stored(pendingKey('handoff'));for(const kind of ['short','materials','deep']){const button=$('topic-'+kind);const unavailable=!w?.sources?.length||(kind==='short'&&!w?.materials?.can_write_from_sources);button.disabled=state.busy||!w||!!task&&task.action!==kind||(!task&&unavailable);button.title=kind==='short'&&!w?.materials?.can_write_from_sources?'先补原文或研究；事件、榜单和摘要线索不能单独用来写稿':'';button.textContent=task?.action===kind?'确认上次任务请求':({short:'仅用所选资料写短稿',materials:w?.materials?.stage==='leads'?'补充原文与背景':'补充材料',deep:'深入研究'})[kind];}}catch(e){note('无法读取会话存储；请允许站点存储后重试。');}
+  let pending=null;try{pending=stored(pendingKey('message'));const creation=stored(pendingKey('create','new'));$('topic-create').textContent=creation?'确认上次选题创建':'新建选题 / 开始讨论';const saved=stored(pendingKey('handoff'));const task=saved?.action==='short'||saved?.write_script?null:saved;for(const kind of ['materials','deep']){const button=$('topic-'+kind);button.disabled=state.busy||!w||(task?task.action!==kind:!w.sources.length);button.textContent=task?.action===kind?'确认上次任务请求':({materials:w?.materials?.stage==='leads'?'补充原文与背景':'补充材料',deep:'深入研究'})[kind];}}catch(e){note('无法读取会话存储；请允许站点存储后重试。');}
   $('topic-send').textContent=pending?'确认上次消息':'发送';$('topic-send').disabled=state.busy||!w||(running&&!pending);$('topic-prompt').disabled=state.busy||!!pending;
   $('topic-stop').disabled=state.busy||!running;
  }
@@ -66,7 +66,7 @@
   if(candidateKey!==state.candidateKey){state.candidateKey=candidateKey;const box=$('topic-candidates');box.replaceChildren();if(!w.candidates.length)box.append(node('p','助手整理的候选会显示在这里。','muted'));
    for(const c of w.candidates){const card=node('article',undefined,'topic-card');card.append(node('h3',c.title),node('p',c.angle),node('p',c.summary,'muted'));if(c.gaps?.length)card.append(node('p','待补：'+c.gaps.join('；'),'muted small'));citations(card,c.source_ids);const adopt=node('button','采用为当前选题');adopt.onclick=action(async()=>{await save();const current=state.workspace;const d=await api('/api/topics/'+current.workspace_id,{revision:current.revision,title:c.title,angle:c.angle,scope:scope(),source_ids:c.source_ids},'PUT');applyFields(d);draw(d);note('已采用候选，接下来可继续讨论、补材或研究。');await refreshList();});card.append(adopt);box.append(card);}
   }
-  const taskKey=JSON.stringify(w.tasks);if(taskKey!==state.taskKey){state.taskKey=taskKey;const box=$('topic-tasks');box.replaceChildren();for(const t of w.tasks){const p=node('p'),a=node('a',({short:'短稿',materials:'材料补充',deep:'深入研究'})[t.action]+' · 查看任务');a.href=t.url;p.append(a);if(!t.started){const resume=node('button','继续提交原任务','ghost');resume.onclick=action(async()=>{await api('/api/topics/'+w.workspace_id+'/handoffs/'+t.handoff_id+'/resume',{});await refresh();});p.append(resume);}box.append(p);}}
+  const taskKey=JSON.stringify(w.tasks);if(taskKey!==state.taskKey){state.taskKey=taskKey;const box=$('topic-tasks');box.replaceChildren();for(const t of w.tasks){if(t.short || t.action==='short')continue;const p=node('p'),a=node('a',({materials:'材料补充',deep:'深入研究'})[t.action]+' · 查看任务');a.href=t.url;p.append(a);if(!t.started){const resume=node('button','继续提交原任务','ghost');resume.onclick=action(async()=>{await api('/api/topics/'+w.workspace_id+'/handoffs/'+t.handoff_id+'/resume',{});await refresh();});p.append(resume);}box.append(p);}}
   controls();
  }
  async function refreshList(){const rows=await api('/api/topics');const select=$('topic-list');select.replaceChildren(node('option','选择选题…'));select.firstChild.value='';for(const w of rows){const o=node('option',w.title);o.value=w.workspace_id;select.append(o);}if(state.workspace)select.value=state.workspace.workspace_id;return rows;}
@@ -97,11 +97,11 @@
    else $('topic-translation-status').textContent=d.error||'翻译未完成，可再次点击重试。';
   }catch(e){if(serial===state.sourceTranslationSerial)$('topic-translation-status').textContent=e.message;}finally{if(serial===state.sourceTranslationSerial)button.disabled=false;}
  };
- async function handoff(action){const wid=state.workspace.workspace_id;if(!stored(pendingKey('handoff'))){await save();}
-  const w=state.workspace;const result=await receipt('handoff',{revision:w.revision,request_id:uid(),action,output_language:$('topic-language').value,duration_sec:Number($('topic-duration').value),find_images:$('topic-images').checked,write_script:$('topic-write').checked},body=>api('/api/topics/'+wid+'/handoffs',body),wid);
+ async function handoff(action){const wid=state.workspace.workspace_id;const pending=stored(pendingKey('handoff'));if(pending?.action==='short'||pending?.write_script)sessionStorage.removeItem(pendingKey('handoff'));if(!stored(pendingKey('handoff'))){await save();}
+  const w=state.workspace;const result=await receipt('handoff',{revision:w.revision,request_id:uid(),action,output_language:$('topic-language').value,find_images:false,write_script:false},body=>api('/api/topics/'+wid+'/handoffs',body),wid);
   if(window.contentTask){location.href=result.url;return;}
   await refresh();note(result.pending?'任务已保存但尚未启动：'+result.error+'。请在任务列表继续提交原任务。':'任务已保存，点击任务链接查看进度。');const a=node('a','打开任务');a.href=result.url;$('topic-message').append(' ',a);}
- for(const kind of ['short','materials','deep'])$('topic-'+kind).onclick=action(()=>handoff(kind));
+ for(const kind of ['materials','deep'])$('topic-'+kind).onclick=action(()=>handoff(kind));
  let timer;async function poll(){try{if(!state.busy&&!state.loading&&!document.hidden){state.loading=true;await refresh();}}catch(e){note('暂时无法同步；已保存的请求和选题保留。');}finally{state.loading=false;timer=setTimeout(poll,3000);}}
  window.addEventListener('pagehide',()=>clearTimeout(timer));
  (async()=>{try{const rows=await refreshList(),wid=window.contentTask?.key||new URL(location.href).searchParams.get('workspace');if(wid)await open(wid);else if(rows.length)await open(rows[0].workspace_id);else controls();timer=setTimeout(poll,3000);}catch(e){note(e.message);}})();

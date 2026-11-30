@@ -29,9 +29,9 @@ def register_short_script_routes(app, engine, storage_root):
     def detail_page(case_id: str):
         with Session(engine) as s:
             call(require, s, case_id)
-            from .workbench import owner
-            task=owner(s,'case',case_id)
-            if task:return RedirectResponse(f'/workbench/{task}/research?case={case_id}',303)
+            from ..research.lifecycle import archive_state
+            if archive_state(s, case_id)['deleted_at']:
+                return RedirectResponse('/workbench?view=trash', 303)
         return HTMLResponse(env.get_template('short_scripts.html').render(active='short_scripts', case_id=case_id))
 
     @app.get('/api/short-scripts')

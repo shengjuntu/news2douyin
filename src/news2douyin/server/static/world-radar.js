@@ -459,6 +459,8 @@
   }
 
   async function load() {
+    select('world-brief-link').href = '/radar/world/brief' +
+      (day.value === bootstrap.today ? '' : '?' + new URLSearchParams({ day: day.value }));
     request?.abort();
     request = new AbortController();
     const pending = request;
