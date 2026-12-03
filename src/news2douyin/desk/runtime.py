@@ -11,6 +11,7 @@ from ..research import service as research
 from . import service as desk
 from .models import Watch, WatchEvent, WatchReview, RadarEntry
 from .graph import GraphMirror
+from .focus_monitor import Pulse
 from sqlalchemy.exc import DBAPIError
 
 log=logging.getLogger(__name__)
@@ -48,11 +49,16 @@ class DeskWorker:
         self.threads=[]
         self.graph_success_interval=_interval('NEWS2DOUYIN_GRAPH_SUCCESS_INTERVAL',.01,.005,1)
         self.graph_gc_tick=_interval('NEWS2DOUYIN_GRAPH_GC_TICK_SECONDS',2.,.5,60)
+        self.focus_scan_interval = _interval('NEWS2DOUYIN_FOCUS_SCAN_INTERVAL_SECONDS', 10., 1, 600)
+        self.focus_preview_interval = _interval('NEWS2DOUYIN_FOCUS_PREVIEW_INTERVAL_SECONDS', 5., 1, 600)
+        self.focus_scan_pulse = Pulse(self.focus_scan_interval)
+        self.focus_preview_pulse = Pulse(self.focus_preview_interval)
 
     def start(self):
         self.stop_event.clear()
         targets=[self.index_loop,self.read_loop,self.model_loop,self.graph_loop,
-                 self.focus_build_loop,self.focus_history_loop,self.focus_judge_loop,self.focus_event_graph_loop]
+                 self.focus_build_loop,self.focus_history_loop,self.focus_judge_loop,self.focus_event_graph_loop,
+                 self.focus_preview_loop]
         if self.storage_root is not None:
             targets.append(self.focus_lead_loop)
         for target in targets:
@@ -105,22 +111,36 @@ class DeskWorker:
 
     def focus_lead_loop(self):
         from .focus_leads import scan_step
-        self.focus_loop(lambda engine: scan_step(engine, self.storage_root, stop_event=self.stop_event), idle=10)
+        pulse = self.focus_scan_pulse
+        self.focus_loop(lambda engine: scan_step(engine, self.storage_root, stop_event=self.stop_event, phase=pulse.phase),
+                        idle=pulse.interval, busy=pulse.interval, name='focus scan', pulse=pulse)
 
-    def focus_loop(self,step,*,idle=3):
+    def focus_preview_loop(self):
+        from .focus_previews import step
+        pulse = self.focus_preview_pulse
+        self.focus_loop(lambda engine: step(engine, stop_event=self.stop_event, phase=pulse.phase),
+                        idle=pulse.interval, busy=pulse.interval, name='focus preview', pulse=pulse)
+
+    def focus_loop(self, step, *, idle=3, busy=.5, name="focus", pulse=None):
         failures=0
         while not self.stop_event.is_set():
+            if pulse is not None:
+                pulse.begin()
             try:
                 changed=step(self.engine)
                 failures=0
             except Exception as exc:
                 failures+=1
+                if pulse is not None:
+                    pulse.fail(exc)
                 # Retain durable checkpoints. An exception never triggers a
                 # second database write merely to log the same failure.
-                if conflict(exc):log.warning('topic worker database conflict; retrying')
-                else:log.warning('topic worker tick failed (%s)',type(exc).__name__)
+                if conflict(exc):log.warning('%s worker database conflict; retrying', name)
+                else:log.warning('%s worker tick failed (%s)', name, type(exc).__name__)
                 self.stop_event.wait(retry_delay(failures));continue
-            self.stop_event.wait(.5 if changed else idle)
+            if pulse is not None:
+                pulse.finish(changed)
+            self.stop_event.wait(busy if changed else idle)
 
     def model_loop(self):
         self.extract_loop(model=True)

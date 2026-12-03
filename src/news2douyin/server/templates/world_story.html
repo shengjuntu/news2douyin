@@ -1,0 +1,41 @@
+{% extends 'base.html' %}
+{% block title %}{{ story.title }} · 议题时间线{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/research-assets/world-radar.css?v=0.61.0">
+<section class="world-radar world-story">
+  <a href="{{ back }}">{{ '返回语义地图' if back.partition('?')[0] == '/radar/world/semantic' else '返回全球态势简报' if back.partition('?')[0] == '/radar/world/brief' else '返回世界态势' }}</a>
+  <h1>{{ story.title }}</h1>
+  <h2>时间线 <small>共 {{ story.total }} 项已整理进展</small></h2>
+  {% for row in story['items'] %}
+  <article class="world-event">
+    <p class="world-event-meta">{% if row.occurred_on %}发生 {{ row.occurred_on }}{% else %}发生日期待核{% endif %}
+      {% if row.observed_at %} · 收录 <time datetime="{{ row.observed_at }}">{{ row.observed_at|local_ts('Asia/Shanghai') }}</time>{% endif %}
+      {% if row.country %} · {{ geo.get(row.country, row.country) }}{% endif %}
+      {% if row.place %} · {{ row.place }}{% endif %}
+      {% if row.category_label %} · {{ row.category_label }}{% endif %}
+      {% if row.stage %} · {{ row.stage }}{% endif %}
+      {% if row.status == 'coded' %} · GDELT 自动编码{% endif %}</p>
+    <h3>{% if row.event_path and (row.event_path.startswith('/events/') or row.event_path.startswith('/organize?')) %}<a href="{{ row.event_path }}">{{ row.title }}</a>{% else %}{{ row.title }}{% endif %}</h3>
+    {% if row.sources %}
+    <details class="world-excerpt"><summary>查看报道与证据{% if row.sources_truncated %} · 最多显示 16 条原文版本{% endif %}</summary>
+      {% for report in row.sources %}
+      <p>{% if report.url %}<a href="{{ report.url }}" target="_blank" rel="noopener noreferrer">{{ report.title or '打开原文' }}</a>{% else %}{{ report.title }}{% endif %}
+         {% if report.archive_path %} · <a href="{{ report.archive_path }}">收录版本</a>{% endif %}</p>
+      {% if report.excerpt %}<blockquote>{{ report.excerpt }}</blockquote>{% endif %}
+      {% endfor %}
+    </details>
+    {% endif %}
+    <div class="world-actions"><a href="/radar/world/relations?progress={{ row.key|urlencode }}&amp;back={{ ('/radar/world/stories/' ~ story.id ~ '?page=' ~ page ~ '&back=' ~ back|urlencode)|urlencode }}">进展关系</a>
+    {% if row.relation_count %}<span class="badge">{{ row.relation_count }} 条</span>{% endif %}
+    {% if row.research_path %}<a class="world-research" href="{{ row.research_path }}">研究市场影响</a>{% endif %}</div>
+  </article>
+  {% endfor %}
+  {% if pages > 1 %}
+  <nav aria-label="时间线翻页" class="world-pagination">
+    {% if page > 1 %}<a href="{{ prev_url }}">上一页</a>{% endif %}
+    <span>第 {{ page }} / {{ pages }} 页</span>
+    {% if page < pages %}<a href="{{ next_url }}">下一页</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock %}

@@ -39,3 +39,13 @@ class SourcePreviewJob(SQLModel, table=True):
     requested_at: str = Field(default_factory=utc_now_iso)
     updated_at: str = Field(default_factory=utc_now_iso)
     finished_at: str = ''
+
+
+
+class FocusPreviewUpdate(SQLModel, table=True):
+    """Latest unacknowledged publication for an original source URL."""
+
+    __table_args__ = (Index('ix_focuspreviewupdate_queued', 'queued_at', 'key'),)
+    key: str = Field(primary_key=True)
+    generation: str
+    queued_at: str

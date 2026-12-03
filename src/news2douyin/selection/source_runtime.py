@@ -18,7 +18,7 @@ from ..storage.articles import identity_key,lock_news
 from ..storage.models import utc_now_iso
 from ..tasks.control import TaskConflict
 from .source_content import resolve_previews,source_url,usable_title,preview_hash,text,local_basis,MAX_TITLE,MAX_EXCERPT
-from .source_models import SourcePreview,SourcePreviewJob
+from .source_models import FocusPreviewUpdate,SourcePreview,SourcePreviewJob
 
 log=logging.getLogger(__name__)
 ACTIVE=('pending','running','failed')
@@ -112,6 +112,7 @@ class SourceContentWorker:
         self.enabled=os.getenv('NEWS2DOUYIN_SOURCE_CONTENT_ENABLED','1').lower() not in ('0','false','off','no')
         self.stop_event=Event();self.thread=None;self._step_lock=Lock();self._discover_at=0.
         self.state='idle' if self.enabled else 'disabled';self.error=''
+        self.last_discovery = {}
 
     @property
     def running(self):return bool(self.thread and self.thread.is_alive())
@@ -132,9 +133,12 @@ class SourceContentWorker:
         with Session(self.engine) as s:
             keys=s.exec(select(OfficialEvent.event_id).where(OfficialEvent.last_seen>=lower)
                 .order_by(OfficialEvent.last_seen.desc(),OfficialEvent.event_id.desc()).limit(60)).all()
-            if not keys:return False
+            if not keys:
+                self.last_discovery = dict(at=utc_now_iso(), events=0, urls=0, queued=0, existing=0, throttled=0)
+                return False
             urls,_=_event_urls(s,keys)
             result=_enqueue(s,urls,priority=100,active_limit=200);s.commit()
+        self.last_discovery = dict(at=utc_now_iso(), events=len(keys), urls=len(urls), **result)
         return bool(result['queued'])
 
     def _claim(self):
@@ -180,6 +184,8 @@ class SourceContentWorker:
                 title_origin=str(preview.get('title_origin') or '')[:40],excerpt_origin=str(preview.get('excerpt_origin') or '')[:40],
                 article_key=str(preview.get('article_key') or '')[:160],fetched_at=utc_now_iso())
             cached=s.get(SourcePreview,job['key']) or SourcePreview(key=job['key'],source_url=job['url'])
+            s.merge(FocusPreviewUpdate(key=job['key'], generation=uuid4().hex,
+                                      queued_at=value['fetched_at']))
             for name,val in value.items():setattr(cached,name,val)
             cached.content_hash=preview_hash(value);s.add(cached)
             current=resolve_previews(s,[job['url']])[job['url']]

@@ -8,7 +8,7 @@ import time
 from uuid import uuid4
 
 from redis.exceptions import RedisError
-from sqlalchemy import and_, or_, text
+from sqlalchemy import and_, or_
 from sqlalchemy.orm import defer
 from sqlmodel import Session, select
 
@@ -19,9 +19,9 @@ from .focus_events import bounds, build, has_linked_reports
 from .focus_lifecycle import require_active, visible_watch
 from .leases import acquire
 from .models import DeskMeta, Watch
+from .official_indexes import ensure_mention_index
 
 REFRESH = 30 * 60
-INDEX = 'ix_officialmention_focus_document_prefix'
 _GRAPH = re.compile(r'events_focus_[A-Za-z0-9_-]{1,100}_[a-f0-9]{32}')
 _WATCH = re.compile(r'[A-Za-z0-9_-]{1,100}')
 _LABELS = ('Event', 'SourceEvent', 'Article', 'ArticleLead', 'GdeltActor', 'GdeltPlace',
@@ -43,36 +43,6 @@ _PROPERTIES = {
                      'first_seen', 'first_feed', 'first_batch', 'first_row'),
     'GKG_MENTIONS': ('gkg_record', 'feed', 'batch', 'row', 'gkg_source', 'archive_sha256', 'raw_sha256'),
 }
-_INDEX_LOCK = 67451157019
-
-
-def _index(engine):
-    if engine.dialect.name == 'sqlite':
-        with engine.begin() as connection:
-            if connection.execute(text("SELECT 1 FROM sqlite_master WHERE type='index' AND name=:name"),
-                                  {'name': INDEX}).scalar():
-                return
-            connection.exec_driver_sql('CREATE INDEX IF NOT EXISTS ' + INDEX +
-                                       ' ON officialmention (substr(doc_identifier, 1, 240))')
-        return
-    with engine.connect().execution_options(isolation_level='AUTOCOMMIT') as connection:
-        got_lock = connection.execute(text('SELECT pg_try_advisory_lock(:key)'), {'key': _INDEX_LOCK}).scalar()
-        if not got_lock:
-            raise RuntimeError('official_mention_index_busy')
-        try:
-            connection.exec_driver_sql('SET statement_timeout = 0')
-            row = connection.execute(text('SELECT indisvalid FROM pg_index WHERE indexrelid = to_regclass(:name)'),
-                                     {'name': INDEX}).first()
-            # Recover a failed concurrent build of this projection's index.
-            if row and not row[0]:
-                connection.exec_driver_sql('DROP INDEX CONCURRENTLY IF EXISTS ' + INDEX)
-                row = None
-            if not row:
-                connection.exec_driver_sql('CREATE INDEX CONCURRENTLY IF NOT EXISTS ' + INDEX +
-                                           ' ON officialmention (substr(doc_identifier, 1, 240))')
-        finally:
-            connection.exec_driver_sql('RESET statement_timeout')
-            connection.execute(text('SELECT pg_advisory_unlock(:key)'), {'key': _INDEX_LOCK})
 
 
 def request(session, key, *, days, until):
@@ -296,7 +266,7 @@ def step(engine, mirror, *, storage_root=None):
             with Session(engine) as session:
                 linked = has_linked_reports(session, watch)
             if linked:
-                _index(engine)
+                ensure_mention_index(engine)
             lease.touch()
             with Session(engine) as session:
                 options = {'storage_root': storage_root} if storage_root is not None else {}

@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% block graph_libraries %}{% endblock %}
+{% block title %}进展关系 · {{ data.progress.title }}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/research-assets/world-radar.css?v=0.62.0">
+<section class="world-radar world-story" id="progress-relations" data-key="{{ data.progress.key }}">
+  <a href="{{ back }}">{{ '返回语义地图' if back.partition('?')[0] == '/radar/world/semantic' else '返回议题时间线' }}</a>
+  <h1>{{ data.progress.title }}</h1>
+  <p class="desk-meta">{{ '发生' if data.progress.occurred_on else '收录' }} {{ data.progress.day }} · 进展编号 <code>{{ data.progress.key }}</code></p>
+  {% if data.sources %}<details><summary>当前进展的材料</summary>
+  {% for ref in data.sources %}<p><a href="{{ ref.url }}" target="_blank" rel="noopener noreferrer">{{ ref.title }}</a></p>{% endfor %}
+  </details>{% endif %}
+  <h2>直接关联的进展</h2>
+  {% for item in data['items'] %}
+  <article class="world-event relation-item" data-id="{{ item.id }}">
+    <p><span class="badge {{ 'ok' if item.state=='confirmed' and not item.stale else 'warn' if item.state=='candidate' else '' }}">{{ states.get(item.state, item.state) }}</span>
+    {% if item.stale %}<span class="badge warn">进展已变更，需复核</span>{% endif %}</p>
+    {% set incoming = item.to_action == data.progress.action_id or item.to_key == data.progress.key %}
+    <p class="desk-meta">{{ '指向当前进展' if incoming else '由当前进展指向后续事件' }}{% if not item.stale %} · <a href="/radar/world/relations?progress={{ (item.from_key if incoming else item.to_key)|urlencode }}">{{ '查看前项进展' if incoming else '查看后项进展' }}</a>{% endif %}</p>
+    <h3>{{ item.from_title }} <span class="desk-meta">→ {{ kinds.get(item.kind, item.kind) }} →</span> {{ item.to_title }}</h3>
+    <p>{{ item.mechanism }}</p>
+    {% if item.alternative %}<p class="desk-meta">其他解释 · {{ item.alternative }}</p>{% endif %}
+    {% if item.origin=='causal_tree' %}<details class="world-excerpt"><summary>溯源候选的出处</summary>
+    {% if item.origin_quote %}<blockquote>{{ item.origin_quote }}</blockquote>{% endif %}
+    {% if item.origin_url %}<a href="{{ item.origin_url }}" target="_blank" rel="noopener noreferrer">溯源时引用的报道</a>{% endif %}
+    </details>{% endif %}
+    {% if item.quote %}<blockquote>{{ item.quote }}</blockquote>{% endif %}
+    {% if item.article_path and item.article_path.startswith('/articles/') %}<a href="{{ item.article_path }}">核对时的原文版本</a>{% endif %}
+    {% if item.source_url %}<a href="{{ item.source_url }}" target="_blank" rel="noopener noreferrer">打开原文</a>{% endif %}
+    <div class="desk-gap">
+    {% if item.state=='candidate' %}
+      {% if not item.stale %}<button type="button" data-action="evidence">核对证据</button>{% endif %}
+      <button type="button" class="ghost" data-action="reject">驳回</button>
+    {% elif item.state=='confirmed' %}<button type="button" class="ghost" data-action="revoke">撤销确认</button>
+    {% endif %}
+    </div>
+    <div class="evidence-panel desk-form"></div>
+  </article>
+  {% else %}<p class="desk-meta">尚未记录与这项进展有关的关系。</p>{% endfor %}
+  {% if data.page > 1 or data.has_more %}<nav aria-label="关系翻页" class="world-pagination">
+  {% if data.page > 1 %}<a href="{{ prev_url }}">上一页</a>{% endif %}<span>第 {{ data.page }} 页</span>
+  {% if data.has_more %}<a href="{{ next_url }}">下一页</a>{% endif %}</nav>{% endif %}
+  <h2>前因线索</h2>
+  {% for lead in data.candidates %}
+  <article class="world-event"><span class="badge">溯源候选</span><h3>{{ lead.from_title }}</h3>
+    <p>{{ lead.mechanism }}</p>{% if lead.quote %}<blockquote>{{ lead.quote }}</blockquote>{% endif %}
+    <div class="desk-row">{% if lead.source_url %}<a href="{{ lead.source_url }}" target="_blank" rel="noopener noreferrer">线索出处</a>{% endif %}
+    <button type="button" data-action="import" data-case="{{ lead.case_key }}" data-node="{{ lead.node_key }}">加入待核</button></div>
+  </article>
+  {% else %}<p class="desk-meta">现有溯源树中暂无可对应到具体进展的前因。</p>{% endfor %}
+  <p><a href="{{ causal_path }}">打开事件溯源</a></p>
+  <details class="card"><summary>添加前因线索</summary>
+    <form id="source-search" class="desk-form"><label>查找前一项进展<input name="q" maxlength="512" type="search" placeholder="输入标题关键词或完整进展编号"></label>
+    <p class="desk-meta">关键词匹配截至该日的同议题及全局近期进展，各取最多 200 条。完整编号可查全部已整理进展。</p>
+    <button class="ghost" type="submit">查找</button></form>
+    <form id="proposal" class="desk-form">
+    <div id="source-results" aria-live="polite"></div>
+    <div id="proposal-fields" hidden>
+    <label>关系<select name="kind" aria-label="关系">{% for k, label in kinds.items() %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select></label>
+    <label>作用机制<textarea name="mechanism" maxlength="2000" required></textarea></label>
+    <label>其他解释（选填）<textarea name="alternative" maxlength="2000"></textarea></label>
+    <button type="submit">保存为待核</button>
+    </div></form>
+  </details>
+  <p id="relation-status" class="desk-error" role="alert" aria-live="polite"></p>
+</section>
+<script defer src="/research-assets/world-relations.js?v=0.62.0"></script>
+{% endblock %}

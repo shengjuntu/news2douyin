@@ -1,0 +1,12 @@
+{% extends 'base.html' %}
+{% block title %}历史稿件 · news2douyin{% endblock %}
+{% block content %}
+<h1>历史稿件</h1>
+{% for script in scripts %}
+  <article class="card">
+    <a href="/scripts/{{ script.package_key|urlencode }}">{{ script.title or script.package_key }}</a>
+  </article>
+{% else %}
+  <p>暂无历史稿件。</p>
+{% endfor %}
+{% endblock %}

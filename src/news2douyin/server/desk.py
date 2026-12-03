@@ -69,6 +69,8 @@ def register_desk(app,engine,render):
     register_extraction(app,db)
     from .focus_init import register as register_focus_init
     register_focus_init(app,engine)
+    from .focus_updates import register as register_focus_updates
+    register_focus_updates(app, db, render)
     from .gdelt_events import register as register_gdelt_events
     register_gdelt_events(app,engine,render)
     def remember(response,view):

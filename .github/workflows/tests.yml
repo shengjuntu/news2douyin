@@ -13,9 +13,12 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[dev,assets,llm,video,voice-offline]"
-      - name: Enable real FalkorDB integration on Linux Python 3.12
+      - name: Enable real FalkorDB and NGrams integration on Linux Python 3.12
         if: runner.os == 'Linux' && matrix.python == '3.12'
-        run: python -m pip install falkordblite==0.11.0
+        run: |
+          python -m pip install "falkordb==1.4.0" psutil gdeltnews==1.1.0
+          # Only the bundled test server and module are used; retain the application's Redis client.
+          python -m pip install --no-deps falkordblite==0.11.0
       - run: python -m pytest -q
       - run: python -m build
       - run: python -m pip uninstall -y news2douyin
@@ -28,6 +31,9 @@ jobs:
           python -I tools/smoke_newsnow_installed.py
           python -I tools/smoke_stability_installed.py
           python -I tools/smoke_event_content_installed.py
+          python -I tools/smoke_daily_radar_installed.py
+          python -I tools/smoke_evidence_installed.py
+          python -I tools/smoke_live_daily_installed.py
 
   postgres-locales:
     runs-on: ubuntu-latest
@@ -54,7 +60,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -e ".[dev]" falkordblite==0.11.0
+      - run: |
+          python -m pip install -e ".[dev,ngrams]" "falkordb==1.4.0" psutil
+          python -m pip install --no-deps falkordblite==0.11.0
       - name: Check actual locale, queues, topic batches and checkpoint migration
         run: >-
           python -m pytest -q
@@ -82,3 +90,17 @@ jobs:
           tests/test_event_report_cards.py tests/test_event_content_journey.py
           tests/test_event_report_ui.py tests/test_event_source_query_budget.py
           tests/test_event_report_candidate_plan.py
+          tests/test_digest_sources.py tests/test_digest_service.py
+          tests/test_daily_video_brief.py tests/test_digest_brief_export.py
+          tests/test_digest_shortlist.py tests/test_shortlist_export_routes.py
+          tests/test_digest_gkg_coarse.py tests/test_digest_action_groups.py
+          tests/test_shortlist_trial_ranking.py tests/test_shortlist_comparison.py
+          tests/test_digest_why_follow.py tests/test_digest_actor_context.py
+          tests/test_daily_translation.py tests/test_digest_geography.py tests/test_daily_management_ui.py
+          tests/test_digest_intraday.py tests/test_daily_live_handoff.py tests/test_daily_repair.py
+          tests/test_digest_evaluation.py tests/test_daily_radar_ui.py
+          tests/test_digest_progress_variants.py tests/test_daily_editor_review.py tests/test_digest_review_page.py
+          tests/test_publisher_families.py tests/test_digest_publisher_breadth.py tests/test_publisher_comparison.py
+          tests/test_ngram_action_audit.py
+          tests/test_official_evidence.py tests/test_official_graph.py
+          tests/test_ngram_enrichment.py tests/test_ngram_provider.py tests/test_official_evidence_ui.py

@@ -1,0 +1,82 @@
+{% extends 'base.html' %}
+{% block title %}更新诊断 · {{ watch.name }}{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% macro clock(value) -%}
+  {% if value %}<time datetime="{{ value }}">{{ value|local_ts('Asia/Shanghai', true) }}</time>{% else %}—{% endif %}
+{%- endmacro %}
+{% macro stamp(value) -%}
+  {% if value and value|length == 14 %}{{ clock(value[:4]~'-'~value[4:6]~'-'~value[6:8]~'T'~value[8:10]~':'~value[10:12]~':'~value[12:14]~'Z') }}{% else %}—{% endif %}
+{%- endmacro %}
+{% set phases = {'check':'检查进度','lease':'获取执行权','lease_busy':'其他进程持有执行权','read_candidates':'读取候选','save':'保存结果','build_indexes':'建立查询索引','link_reports':'关联报道与事件','queue_empty':'预览队列为空','no_active_focus':'无启用焦点'} %}
+{% set states = {'running':'处理中','error':'失败，等待重试','idle':'空闲','completed':'完成','not_started':'当前进程尚无心跳'} %}
+<div class="work-header">
+  <h1>更新诊断</h1>
+  <p>{{ watch.name }} · {{ '跟踪中' if update.focus.enabled else '已暂停' }} · 北京时间</p>
+  <nav class="desk-row" aria-label="焦点诊断操作">
+    <a href="/focus/{{ watch.key|urlencode }}">事件</a>
+    <a href="/focus/{{ watch.key|urlencode }}?view=leads">候选报道</a>
+    <a href="/focus/{{ watch.key|urlencode }}/updates">刷新监测</a>
+    <a href="/api/focus/{{ watch.key|urlencode }}/updates">查看 JSON</a>
+  </nav>
+</div>
+
+<section class="card desk-gap">
+  <h2>焦点收到的材料</h2>
+  <p>候选报道最新观测 {{ clock(update.focus.latest_lead) }} · 已整理事件最新收录 {{ clock(update.focus.latest_event) }}</p>
+  <p class="desk-meta">新匹配的报道进入「候选报道」。「事件」显示已归集的整理结果。</p>
+  {% set scan = update.scan %}
+  {% set preview = update.preview %}
+  {% for title, job in [('常规扫描', scan), ('迟到预览补匹配', preview)] %}
+  <section>
+    <h3>{{ title }}</h3>
+    <p>{{ states[job.worker.state] }} · 每 {{ job.worker.interval_seconds|int }} 秒检查
+    {% if job.worker.phase %} · {{ phases.get(job.worker.phase, job.worker.phase) }} {{ clock(job.worker.phase_at) }}{% endif %}</p>
+    {% if job.worker.error %}
+    <p class="desk-error" role="status">{{ job.worker.error }}{% if job.worker.sqlstate %} · SQLSTATE {{ job.worker.sqlstate }}{% endif %} · 连续失败 {{ job.worker.failures }} 次</p>
+    {% endif %}
+    <p class="desk-meta">最近一批 {{ clock(job.at) }} · 最近有输入 {{ clock(job.last_input_at) }}
+      {% if job.focus %} · 本焦点最近新增 {{ clock(job.focus.last_inserted_at) }}{% endif %}
+    </p>
+    {% if job.focus and job.focus.last_input %}
+    <p>有输入的最近一批在当前焦点触发关注词 {{ job.focus.last_input.anchors }} 次，规则匹配 {{ job.focus.last_input.matched }} 次，新增 {{ job.focus.last_input.inserted }} 条。</p>
+    {% elif update.focus.enabled %}<p>当前关注范围尚无已完成批次的统计。</p>{% endif %}
+  </section>
+  {% endfor %}
+  {% set counts = scan.last_input_counts|default({}) %}
+  <p>常规扫描已推进至 {{ clock(scan.through) }}。
+    {% if scan.last_input_at %}有输入的最近一窗口读到官方事件 {{ counts.get('official_seen',0) }} 条，其中缺可读报道 {{ counts.get('official_no_readable',0) }} 条；GKG {{ counts.get('gkg_archives',0) }} 批 {{ counts.get('gkg_seen',0) }} 条，采集报道 {{ counts.get('collected_emitted',0) }} 条，实际送入焦点匹配 {{ counts.get('evaluated',0) }} 次。{% endif %}
+    {% if scan.gkg_archive_present is sameas false %}最近一窗口未找到本地 GKG 原始仓。{% endif %}
+  </p>
+  {% set counts = preview.last_input_counts|default({}) %}
+  <p>最早待处理预览 {{ clock(preview.queue_oldest_at) }}。历史预览补扫{{ {'not_started':'尚未开始','running':'进行中','done':'已完成'}[preview.backfill.state] }}{% if preview.backfill.until %}，批次跨度截至 {{ clock(preview.backfill.until) }}{% if preview.backfill.state == 'running' %}，游标 {{ clock(preview.backfill.through) }}{% endif %}{% endif %}。</p>
+  {% if preview.last_input_at %}
+  <p>有输入的最近一批预览 {{ counts.get('previews',0) }} 条，关联到官方事件 {{ counts.get('linked_preview',0) }} 条，未关联 {{ counts.get('unlinked_preview',0) }} 条，缺预览或标题不可读 {{ counts.get('missing_preview',0) + counts.get('unreadable_preview',0) }} 条。</p>
+  {% endif %}
+</section>
+
+<section class="card desk-gap">
+  <h2>全局来源与预览</h2>
+  {% set source = update.source_preview %}
+  <p>原文预览任务{{ '运行中' if source.running else ('未运行' if source.enabled else '已停用') }}{% if source.running and source.state == 'error' %} · 后台异常{% endif %} · 最近成功 {{ clock(source.last_ready_at) }}。
+    {% if source.latest_failure %}最近失败 {{ clock(source.latest_failure.at) }} · {{ source.latest_failure.kind or '原因未记录' }}{% if source.latest_failure.http_status %} · HTTP {{ source.latest_failure.http_status }}{% endif %}。{% endif %}
+  </p>
+  {% if source.discovery.at %}
+  <p>最近一次自动发现 {{ clock(source.discovery.at) }} · 检查 {{ source.discovery.events }} 条官方事件，发现 {{ source.discovery.urls }} 个地址，新排队 {{ source.discovery.queued }}，已有 {{ source.discovery.existing }}，因队列容量暂缓 {{ source.discovery.throttled }}。</p>
+  {% endif %}
+  <p>GDELT 接收{{ '运行中' if update.intake.receiving else '未运行' }} · 投影{{ '运行中' if update.intake.projecting else '未运行' }}{% if update.intake.projection_error %} · 投影错误 {{ update.intake.projection_error }}{% endif %}。</p>
+  <p>最新官方事件观测 {{ clock(update.intake.latest_official) }} · 最新采集报道收录 {{ clock(update.intake.latest_collected) }} · 全局整理事件最新收录 {{ clock(update.intake.latest_radar) }}。</p>
+  <table>
+      <thead><tr><th scope="col">数据流</th><th scope="col">清单最新</th><th scope="col">已归档批次</th><th scope="col">最近投影批次</th><th scope="col">最近接收请求</th></tr></thead>
+      <tbody>
+        {% set fetch_states = {'failed':'失败','running':'进行中','archived':'已归档','succeeded':'成功','success':'成功'} %}
+        {% for feed in update.intake.feeds %}
+        <tr><th scope="row">{{ feed.label }}{% if feed.enabled is sameas false %} · 已停用{% endif %}</th>
+          <td>{{ stamp(feed.offered) }}</td><td>{{ stamp(feed.archived) }}</td><td>{{ stamp(feed.projection.stamp) }}</td>
+          <td>{{ clock(feed.fetch.attempted_at) }}{% if feed.fetch.status %} · {{ fetch_states.get(feed.fetch.status, feed.fetch.status) }}{% endif %}{% if feed.fetch.phase %} · {{ {'manifest':'清单','archive':'批次'}.get(feed.fetch.phase, feed.fetch.phase) }}{% endif %}{% if feed.fetch.error_kind %} · {{ feed.fetch.error_kind }}{% endif %}{% if feed.fetch.http_status %} · HTTP {{ feed.fetch.http_status }}{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+  </table>
+</section>
+{% endblock %}

@@ -1,5 +1,5 @@
 """Route the shared candidate stream to focuses without creating event records."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -16,7 +16,7 @@ from ..extraction.schema import stable_id
 from ..intake.official_models import OfficialFocusUpdate
 from ..selection.source_content import source_url
 from ..storage.articles import lock_news
-from . import intent, rules
+from . import focus_monitor, intent, rules
 from .focus_lifecycle import visible_watch
 from .focus_models import LOCAL_METHOD, FocusDefinition, FocusLead
 from .leases import acquire
@@ -71,7 +71,7 @@ class _Matcher:
             (1 << len(scopes)) - 1,
         )
 
-    def matches(self, row):
+    def matches(self, row, metrics=None):
         material = '\n'.join([row.excerpt, *row.actors])
         eligible = self.trie._matching_mask(row.title + '\n' + material)
         if not eligible:
@@ -81,6 +81,8 @@ class _Matcher:
             bit = eligible & -eligible
             eligible ^= bit
             watch, spec, use_model = self.scopes[bit.bit_length() - 1]
+            if metrics is not None:
+                metrics.anchors[watch.key] += 1
             if spec is not None:
                 path = intent.recall(spec, card)
                 if path:
@@ -91,13 +93,21 @@ class _Matcher:
                     yield watch, {'reason': reason}, False
 
 
-def _store(engine, lease, leads, judge_day, model_budget):
+def _store(engine, lease, leads, judge_day, metrics=None):
     if not leads:
         return
+    written = Counter()
     with Session(engine) as session:
-        lock_news(session, 'lease/' + lease.key)
+        lock_news(session, 'lease/' + lease.key, 'focus-leads/write')
         lease.confirm(session)
         existing = set(session.exec(select(FocusLead.key).where(FocusLead.key.in_(leads))))
+        pending_watches = {lead.watch for key, lead in leads.items()
+                           if key not in existing and lead.status == 'pending'}
+        model_budget = defaultdict(int)
+        if pending_watches:
+            model_budget.update(session.exec(select(FocusLead.watch, func.count()).where(
+                FocusLead.judge_day == judge_day, FocusLead.watch.in_(pending_watches)
+            ).group_by(FocusLead.watch)).all())
         for key, lead in leads.items():
             if key in existing:
                 continue
@@ -108,19 +118,26 @@ def _store(engine, lease, leads, judge_day, model_budget):
                 else:
                     lead.status = 'done'
             session.add(lead)
+            written[lead.watch] += 1
         session.commit()
+    if metrics is not None:
+        metrics.inserted.update(written)
     leads.clear()
 
 
-def _recalled(matcher, row):
+def _recalled(matcher, row, metrics=None):
     url = source_url(row.source_url)
     seen = _observed(row.observed_at)
     if row.source_kind == 'local' or not url or not seen:
         return
+    if metrics is not None:
+        metrics.counts['evaluated'] += 1
     ref = row.source_ref or {}
     provider = ref.get('provider') or row.source_kind
     evidence = row.excerpt and not row.reconstruction and ref.get('content_kind') != 'reconstruction'
-    for watch, path, model in matcher.matches(row):
+    for watch, path, model in matcher.matches(row, metrics):
+        if metrics is not None:
+            metrics.matches[watch.key] += 1
         key = 'lead_' + stable_id(watch.key, watch.version, canonicalize_url(url), row.title, row.excerpt)
         queued = model and bool(evidence) and row.source_kind != 'newsnow'
         yield FocusLead(key=key, watch=watch.key, scope_version=watch.version,
@@ -144,7 +161,7 @@ def _prune(session, cutoff):
     ).execution_options(synchronize_session=False))
 
 
-def scan_step(engine, storage_root, *, now=None, stop_event=None):
+def scan_step(engine, storage_root, *, now=None, stop_event=None, phase=None):
     """Advance one shared cursor. Rereads after restart or late projection are idempotent."""
     from ..candidates.service import iter_day
 
@@ -168,16 +185,17 @@ def scan_step(engine, storage_root, *, now=None, stop_event=None):
     if examined.get('versions') == versions and examined.get('through', '') >= _timestamp(instant):
         return False
 
+    if phase:
+        phase('lease')
     with acquire(engine, 'focus-leads/scan') as lease:
         if lease is None:
+            if phase:
+                phase('lease_busy')
             return False
         judge_day = instant.astimezone(BEIJING).date().isoformat()
         with Session(engine) as session:
             state = session.get(DeskMeta, CURSOR)
             saved = json.loads(state.value) if state else {}
-            model_budget = defaultdict(int, dict(session.exec(
-                select(FocusLead.watch, func.count()).where(FocusLead.judge_day == judge_day)
-                .group_by(FocusLead.watch)).all()))
         since = datetime.fromisoformat(saved['through'].replace('Z', '+00:00')) if saved.get('through') else instant - LOOKBACK
         if saved.get('versions') != versions:
             since = min(since, instant - LOOKBACK)
@@ -192,6 +210,8 @@ def scan_step(engine, storage_root, *, now=None, stop_event=None):
         if first < boundary:
             windows.insert(0, (first.astimezone(BEIJING).date(), first, boundary))
         matcher = _Matcher(scopes)
+        metrics = focus_monitor.Batch()
+        archive_presence = []
         leads = {}
 
         def checkpoint():
@@ -199,25 +219,36 @@ def scan_step(engine, storage_root, *, now=None, stop_event=None):
                 raise InterruptedError('focus lead scan stopped')
             lease.touch()
 
+        if phase:
+            phase('read_candidates')
         try:
             for scan_day, lower, upper in windows:
+                stats = {}
                 with closing(iter_day(engine, storage_root, scan_day, since=lower, cutoff=upper,
-                                      checkpoint=checkpoint, receipts=True)) as rows:
+                                      checkpoint=checkpoint, receipts=True, stats=stats)) as rows:
                     for row in rows:
-                        for lead in _recalled(matcher, row):
+                        metrics.counts['streamed'] += 1
+                        for lead in _recalled(matcher, row, metrics):
                             leads.setdefault(lead.key, lead)
                             if len(leads) >= WRITE_BATCH:
-                                _store(engine, lease, leads, judge_day, model_budget)
+                                _store(engine, lease, leads, judge_day, metrics)
+                metrics.counts.update({name: stats.get(name, 0) for name in focus_monitor.SOURCE_COUNTS})
+                if 'gkg_archive_present' in stats:
+                    archive_presence.append(stats['gkg_archive_present'])
             checkpoint()
         except InterruptedError:
             return False
 
-        _store(engine, lease, leads, judge_day, model_budget)
+        if phase:
+            phase('save')
+        _store(engine, lease, leads, judge_day, metrics)
         with Session(engine) as session:
             lock_news(session, 'lease/' + lease.key)
             lease.confirm(session)
             _prune(session, until)
             session.merge(DeskMeta(key=CURSOR, value=json.dumps({'through': _timestamp(until), 'versions': versions})))
+            metrics.save(session, focus_monitor.SCAN, scopes, instant, since=_timestamp(first), through=_timestamp(until),
+                         gkg_archive_present=any(archive_presence) if archive_presence else None)
             session.commit()
         return True
 

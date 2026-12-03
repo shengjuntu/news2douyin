@@ -1,0 +1,81 @@
+{% extends 'base.html' %}
+{% block title %}语义地图 · 世界态势{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<link rel="stylesheet" href="/research-assets/world-radar.css?v=0.64.0">
+<link rel="stylesheet" href="/research-assets/semantic-map.css?v=0.64.0">
+{% with radar_tab='world' %}{% include 'radar_view_tabs.html' %}{% endwith %}
+<section class="world-radar semantic" id="semantic-map" data-today="{{ today }}" data-day="{{ selected_day }}" data-labels='{{ labels|default({})|tojson }}'>
+  <div class="world-header"><h1>语义地图</h1><a href="/radar/world">返回世界态势</a></div>
+  <form id="sem-search" class="sem-search">
+    <label for="sem-query">想了解什么事件？</label>
+    <div class="sem-input-line">
+      <input type="search" id="sem-query" maxlength="600" required autocomplete="off" placeholder="例如，哪些港口因罢工停运？">
+      <button id="sem-mic" class="ghost" type="button" title="使用浏览器的语音识别，确认文字后再搜索" hidden>语音输入</button>
+      <button id="sem-audio" class="ghost" type="button" hidden>上传语音</button>
+      <input id="sem-file" type="file" accept="audio/*,.ogg,.wav,.webm,.mp3,.m4a,.flac" hidden>
+      <button type="button" id="sem-cancel-mic" class="ghost" hidden>取消语音</button>
+      <button type="submit">在图上查找</button>
+    </div>
+    <p id="sem-speech" class="desk-meta" role="status"></p>
+  </form>
+  <form class="world-filters" id="sem-filters">
+    <label>首次收录日 · 北京时间<input type="date" name="day" value="{{ selected_day }}" min="1979-01-01" max="{{ today }}" required></label>
+    <div class="sem-day-buttons">
+      <button type="button" id="sem-prev" class="ghost">前一天</button>
+      <button type="submit" class="ghost">查看</button>
+      <button type="button" id="sem-next" class="ghost">后一天</button>
+    </div>
+    <label>时间范围<select id="sem-days"><option value="1">所选当天</option><option value="7">含前六天</option></select></label>
+    <span id="sem-purpose" class="desk-meta" role="status"></span>
+  </form>
+  <div id="sem-view" class="semantic-grid">
+    <section class="sem-pane">
+      <div class="sem-plot-bar">
+        <h2>进展分布</h2>
+        <label>着色 <select id="sem-color"><option value="cluster_id">语义分组</option><option value="country">国家</option><option value="category">事件类型</option></select></label>
+      </div>
+      <div class="sem-chart">
+        <svg viewBox="0 0 700 420" id="sem-plot" role="group" tabindex="0" aria-label="事件语义散点图，放大后可拖动或使用方向键平移"></svg>
+        <span id="sem-empty" class="sem-empty">正在读取日图…</span>
+      </div>
+      <div class="sem-tools">
+        <button class="ghost" type="button" id="sem-zoom-out" aria-label="缩小">−</button>
+        <button class="ghost" type="button" id="sem-zoom-in" aria-label="放大">＋</button>
+        <button class="ghost" type="button" id="sem-reset">复位</button>
+        <button class="ghost" type="button" id="sem-box" aria-pressed="false">框选图中点</button>
+      </div>
+      <div id="sem-legend" class="sem-legend"></div>
+      <p class="desk-meta" id="sem-display"></p>
+      <label class="sem-point-select">浏览图中进展<select id="sem-points" aria-label="浏览图中进展"></select></label>
+    </section>
+    <aside class="sem-pane sem-reader" id="sem-reader">
+      <div class="sem-pane-heading"><h2 id="sem-heading" tabindex="-1">相似进展</h2><button type="button" id="sem-back" class="ghost" hidden>返回</button></div>
+      <p id="sem-read-status" role="status" aria-live="polite" class="desk-meta"></p>
+      <div id="sem-list"></div>
+      <div id="sem-materials" class="sem-materials" hidden>
+        <div class="sem-pane-heading"><h3 id="sem-material-count">已选材料</h3><button type="button" class="ghost" id="sem-clear">清空</button></div>
+        <ul id="sem-material-list"></ul>
+        <div class="sem-tools"><button type="button" id="sem-ask">根据材料回答</button><button type="button" class="ghost" id="sem-research">深入调查</button></div>
+        <div id="sem-answer" aria-live="polite"></div>
+        <div id="sem-dispatch" aria-live="polite"></div>
+      </div>
+    </aside>
+  </div>
+  <details id="sem-manage" class="sem-manage">
+    <summary>日图状态与历史补算</summary>
+    <p id="sem-status" role="status" aria-live="polite">正在读取日图…</p>
+    <p id="sem-coverage" class="desk-meta"></p>
+    <div class="sem-tools"><button type="button" id="sem-generate" disabled>生成日图</button><button type="button" id="sem-today" class="ghost" disabled>生成今日版</button></div>
+    <form id="sem-range" class="world-filters">
+      <label>起始日期<input type="date" name="start" value="{{ selected_day }}" min="1979-01-01" max="{{ today }}" required></label>
+      <label>结束日期<input type="date" name="end" value="{{ selected_day }}" min="1979-01-01" max="{{ today }}" required></label>
+      <button type="submit" class="ghost" disabled>补算并重试失败项</button>
+    </form>
+    <p id="sem-feedback" role="status" aria-live="polite"></p>
+    <p class="desk-meta" id="sem-schedule"></p><p class="desk-meta" id="sem-index"></p><div id="sem-jobs"></div>
+  </details>
+  <noscript><p>请启用 JavaScript 浏览语义地图。</p></noscript>
+</section>
+<script type="module" src="/research-assets/semantic-map.js?v=0.64.0"></script>
+{% endblock %}

@@ -1,0 +1,88 @@
+{% extends 'base.html' %}
+{% block title %}全球态势简报 · news2douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% macro item(card) %}
+  <article class="card">
+    <div class="row">
+      <span class="badge">{{ card.country_name or card.region }}</span>
+      <span class="badge">{{ card.category_name }}</span>
+      {% if card.occurred_on %}<span class="small muted">发生于 {{ card.occurred_on }}</span>
+      {% else %}<span class="small muted">发生日期待核</span>{% endif %}
+    </div>
+    <h3><a href="{{ card.story_href }}">{{ card.title }}</a></h3>
+    {% if card.summary %}<p>{{ card.summary }}</p>{% endif %}
+    {% if card.previous_actions %}<p class="small muted">此前七天同议题另有 {{ card.previous_actions }} 项当日发生且收录的进展</p>{% endif %}
+    <details {% if not card.summary %}open{% endif %}>
+      <summary>{{ '引文与出处' if card.readable else '索引线索与出处' }}</summary>
+      {% for source in card.get('quotes') or card.sources %}
+        {% if source.quote or source.excerpt %}<blockquote>{{ source.quote or source.excerpt }}</blockquote>{% endif %}
+        <p><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.title or '查看出处' }}</a>{% if source.kind=='archived' %} · <a href="{{ source.path }}">归档 r{{ source.revision }}</a>{% endif %}</p>
+      {% endfor %}
+    </details>
+  </article>
+{% endmacro %}
+{% block content %}
+{% with radar_tab='world' %}{% include 'radar_view_tabs.html' %}{% endwith %}
+<style>
+.world-brief article h3{margin:.55em 0}.world-brief blockquote{margin:1rem 0;overflow-wrap:anywhere}
+.brief-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));align-items:start;gap:12px}
+.world-brief form{margin:12px 0}.brief-table{overflow:auto}.brief-table table{width:100%;text-align:left}
+</style>
+<section class="world-brief" id="world-brief" data-day="{{ day }}"
+         data-poll="{{ '1' if not pinned and job.state in ('queued', 'running') else '0' }}">
+  <div class="row"><a href="/radar/world?day={{ day }}">← 世界态势</a><a href="/radar/world/semantic?day={{ day }}">语义地图</a></div>
+  <h1>全球态势简报</h1>
+  {% if auto_enabled %}<p class="small muted">每日北京时间 {{ auto_time }} 生成前一天的简报。</p>{% endif %}
+  <div class="row">
+    <form action="/radar/world/brief" method="get" class="row">
+      <label for="brief-day">北京时间</label>
+      <input type="date" id="brief-day" name="day" value="{{ day }}" min="1979-01-01" max="{{ today }}" required>
+      <button type="submit" class="ghost">查看</button>
+    </form>
+    {% if day != today %}<a href="/radar/world/brief?day={{ today }}">查看今天</a>{% endif %}
+    <a href="/radar/world/brief">最近一期</a>
+    <form action="/radar/world/brief" method="post" class="row" id="brief-generate">
+      <input type="hidden" name="day" value="{{ day }}">
+      <label><input type="checkbox" name="use_model" value="true"> 生成中文摘要</label>
+      <button type="submit" {% if job.state in ('queued','running') %}disabled{% endif %}>{{ '更新这天的简报' if edition else '生成这天的简报' }}</button>
+    </form>
+    {% if edition and edition.revision > 1 %}<a href="/radar/world/brief?day={{ day }}&amp;revision={{ edition.revision - 1 }}">上一版</a>{% endif %}
+    {% if edition %}<a href="/radar/world/brief.md?day={{ day }}&amp;revision={{ edition.revision }}">下载 Markdown</a>{% endif %}
+  </div>
+  <p id="brief-status" role="status" aria-live="polite">{{ job.error or {'queued':'已排队，可以离开页面。','running':'正在后台整理进展和来源。'}.get(job.state, '') }}</p>
+  {% if pinned and job.published_revision and edition.revision != job.published_revision %}
+    <p><a href="/radar/world/brief?day={{ day }}">阅读该日最新版</a></p>
+  {% endif %}
+  {% if edition %}
+    <p class="muted">{{ day }} · 第 {{ edition.revision }} 版 · 更新于 {{ edition.published_at|local_ts('Asia/Shanghai') }}
+    {% if day < today %} · 历史简报按生成时可读的索引重建{% endif %}</p>
+    {% if edition.summary_state in ('fallback','partial','unconfigured') %}
+      <p class="small muted">{{ {'fallback':'模型摘要不可用，已展示来源摘录。','partial':'部分条目可读中文摘要，其余展示来源摘录。','unconfigured':'常规模型尚未配置，已展示来源摘录。'}[edition.summary_state] }}</p>
+    {% endif %}
+    <h2>今日重点</h2>
+    <div class="brief-grid">{% for card in edition.highlights %}{{ item(card) }}
+    {% else %}<p>暂无发生日期明确且具备可读原文的重点进展。</p>{% endfor %}</div>
+    {% if edition.overview %}
+      <h2>地区概览</h2>
+      <div class="brief-grid">{% for card in edition.overview %}{{ item(card) }}{% endfor %}</div>
+    {% endif %}
+    {% if edition.leads %}
+      <details><summary>待核线索 · {{ edition.leads|length }} 项</summary>
+      {% for card in edition.leads %}{{ item(card) }}{% endfor %}</details>
+    {% endif %}
+    <h2>观察覆盖</h2>
+    <p>首次收录 {{ edition.indexed }} 项 · 筛选池 {{ edition.pool_size }} 项 · 其中向量可用 {{ edition.embedding_count }} 项
+    {% if edition.index_state!='scanned' or not edition.bootstrap_complete %} · 索引覆盖尚不完整{% endif %}</p>
+    <div class="brief-table"><table>
+      <thead><tr><th>地区</th><th>当天发生且收录</th><th>其中向量就绪</th><th>发生日期待核</th><th>此前发生</th><th>未来日期</th></tr></thead>
+      <tbody>{% for region in edition.coverage %}<tr>
+        <th scope="row">{{ region.region }}</th>
+        <td>{{ region.dated if region.dated else '观察不足' }}</td><td>{{ region.ready }}</td><td>{{ region.undated }}</td><td>{{ region.old }}</td><td>{{ region.future }}</td>
+      </tr>{% endfor %}</tbody>
+    </table></div>
+  {% else %}
+    <p>这天的简报尚未生成。</p>
+  {% endif %}
+</section>
+<script src="/research-assets/world-brief.js?v=0.67.0" defer></script>
+{% endblock %}

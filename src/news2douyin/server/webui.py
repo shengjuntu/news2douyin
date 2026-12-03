@@ -78,14 +78,15 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
         except ValueError:
             return ''
     env.filters['safe_url'] = safe_url
-    def local_ts(value, timezone):
+    def local_ts(value, timezone, with_seconds=False):
         from datetime import datetime, timezone as utc
         from zoneinfo import ZoneInfo
         try:
             moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
             if moment.tzinfo is None:
                 moment = moment.replace(tzinfo=utc.utc)
-            return moment.astimezone(ZoneInfo(timezone)).strftime('%Y-%m-%d %H:%M')
+            format_string = '%Y-%m-%d %H:%M:%S' if with_seconds else '%Y-%m-%d %H:%M'
+            return moment.astimezone(ZoneInfo(timezone)).strftime(format_string)
         except (ValueError, TypeError, AttributeError):
             return value or '时间未知'
     env.filters['local_ts'] = local_ts
