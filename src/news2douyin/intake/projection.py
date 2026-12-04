@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field as InputField, model_validator
-from sqlalchemy import Index, case, func
+from sqlalchemy import Index, case, func, union_all
 from sqlalchemy.exc import SQLAlchemyError
 from time import perf_counter, time as wall_time
 from sqlmodel import SQLModel, Field, Session, select
@@ -139,7 +139,7 @@ def _failure_message(exc):
     return str(exc)[:500] or type(exc).__name__
 
 
-def _block_batch(engine,key,feed,stamp,offset,row_index,phase,exc,now,read_end):
+def _block_batch(engine,key,feed,stamp,offset,row_index,phase,exc,now,read_end,turn):
     from .models import IntakeBatch
     with Session(engine) as s:
         lock_news(s,'intake:projection-turn','intake:batch:'+key)
@@ -153,8 +153,7 @@ def _block_batch(engine,key,feed,stamp,offset,row_index,phase,exc,now,read_end):
         row.attempts+=1;row.state='blocked';row.resolved_at='';row.last_failed_at=utc_now_iso()
         row.retry_after=now+min(900,5*2**min(row.attempts-1,8))
         s.add(row)
-        from .feeds import kind_for
-        s.merge(IntakeProjectionTurn(key='global',kind=kind_for(feed)))
+        _advance_turn(s, turn)
         s.commit()
     return True
 
@@ -242,8 +241,13 @@ def _article_identity(s,document,*,locked=False):
     if not existing and document.uri:
         # Old/manual rows may predate the identity ledger.
         canonical=canonicalize_url(document.uri)
-        existing=s.exec(select(Article).where((Article.canonical_url==canonical)|(Article.url==document.uri))
-            .order_by(Article.id).limit(1)).first()
+        # Probe both lookup indexes and choose the same oldest matching ID as
+        # the legacy OR/ORDER BY id query, without walking articles by PK.
+        ids = union_all(select(Article.id).where(Article.canonical_url == canonical),
+                        select(Article.id).where(Article.url == document.uri)).subquery()
+        first = select(func.min(ids.c.id)).scalar_subquery()
+        existing = s.exec(select(Article).where(Article.id == first)
+            .execution_options(n2d_query_name='intake.article.legacy_identity')).first()
     key=existing.article_key if existing else ident[:24]
     if not mapped:s.add(ArticleIdentity(identity_key=ident,article_key=key))
     return existing,key
@@ -392,49 +396,93 @@ def _setting(name,default,minimum):
     return max(minimum,value) if value<float('inf') else default
 
 
+# A turn is a bounded SQL transaction. A class without eligible work yields its
+# slot; a persistent cursor per class rotates the six feeds even after restart.
+_PRIORITY_CYCLE = ('live', 'live', 'recent', 'live', 'live', 'recent', 'live', 'live', 'recent', 'history')
+_PRIORITY_KEY = 'projection-priorities-v1'
+
+
+def _windows(now):
+    from .models import IntakeBatch
+
+    clock = datetime.fromtimestamp(now, timezone.utc)
+    stamp = IntakeBatch.stamp
+    live = (clock - timedelta(hours=1)).strftime('%Y%m%d%H%M%S')
+    recent = (clock - timedelta(days=7)).strftime('%Y%m%d%H%M%S')
+    # Future-dated manifests are handled chronologically instead of letting
+    # their timestamps give them an unlimited claim on fresh-data capacity.
+    end = (clock + timedelta(minutes=15)).strftime('%Y%m%d%H%M%S')
+    return {'live': stamp.between(live, end),
+            'recent': ((stamp >= recent) & (stamp < live)) | (stamp > end),
+            'history': stamp < recent}
+
+
+def _pick_batch(session, now):
+    from .feeds import FEEDS
+    from .models import IntakeBatch
+
+    saved = session.get(IntakeProjectionTurn, _PRIORITY_KEY)
+    previous = saved.kind if saved else ''
+    state = _object(previous)
+    start = (int(state.get('slot', -1)) + 1) % len(_PRIORITY_CYCLE)
+    last_feeds = state.get('feeds', {})
+    # Interleave kinds as well as languages when all six have pending work.
+    feeds = sorted(FEEDS, key=lambda feed: (feed.split('_')[-1],
+                   ('gkg', 'events', 'mentions').index(FEEDS[feed]['kind'])))
+    blocked = select(IntakeProjectionFailure.key).where(
+        IntakeProjectionFailure.key == IntakeBatch.key, IntakeProjectionFailure.state == 'blocked',
+        IntakeProjectionFailure.retry_after > now).correlate(IntakeBatch).exists()
+    pending = select(IntakeBatch.key, IntakeBatch.feed, IntakeBatch.stamp,
+                     IntakeBatch.projected_offset, IntakeBatch.rows).where(
+        IntakeBatch.state == 'archived', IntakeBatch.projected_offset < IntakeBatch.rows, ~blocked)
+    windows = _windows(now)
+    checked = set()
+    for step in range(len(_PRIORITY_CYCLE)):
+        slot = (start + step) % len(_PRIORITY_CYCLE)
+        priority = _PRIORITY_CYCLE[slot]
+        if priority in checked:
+            continue
+        checked.add(priority)
+        order = IntakeBatch.stamp.desc() if priority == 'live' else IntakeBatch.stamp.asc()
+        query = pending.where(windows[priority]).order_by(order).limit(1)
+        # A single round trip with an index seek per feed. Sorting the entire
+        # backlog by a CASE for feed preference is expensive on long archives.
+        probes = [select(query.where(IntakeBatch.feed == feed).subquery()) for feed in feeds]
+        rows = session.execute(union_all(*probes).execution_options(
+            n2d_query_name='intake.projection.pick.' + priority))
+        candidates = {row.feed: row for row in rows}
+        if not candidates:
+            continue
+        last = last_feeds.get(priority)
+        pos = (feeds.index(last) + 1) if last in feeds else 0
+        feed = next(f for f in feeds[pos:] + feeds[:pos] if f in candidates)
+        updated = dict(slot=slot, feeds=dict(last_feeds, **{priority: feed}))
+        return candidates[feed], priority, (previous, json.dumps(updated))
+    return None
+
+
+def _advance_turn(session, turn):
+    previous, updated = turn
+    row = session.get(IntakeProjectionTurn, _PRIORITY_KEY)
+    if (row.kind if row else '') == previous:
+        session.merge(IntakeProjectionTurn(key=_PRIORITY_KEY, kind=updated))
+
+
 def project_step(engine,storage_root,limit=None,*,time_budget_ms=None,now=None,observer=None):
     """Project a bounded atomic prefix; failures hold their cursor and yield."""
     from .models import IntakeBatch
     from .lake import Lake
-    from .feeds import FEEDS,kind_for
+    from .feeds import kind_for
     now=wall_time() if now is None else float(now)
     began=perf_counter();timings={}
     if limit is None:limit=_setting('NEWS2DOUYIN_GKG_PROJECTION_CHUNK',25,1)
     limit=max(1,min(int(limit),500))
     budget=max(1,float(time_budget_ms)) if time_budget_ms is not None else _setting('NEWS2DOUYIN_GKG_PROJECTION_BUDGET_MS',250,1)
-    lanes=('gkg','events','mentions')
-    # A historical repair can insert a much older stamp into this ledger.
-    # Reserve one in four GKG turns for older batches when both windows have work.
-    recent_from=(datetime.fromtimestamp(now,timezone.utc)-timedelta(days=7)).strftime('%Y%m%d%H%M%S')
-    gkg_turn_key='gkg-window'
     with Session(engine) as s:
-        turn=s.get(IntakeProjectionTurn,'global')
-        previous=turn.kind if turn and turn.kind in lanes else 'mentions'
-        start=(lanes.index(previous)+1)%len(lanes)
-        batch=None
-        blocked=select(IntakeProjectionFailure.key).where(
-            IntakeProjectionFailure.key==IntakeBatch.key,
-            IntakeProjectionFailure.state=='blocked',IntakeProjectionFailure.retry_after>now).correlate(IntakeBatch).exists()
-        next_gkg_turn=None
-        for lane in lanes[start:]+lanes[:start]:
-            feeds=[feed for feed,spec in FEEDS.items() if spec['kind']==lane]
-            pending=select(IntakeBatch).where(IntakeBatch.state=='archived',IntakeBatch.feed.in_(feeds),
-                IntakeBatch.projected_offset<IntakeBatch.rows,~blocked).order_by(IntakeBatch.stamp,IntakeBatch.feed).limit(1)
-            if lane=='gkg':
-                saved=s.get(IntakeProjectionTurn,gkg_turn_key)
-                recent_turns={'recent-1':1,'recent-2':2,'recent-3':3}.get(saved.kind,0) if saved else 0
-                recent=IntakeBatch.stamp>=recent_from
-                windows=((~recent,False),(recent,True)) if recent_turns==3 else ((recent,True),(~recent,False))
-                for condition,is_recent in windows:
-                    batch=s.exec(pending.where(condition).execution_options(
-                        n2d_query_name='intake.projection.pick.gkg.'+('recent' if is_recent else 'history'))).first()
-                    if batch:
-                        next_gkg_turn='recent-'+str(min(3,recent_turns+1)) if is_recent else 'history'
-                        break
-            else:
-                batch=s.exec(pending.execution_options(n2d_query_name='intake.projection.pick.'+lane)).first()
-            if batch:break
-        if not batch:return False
+        picked = _pick_batch(s, now)
+        if picked is None:
+            return False
+        batch, priority, turn = picked
         key,feed,stamp,offset,total=batch.key,batch.feed,batch.stamp,batch.projected_offset,batch.rows
     timings['select']=round((perf_counter()-began)*1000,3)
     phase='lake_read';row_index=None
@@ -541,7 +589,13 @@ def project_step(engine,storage_root,limit=None,*,time_budget_ms=None,now=None,o
                 refresh_documents(s,changed_gkg)
             s.flush()
             timings['sql_apply']=round((perf_counter()-tick)*1000,3)
-            chunk=dict(feed=feed,stamp=stamp,key=key,measurement_id=uuid4().hex,at=utc_now_iso(),read_rows=len(rows),
+            previous_chunk = _object(counter.last_chunk_json)
+            latest_processed = max(stamp, previous_chunk.get('latest_processed_stamp', ''),
+                                   previous_chunk.get('stamp', ''))
+            latest_completed = max(stamp if batch.projected_offset == total else '',
+                                   previous_chunk.get('latest_completed_stamp', ''))
+            chunk=dict(feed=feed,stamp=stamp,key=key,priority=priority,
+                latest_processed_stamp=latest_processed,latest_completed_stamp=latest_completed,measurement_id=uuid4().hex,at=utc_now_iso(),read_rows=len(rows),
                 processed_rows=batch.projected_offset-offset,new_projected=new_projected,new_skipped=new_skipped,
                 replayed=replayed,offset_before=offset,offset_after=batch.projected_offset,
                 phase_ms=dict(timings,commit=None),elapsed_ms=round((perf_counter()-began)*1000,3),
@@ -553,9 +607,8 @@ def project_step(engine,storage_root,limit=None,*,time_budget_ms=None,now=None,o
                 target=failure.row_index or failed_range.get('read_end') or total
                 if batch.projected_offset>=target or batch.projected_offset>=total:
                     failure.state='resolved';failure.resolved_at=utc_now_iso();failure.retry_after=0;s.add(failure)
-            s.add(batch);s.merge(IntakeProjectionTurn(key='global',kind=kind_for(feed)))
-            if next_gkg_turn:
-                s.merge(IntakeProjectionTurn(key=gkg_turn_key,kind=next_gkg_turn))
+            s.add(batch)
+            _advance_turn(s, turn)
             phase='commit';row_index=None;tick=perf_counter();s.commit()
         chunk['phase_ms']['commit']=round((perf_counter()-tick)*1000,3)
         chunk['elapsed_ms']=round((perf_counter()-began)*1000,3)
@@ -565,7 +618,7 @@ def project_step(engine,storage_root,limit=None,*,time_budget_ms=None,now=None,o
         return True
     except Exception as exc:
         if _isolatable(exc):
-            isolated=_block_batch(engine,key,feed,stamp,offset,row_index,phase,exc,now,min(total,offset+limit))
+            isolated=_block_batch(engine,key,feed,stamp,offset,row_index,phase,exc,now,min(total,offset+limit),turn)
             if isolated:setattr(exc,'_intake_batch_isolated',True)
         raise
 
@@ -574,13 +627,20 @@ def projection_status(engine,worker=None):
     from .models import IntakeBatch
     from .feeds import FEEDS
     with Session(engine) as s:
+        waiting = IntakeBatch.rows - IntakeBatch.projected_offset
+        windows = _windows(wall_time())
         values=s.exec(select(IntakeBatch.feed,func.coalesce(func.sum(IntakeBatch.rows),0),
             func.coalesce(func.sum(IntakeBatch.projected_offset),0),
-            func.coalesce(func.sum(case((IntakeBatch.rows>IntakeBatch.projected_offset,1),else_=0)),0))
+            func.coalesce(func.sum(case((waiting > 0, 1),else_=0)),0),
+            func.max(case((IntakeBatch.projected_offset > 0, IntakeBatch.stamp))),
+            func.max(case((IntakeBatch.projected_offset == IntakeBatch.rows, IntakeBatch.stamp))),
+            *(func.sum(case((condition, waiting), else_=0)) for condition in windows.values()))
             .where(IntakeBatch.state=='archived').group_by(IntakeBatch.feed)
             .execution_options(n2d_query_name='intake.projection.batch_offsets')).all()
-        totals={feed:dict(rows=int(rows),processed_rows=int(offset),waiting=max(0,int(rows)-int(offset)),
-            unresolved_batches=int(pending)) for feed,rows,offset,pending in values}
+        totals = {feed: dict(rows=int(rows), processed_rows=int(offset), waiting=max(0, int(rows)-int(offset)),
+            unresolved_batches=int(pending), latest_processed_stamp=processed or '', latest_completed_stamp=completed or '',
+            pending_by_priority=dict(zip(windows, map(int, backlog))))
+            for feed, rows, offset, pending, processed, completed, *backlog in values}
         counters={row.key:row for row in s.exec(select(IntakeProjectionCounter))}
         meter=s.get(IntakeProjectionMeter,'global')
         if meter:known=meter.history_known
@@ -604,7 +664,8 @@ def projection_status(engine,worker=None):
             observed=(getattr(worker,'last_chunks',{}) or {}).get(feed)
             if observed and observed.get('measurement_id')==recent.get('measurement_id'):recent=observed
             projected=counter.projected if counter else 0;skipped=counter.skipped if counter else 0
-            per_feed.append(dict(feed=feed,**totals.get(feed,dict(rows=0,processed_rows=0,waiting=0,unresolved_batches=0)),
+            per_feed.append(dict(feed=feed,**totals.get(feed,dict(rows=0,processed_rows=0,waiting=0,unresolved_batches=0,
+                latest_processed_stamp='',latest_completed_stamp='',pending_by_priority=dict.fromkeys(windows,0))),
                 projected=projected if known else None,skipped=skipped if known else None,
                 since_upgrade_projected=projected,since_upgrade_skipped=skipped,counts_known=known,
                 counts_scope='complete_since_empty_database' if known else 'since_upgrade_only',
@@ -621,6 +682,7 @@ def projection_status(engine,worker=None):
             processed_rows=sum(row['processed_rows'] for row in totals.values()),
             waiting=sum(row['waiting'] for row in totals.values()),
             unresolved_batches=sum(row['unresolved_batches'] for row in totals.values()),
+            index_maintenance=getattr(worker, 'index_status', {}),
             blocked_batches=sum(failure_counts.values()),failures=[public_failure(row) for row in failures[:20]],
             failures_limited=len(failures)>20,per_feed=per_feed,counts_known=known,
             counts_scope='complete_since_empty_database' if known else 'since_upgrade_only',
@@ -676,22 +738,36 @@ class ProjectionWorker:
         self.engine,self.storage_root=engine,storage_root
         self.stop_event=StopEvent();self.thread=None
         self.last_error='';self.failures=0;self.last_chunks={}
+        from .projection_indexes import ProjectionIndexes
+        self.indexes = ProjectionIndexes(engine, self.stop_event)
 
     @property
     def running(self):return bool(self.thread and self.thread.is_alive())
 
     def _observe(self,chunk):self.last_chunks[chunk['feed']]=chunk
 
-    def step(self,limit=None):return project_step(self.engine,self.storage_root,limit,observer=self._observe)
+    @property
+    def enabled(self):
+        configured = (os.getenv('NEWS2DOUYIN_GDELT_PROJECTION_ENABLED', '').strip() or
+                      os.getenv('NEWS2DOUYIN_GKG_PROJECTION_ENABLED', '1').strip())
+        return configured.lower() not in ('0', 'false', 'off', 'no')
+
+    @property
+    def index_status(self):
+        return dict(self.indexes.status)
+
+    def step(self, limit=None):
+        return project_step(self.engine, self.storage_root, limit, observer=self._observe)
 
     def start(self):
-        if self.thread and self.thread.is_alive():return
-        configured=os.getenv('NEWS2DOUYIN_GDELT_PROJECTION_ENABLED','').strip() or os.getenv('NEWS2DOUYIN_GKG_PROJECTION_ENABLED','1').strip()
-        if configured.lower() in ('0','false','off','no'):return
+        if self.running or not self.enabled:
+            return
         self.stop_event.clear();self.thread=Thread(target=self.loop,daemon=True);self.thread.start()
+        self.indexes.start()
 
     def stop(self):
         self.stop_event.set()
+        self.indexes.stop()
         if self.thread:self.thread.join(timeout=15)
 
     def loop(self):

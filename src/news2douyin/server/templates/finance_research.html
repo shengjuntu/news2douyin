@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}新建深度研究 · news2douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<h1>新建深度研究</h1>
+<div class="card">
+  <h2>{{ item.title }}</h2>
+  <p>{{ labels[item.provider] }} · <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">打开原文 ↗</a></p>
+  {% if item.published or item.edition_label %}<p class="muted">{{ item.published or item.edition_label }}</p>{% endif %}
+  <form method="post">
+    <input type="hidden" name="key" value="{{ item.key }}">
+    <label for="finance-goal">研究目的</label>
+    <p><textarea id="finance-goal" name="goal" rows="5" maxlength="6000" required>{{ goal }}</textarea></p>
+    <button>创建课题</button>
+  </form>
+</div>
+{% endblock %}

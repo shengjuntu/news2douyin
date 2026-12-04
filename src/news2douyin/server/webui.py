@@ -68,7 +68,10 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
 
     @app.get('/setup', response_class=HTMLResponse)
     def first_run_setup():
-        return render('setup.html', active='setup')
+        from ..llm.settings import ROLE_LABELS, role_variables
+
+        roles = [dict(key=key, label=label, variables=role_variables(key)) for key, label in ROLE_LABELS.items()]
+        return render('setup.html', active='setup', llm_roles=roles)
 
     from urllib.parse import urlsplit
     def safe_url(value):
@@ -78,17 +81,7 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
         except ValueError:
             return ''
     env.filters['safe_url'] = safe_url
-    def local_ts(value, timezone, with_seconds=False):
-        from datetime import datetime, timezone as utc
-        from zoneinfo import ZoneInfo
-        try:
-            moment = datetime.fromisoformat(value.replace('Z', '+00:00'))
-            if moment.tzinfo is None:
-                moment = moment.replace(tzinfo=utc.utc)
-            format_string = '%Y-%m-%d %H:%M:%S' if with_seconds else '%Y-%m-%d %H:%M'
-            return moment.astimezone(ZoneInfo(timezone)).strftime(format_string)
-        except (ValueError, TypeError, AttributeError):
-            return value or '时间未知'
+    from .template_filters import local_ts
     env.filters['local_ts'] = local_ts
 
     @app.get('/scripts', response_class=HTMLResponse)
@@ -162,8 +155,18 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
         return render('profiles.html', active='profiles', profiles=profiles, jobs=jobs, selected=selected, gdelt=gdelt_profile_codes(),
                       today=calendar_day(), timezone=timezone_name(),newsnow_catalog=SOURCE_CATALOG,newsnow_default_sources=DEFAULT_SOURCES)
 
+    from .operations import OperationsOverview
+    operations = OperationsOverview(engine, app.state)
+
+    @app.get('/api/admin/operations')
+    def operations_snapshot():
+        from fastapi.responses import JSONResponse
+        return JSONResponse(operations.snapshot(), headers={'Cache-Control': 'private, no-store'})
+
     @app.get('/admin', response_class=HTMLResponse)
-    def page_dashboard():
+    def page_dashboard(view: str = ''):
+        if view != 'collection':
+            return render('operations.html', active='home', overview=operations.snapshot())
         with session_scope(engine) as session:
             profiles = [
                 {
@@ -199,7 +202,6 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
         return render(
             'dashboard.html', active='home', profiles=profiles, jobs=jobs, runs=runs, counts=counts,
             scheduler_running=scheduler._thread is not None and scheduler._thread.is_alive(),
-            llm_alive=_llm_alive(),
         )
 
     @app.get('/runs', response_class=HTMLResponse)
@@ -461,7 +463,7 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
             if job is None:
                 raise HTTPException(404, '计划不存在')
             task_call(set_job_enabled, session, job_id, not job.enabled)
-        return RedirectResponse('/admin', status_code=303)
+        return RedirectResponse('/admin?view=collection', status_code=303)
 
     @app.post('/webui/jobs')
     def webui_add_job(
@@ -471,7 +473,7 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
         with session_scope(engine) as session:
             task_call(save_job, session, dict(name=name.strip(), cron_expr=cron_expr.strip(),
                       timezone=timezone.strip() or 'UTC', profile_name=profile_name.strip(), enabled=True))
-        return RedirectResponse('/admin', status_code=303)
+        return RedirectResponse('/admin?view=collection', status_code=303)
 
     # ------------------------------------------------- timeline (ported from v6 tools)
     @app.get('/timeline', response_class=HTMLResponse)
@@ -552,7 +554,3 @@ def _run_articles_to_timeline_md(articles: list[dict], profile_name: str, run_ke
             lines.append(f'- **{title}**：{content}')
     return '\n'.join(lines)
 
-
-def _llm_alive(timeout: float = 2.0) -> bool:
-    from ..llm.settings import probe_endpoint
-    return probe_endpoint(timeout)

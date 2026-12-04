@@ -39,20 +39,22 @@
       {% if definition or w.question or w.scope %}<p class="focus-description">{{ definition.description if definition else w.question or w.scope }}</p>{% endif %}
       <div class="focus-head-actions">
         <a class="action-link" href="/workbench/new?watch={{ w.key }}">形成选题</a>
-        <a href="/graphs?view=focus&amp;focus={{ w.key|urlencode }}">查看图谱</a>
+        <button id="focus-open-filter" type="button" aria-controls="focus-filter-settings" class="ghost">编辑过滤图</button>
+        
         <button id="focus-delete" type="button" class="ghost focus-delete">删除焦点</button>
       </div>
     </header>
     <nav class="focus-view-tabs" aria-label="焦点内容">
       <a href="/focus/{{ w.key|urlencode }}"{% if view=='events' %} aria-current="page"{% endif %}>事件</a>
-      <a href="/graphs?view=focus&amp;focus={{ w.key|urlencode }}&amp;lens=people{% if view=='people' and people %}&amp;days={{ people.days }}&amp;until={{ people.until|urlencode }}{% endif %}">人物与组织</a>
       <a href="?view=leads"{% if view=='leads' %} aria-current="page"{% endif %}>候选报道</a>
-      <a href="?view=archive"{% if view=='archive' %} aria-current="page"{% endif %}>档案</a>
+      <a href="?view=graph"{% if view=='graph' %} aria-current="page"{% endif %}>焦点图谱</a>
+      <a href="?view=archive"{% if view=='archive' %} aria-current="page"{% endif %}>研究档案</a>
     </nav>
     <section class="card focus-tracking" id="focus-tracking" aria-label="跟踪进度">
       <div class="focus-tracking-line">
         <strong id="tracking-title">正在读取跟踪进度…</strong>
         <span id="tracking-counts" class="desk-meta"></span>
+        <span id="tracking-freshness" class="desk-meta"></span>
         <button type="button" class="ghost" id="tracking-refresh" hidden>查看新材料</button>
         <a href="/focus/{{ w.key|urlencode }}/updates">更新诊断</a>
       </div>
@@ -69,14 +71,14 @@
       {% for change in changes[:5] %}<p><a href="/events/{{ change.event|urlencode }}?back={{ back|urlencode }}">{{ change.text }}</a></p>{% endfor %}
     </section>
     {% endif %}
-    <details class="card focus-settings"><summary>关注范围与跟踪设置</summary>
+    <details class="card focus-settings" id="focus-filter-settings"><summary>过滤图与跟踪设置</summary>
     {% endif %}
 
     <section class="card focus-composer{% if w %} focus-composer-edit{% endif %}" id="topic-composer">
-      <h2 class="focus-composer-title">{{ '调整关注范围' if w else '新建焦点' }}</h2>
+      <h2 class="focus-composer-title">{{ '编辑过滤图' if w else '新建焦点' }}</h2>
       <form id="topic-description-form">
         <label class="focus-label" for="topic-description">关注描述</label>
-        <textarea id="topic-description" name="description" rows="5" maxlength="4000" required placeholder="例如：跟踪特朗普政府对俄乌战争的政策变化，重点看军援、制裁与停火谈判。">{{ definition.description if definition else (w.question or w.scope) if w else seed_text|default('') }}</textarea>
+        <textarea id="topic-description" name="description" rows="5" maxlength="4000" required placeholder="例如：跟踪特朗普政府对俄乌战争的政策变化，重点看军援、制裁与停火谈判。">{{ definition.description if definition else (w.question or w.scope) if w else (seed_text|default('') or ('跟踪「' ~ seed_title ~ '」的后续进展' if seed_title else '')) }}</textarea>
         {% if not w %}
         <div class="focus-examples" aria-label="描述示例">
           <button type="button" class="ghost" data-topic-example="持续跟踪特朗普本人的公开活动、会见、表态和政策决定，区分实际行动与传闻，少看商业品牌和私人生活。">人物活动</button>
@@ -86,9 +88,16 @@
         </div>
         {% endif %}
         <div class="desk-row focus-primary-row">
-          <button type="submit" id="topic-generate">预览关注规则</button>
+          <button type="submit" id="topic-generate">用大模型生成过滤图</button>
+          <button type="submit" class="ghost" id="topic-local">用本地规则起草</button>
+          {% if definition %}<button type="button" class="ghost" id="topic-edit-graph">编辑已保存的过滤图</button>{% endif %}
           <button type="button" class="ghost" id="topic-cancel" hidden>取消等待</button>
         </div>
+        {% if definition %}
+        <label class="focus-label" for="topic-instruction">用一句话调整已保存的过滤图</label>
+        <div class="desk-row"><input id="topic-instruction" maxlength="1000" placeholder="例如：把白宫设为线索节点">
+          <button id="topic-refine" type="submit" class="ghost">生成修改草稿</button></div>
+        {% endif %}
         <p id="topic-build-status" role="status" aria-live="polite" class="focus-status"></p>
       </form>
       <section class="focus-preview" id="topic-preview" hidden aria-label="焦点预览">
@@ -101,25 +110,26 @@
         </div>
         <label class="focus-label" for="topic-questions">长期问题 <span class="muted small">每行一个</span></label>
         <textarea id="topic-questions" rows="4" maxlength="4800"></textarea>
+        <div id="topic-graph-editor" class="focus-filter-grid">
+          <div data-intent-graph="preview"></div><div id="topic-node-tools"></div>
+        </div>
         <details class="focus-preview-detail">
           <summary>范围与排除内容</summary>
-          <div data-intent-graph="preview"></div>
           <div id="topic-boundaries" class="desk-meta"></div>
           <label class="focus-label" for="topic-exclude">排除内容 <span class="muted small">每行一项</span></label>
           <textarea id="topic-exclude" rows="2" maxlength="2400"></textarea>
         </details>
         <div class="desk-row focus-primary-row">
-          <button type="button" id="topic-start">{{ '保存并重新匹配' if w else '开始跟踪' }}</button>
+          {% if w %}<button type="button" class="ghost" id="filter-dry-run">试算近 24 小时线索</button>{% endif %}
+          <button type="button" id="topic-start">{{ '保存并用于新材料' if w else '开始跟踪' }}</button>
           <button type="button" class="ghost" id="topic-back">修改描述</button>
         </div>
+        {% if w %}<div id="filter-trial-result" role="status" aria-live="polite"></div>{% endif %}
         <p id="topic-save-status" class="focus-status" role="status" aria-live="polite"></p>
       </section>
       <noscript><p class="desk-alert">请启用 JavaScript 生成或编辑焦点。</p></noscript>
     </section>
 
-    {% if w and definition and view=='archive' %}
-    <details class="focus-detail"><summary>当前关注图与问题</summary><div data-intent-graph="saved"></div></details>
-    {% endif %}
     {% if not definition %}
     <details id="desk-editor" class="card focus-manual">
       <summary>手动设置{{ '规则' if w else '焦点' }}</summary>
@@ -144,6 +154,8 @@
     {% endif %}
     {% if seed %}<p class="desk-meta">起始事件：{{ seed_title }}</p>{% endif %}
     {% if w and definition %}
+    <div class="desk-row"><button type="button" class="ghost" id="filter-replay"{% if not w.enabled %} disabled{% endif %}>用已保存的规则回溯历史</button>
+      <span id="filter-replay-status" class="desk-meta" role="status" aria-live="polite"></span></div>
     <form id="focus-options" class="desk-form focus-options">
       <label><input type="checkbox" name="enabled" {{ 'checked' if w.enabled }}> 启用跟踪</label>
       <label><input type="checkbox" name="auto_research" {{ 'checked' if w.auto_research }}> 自动定向补查（RunDesk）</label>
@@ -151,7 +163,14 @@
       <button type="submit">保存跟踪设置</button>
     </form>
     {% endif %}
-    {% if w %}</details>{% endif %}
+    {% if w %}
+    <details class="card focus-detail">
+      <summary>连接 Agent</summary>
+      <dl class="focus-agent"><dt>MCP 地址</dt><dd><code id="focus-mcp-url">/mcp/focus</code></dd><dt>焦点编号</dt><dd><code>{{ w.key }}</code></dd></dl>
+      <p class="desk-meta">使用 Streamable HTTP，并在 Agent 中配置服务端的访问令牌。</p>
+    </details>
+
+</details>{% endif %}
     <p id="focus-msg" class="desk-error" role="status" aria-live="polite"></p>
 
     {% if w %}
@@ -159,19 +178,23 @@
     <section class="focus-materials" id="focus-leads" aria-label="候选报道">
       <div class="focus-section-head"><h2>候选报道</h2></div>
       {% for lead in leads %}
+      {% set admission = (admissions|default({})).get(lead.key) %}
       <article class="desk-pane">
         <a class="desk-title" href="{{ lead.url }}" target="_blank" rel="noopener">{{ lead.title }}</a>
         <p class="desk-meta small">{{ lead.provider }}{% if lead.language %} · {{ lead.language }}{% endif %}
           · <time datetime="{{ lead.observed_at }}">{{ lead.observed_at[:10] }}</time>
-          · {{ {'core':'核心线索','background':'背景线索'}.get(lead.decision,'关注匹配 · 待核') }}
+          {% if admission %} · {{ {'pending':'关注匹配 · 待核','held':'暂留为候选报道','admitted':'已收录为事件','excluded':'已排除','obsolete':'跟踪规则已变更'}.get(admission.state,'待核') }}
+          {% else %} · {{ {'core':'核心线索','background':'背景线索'}.get(lead.decision,'关注匹配 · 待核') }}{% endif %}
         </p>
         <details class="focus-decision">
           <summary>查看筛选依据</summary>
-          <div><p>{{ lead.reason }}</p>{% if lead.excerpt %}<p>{{ lead.excerpt }}</p>{% endif %}</div>
+          <div><p>{{ lead.reason }}</p>{% if admission and admission.reason and admission.reason != lead.reason %}<p>{{ admission.reason }}</p>{% endif %}{% if lead.excerpt %}<p>{{ lead.excerpt }}</p>{% endif %}</div>
         </details>
         <div class="desk-row focus-material-actions">
           <a href="/workbench/new?candidate={{ lead.candidate|urlencode }}">形成选题</a>
-          <a href="/organize?candidate={{ lead.candidate|urlencode }}">整理为事件</a>
+          {% if lead_events|default({}) and lead.key in lead_events %}
+          <a href="/events/{{ lead_events[lead.key]|urlencode }}?back={{ back|urlencode }}">查看已整理事件</a>
+          {% else %}<a href="/organize?candidate={{ lead.candidate|urlencode }}">整理为事件</a>{% endif %}
         </div>
       </article>
       {% else %}<p class="desk-meta">本页暂无候选报道。</p>{% endfor %}
@@ -181,20 +204,27 @@
       </nav>
     </section>
     {% elif view=='events' %}
-    <section class="focus-materials" aria-label="焦点材料">
-      <div class="focus-section-head"><h2>近期进展与来源</h2><span class="desk-meta">{{ total }} 项</span></div>
+    <link rel="stylesheet" href="/research-assets/reading.css?v=1">
+    <section class="focus-materials" aria-label="焦点材料" data-reading-focus="{{ w.key }}"
+             data-position-key="{{ reading.anchor if reading else '' }}" data-offset="{{ offset }}"
+             data-missing-anchor="{{ 1 if reading and reading.missing else 0 }}">
+      <script src="/research-assets/reading.js?v=1" defer></script>
+      <div class="focus-section-head"><h2>近期进展与来源</h2><span class="desk-meta">{{ total }} 项{{ "未读" if unread else "" }}</span></div>
       <form class="desk-row focus-filters">
         <label>日期 <input type="date" name="day" value="{{ day|default('') }}"></label>
         <label>日期口径 <select name="date_basis"><option value="observed">最近收录日</option><option value="occurred"{% if date_basis|default('observed')=='occurred' %} selected{% endif %}>已核对发生日</option></select></label>
         <label>排序 <select name="order"><option value="recent">最新材料</option><option value="relevance" {{ 'selected' if order=='relevance' }}>相关度</option></select></label>
         <label>分支 <select name="branch"><option value="">全部分支</option>{% for label in branches if label %}<option value="{{ label }}" {{ 'selected' if label==branch }}>{{ label }}</option>{% endfor %}</select></label>
+        <label><input type="checkbox" name="unread" value="1"{% if unread %} checked{% endif %}> 只看未读</label>
         <button class="ghost">查看</button>
         {% if day|default('') %}<a href="/focus/{{ w.key|urlencode }}">全部日期</a>{% endif %}
       </form>
+      {% include '_reading_controls.html' %}
       {% for e,why in items %}
       {% set label = tags.get(e.key) %}
       <article class="desk-pane">
-        <a class="desk-title" href="/events/{{ e.key|urlencode }}?back={{ back|urlencode }}">{{ e.title }}</a>
+        <a class="desk-title" data-read-key="{{ e.key }}" data-read-open href="/events/{{ e.key|urlencode }}?back={{ back|urlencode }}">{{ e.title }}</a>
+        <button type="button" class="read-toggle" data-read-toggle aria-pressed="{{ 'true' if reading and e.key in reading.read else 'false' }}" title="切换已读状态">{{ '已读' if reading and e.key in reading.read else '未读' }}</button>
         {% if label or e.seen %}
         <p class="desk-meta small">{% if label %}{{ label }}{% endif %}{% if label and e.seen %} · {% endif %}{% if e.seen %}<time datetime="{{ e.seen }}">最近收录 {{ e.seen|local_ts('Asia/Shanghai') }}</time>{% endif %}</p>
         {% endif %}
@@ -210,24 +240,22 @@
         </div>
       </article>
       {% else %}
-      <div class="card focus-empty"><strong>{{ '当天暂无匹配记录' if day|default('') else '暂无匹配材料' }}</strong> · <a href="/radar">添加事件线索 →</a></div>
+      <div class="card focus-empty"><strong>{{ '当前筛选下没有未读事件' if unread else ('当天暂无匹配记录' if day|default('') else '暂无匹配材料') }}</strong> · <a href="/radar">添加事件线索 →</a></div>
       {% endfor %}
       <nav class="desk-row focus-pagination" aria-label="材料分页">
         {% if offset %}<a href="?{{ paging }}&offset={{ [0,offset-30]|max }}">← 上一页</a>{% endif %}
         {% if offset+30<total %}<a href="?{{ paging }}&offset={{ offset+30 }}">下一页 →</a>{% endif %}
       </nav>
     </section>
+    {% elif view=='graph' %}
+    <link rel="stylesheet" href="/research-assets/graph-explorer.css?v=0.69.0">
+    {% include '_graph_view.html' %}
     {% elif view=='people' %}
+    <h2>人物与组织</h2>
     {% include 'focus_people.html' %}
     {% else %}
     <details class="card focus-detail">
-      <summary>连接 Agent</summary>
-      <dl class="focus-agent"><dt>MCP 地址</dt><dd><code id="focus-mcp-url">/mcp/focus</code></dd><dt>焦点编号</dt><dd><code>{{ w.key }}</code></dd></dl>
-      <p class="desk-meta">使用 Streamable HTTP，并在 Agent 中配置服务端的访问令牌。</p>
-    </details>
-    <details class="card focus-detail">
-      <summary>时间线与关系图</summary>
-      <h2>焦点关系图</h2><div data-knowledge-graph data-watch="{{ w.key }}"></div>
+      <summary>事件时间线</summary>
       <h2>发生或生效日期</h2>
       {% for m in timeline %}
       <p><time>{{ m.date_start }}</time>{% if m.date_end %} 至 {{ m.date_end }}{% endif %} · <a href="/events/{{ m.event_key|urlencode }}?back={{ back|urlencode }}">{{ m.title }}</a> · {{ '已核对' if m.reviewed else '待核' }}{% if m.time_note %} · {{ m.time_note }}{% endif %}</p>

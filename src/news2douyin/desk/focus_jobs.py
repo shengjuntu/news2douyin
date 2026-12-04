@@ -51,17 +51,48 @@ def definition(s, key):
                 scope_version=row.scope_version, updated=row.updated)
 
 
-def submit_build(s, description, *, method='model'):
+def submit_build(s, description, *, method='model', graph=False, seed='', watch='', instruction='', anchors=None):
     description = description.strip()
     if not 1 <= len(description) <= 4000:
         raise ValueError('请用 1–4000 字描述希望长期关注的内容')
     row = FocusBuild(key='fd_'+uuid4().hex, description=description)
+    if graph and method == 'model':
+        from ..storage.models import Event
+        from ..event_embeddings.documents import document
+        from .focus_lifecycle import require_active
+        data = {'graph': True}
+        if seed:
+            event = s.exec(select(Event).where(Event.event_key == seed)).first()
+            evidence = document(s, seed) if event else ''
+            if not evidence:
+                raise KeyError('用于创建焦点的事件未找到')
+            data['seed'] = dict(key=seed, title=event.event_title[:160], material=evidence[:4600])
+        if watch and instruction:
+            active = require_active(s, watch)
+            definition_row = s.get(FocusDefinition, watch)
+            from .intent import local_scope, validate_spec
+            base = (_loads(definition_row.spec_json, {}) if definition_row else local_scope(active.scope).model_dump())
+            data.update(watch=watch, version=active.version, instruction=instruction,
+                        current=validate_spec(base, description).model_dump())
+        row.spec_json = _json(data)
     if method == LOCAL_METHOD:
-        from .intent import local_scope
-        row.spec_json = _json(local_scope(description).model_dump())
+        from .intent import InterestEntity, local_scope, replace_anchors, validate_spec
+        spec = local_scope(description)
+        if anchors:
+            spec = replace_anchors(spec, anchors)
+        if graph:
+            spec.admission = 'graph'
+            if seed:
+                from ..storage.models import Event
+                event = s.exec(select(Event).where(Event.event_key == seed)).first()
+                if not event:
+                    raise KeyError('用于创建焦点的事件未找到')
+                spec.entities = [*spec.entities[:23], InterestEntity(type='event', name=event.event_title[:160], event_key=seed)]
+            spec = validate_spec(spec)
+        row.spec_json = _json(spec.model_dump())
         row.status = 'ready'
         row.method = LOCAL_METHOD
-        row.message = '请确认关注词，系统会按这些词匹配新材料。'
+        row.message = '请检查关注节点与关系。' if graph else '请确认关注词，系统会按这些词匹配新材料。'
     s.add(row)
     s.commit()
     return get_build(s, row.key)
@@ -71,7 +102,7 @@ def get_build(s, key):
     row = s.get(FocusBuild, key)
     if row is None:
         raise KeyError('焦点生成任务不存在')
-    return dict(key=row.key, status=row.status, spec=_loads(row.spec_json, None),
+    return dict(key=row.key, status=row.status, spec=_loads(row.spec_json, None) if row.status == 'ready' else None,
                 method=row.method, message=row.message, watch=row.watch)
 
 
@@ -89,13 +120,28 @@ def queue_backfill(s, w):
     return job
 
 
-def _write_definition(s, spec, description, method, *, key='', expected=None, seed='', anchors=None):
+def _write_definition(s, spec, description, method, *, key='', expected=None, seed='', anchors=None, prospective=False):
     from . import intent, service as desk
     spec = intent.validate_spec(spec, description=description)
     if anchors is not None:
         if method != LOCAL_METHOD:
             raise ValueError('关注词用于本地规则焦点')
         spec = intent.replace_anchors(spec, anchors)
+    if spec.admission == 'graph':
+        from ..storage.models import Event, EventState
+        keys = {item.event_key for item in spec.entities if item.event_key}
+        if any(item.event_key and item.type != 'event' for item in spec.entities):
+            raise ValueError('只有事件节点可以关联种子事件')
+        if keys:
+            known = set(s.exec(select(Event.event_key).outerjoin(EventState, EventState.event_key == Event.event_key)
+                .where(Event.event_key.in_(keys), (EventState.merged_into == '') | EventState.merged_into.is_(None))))
+            if keys != known:
+                raise ValueError('部分种子事件不存在或已合并，请重新选择')
+            from ..event_embeddings.models import EventEmbeddingJob
+            from ..event_embeddings.queue import enqueue_event
+            scheduled = set(s.exec(select(EventEmbeddingJob.event_key).where(EventEmbeddingJob.event_key.in_(keys))))
+            for event_key in sorted(keys - scheduled):
+                enqueue_event(s, event_key)
     scope = intent.to_scope(spec)
     ident = key or 'w_'+uuid4().hex
     lock_news(s, 'watch:'+ident, 'watch-name:'+scope.name)
@@ -109,6 +155,7 @@ def _write_definition(s, spec, description, method, *, key='', expected=None, se
     if duplicate:
         from .focus_lifecycle import is_deleted
         raise ValueError('同名焦点在回收站中，请恢复或改名' if is_deleted(s,duplicate) else '焦点名称已存在')
+    had_definition = bool(old and s.get(FocusDefinition, ident))
     w = old or Watch(key=ident, **scope.model_dump())
     if old:
         for field in ('name', 'kind', 'scope', 'dimensions', 'exclude', 'question'):
@@ -139,14 +186,18 @@ def _write_definition(s, spec, description, method, *, key='', expected=None, se
             material = s.exec(select(PointMaterial.key).where(PointMaterial.point == point.key).limit(1)).first()
             if not children and not history and not material:
                 s.delete(point)
-    queue_backfill(s, w)
+    if prospective:
+        from .focus_filter import remember_policy
+        remember_policy(s, w, expected or w.version, had_definition or not old)
+    else:
+        queue_backfill(s, w)
     if seed:
         desk.link_event(s, ident, seed, 'include', commit=False)
     desk.enqueue_graph(s, 'watch/'+ident)
     return w
 
 
-def create_from_build(s, draft, spec=None, seed='', *, anchors=None):
+def create_from_build(s, draft, spec=None, seed='', *, anchors=None, prospective=False):
     lock_news(s, 'focus-build/'+draft)
     build = s.get(FocusBuild, draft)
     if build is None:
@@ -157,7 +208,7 @@ def create_from_build(s, draft, spec=None, seed='', *, anchors=None):
         from .focus_lifecycle import require_active
         return require_active(s, build.watch)
     w = _write_definition(s, spec if spec is not None else _loads(build.spec_json, {}),
-                          build.description, build.method, seed=seed, anchors=anchors)
+                          build.description, build.method, seed=seed, anchors=anchors, prospective=prospective)
     build.watch = w.key
     build.updated = utc_now_iso()
     s.add(build)
@@ -166,7 +217,7 @@ def create_from_build(s, draft, spec=None, seed='', *, anchors=None):
     return w
 
 
-def update_definition(s, key, version, description, spec=None, draft='', *, anchors=None):
+def update_definition(s, key, version, description, spec=None, draft='', *, anchors=None, prospective=False):
     method = 'edited'
     if draft:
         build = s.get(FocusBuild, draft)
@@ -183,7 +234,7 @@ def update_definition(s, key, version, description, spec=None, draft='', *, anch
         raise ValueError('请先根据描述生成关注范围')
     if not 1 <= len(description.strip()) <= 4000:
         raise ValueError('关注描述须为 1–4000 字')
-    w = _write_definition(s, spec, description, method, key=key, expected=version, anchors=anchors)
+    w = _write_definition(s, spec, description, method, key=key, expected=version, anchors=anchors, prospective=prospective)
     s.commit()
     s.refresh(w)
     return w
@@ -213,8 +264,20 @@ def queue_event(s, w, card, *, recall_extra=None, force=False):
     manual = s.get(WatchEvent, (w.key, card.key))
     if manual and manual.choice in ('include', 'exclude'):
         return None
-    spec = intent.validate_spec(_loads(definition_row.spec_json, {}), description=definition_row.description)
+    try:
+        spec = intent.saved_spec(definition_row)
+    except ValueError:
+        return None
     route = intent.recall(spec, card)
+    similar = None
+    if spec.admission == 'graph':
+        from .focus_admission import semantic
+        similar = semantic(s, spec, card.key)
+        if similar:
+            route = route or dict(channels=[], paths=[], reason='')
+            route['channels'].append('semantic')
+            route['paths'].insert(0, similar)
+            route['reason'] = ('与种子事件「' + similar['label'] + '」相似 ' + str(similar['similarity']))[:600]
     # Origin metadata alone must not turn an unrelated historical row into a
     # candidate; graph paths may broaden recall, a history marker may not.
     if recall_extra and any(recall_extra.get(field) for field in ('channels', 'paths', 'reason')):
@@ -223,6 +286,13 @@ def queue_event(s, w, card, *, recall_extra=None, force=False):
             route[field] = list(dict.fromkeys([_json(v) for v in route.get(field, [])+recall_extra.get(field, [])]))
             route[field] = [_loads(v, v) for v in route[field]][:24]
         route['reason'] = '；'.join(v for v in (route.get('reason', ''), recall_extra.get('reason', '')) if v)[:600]
+    if manual:
+        established = s.exec(select(FocusCandidate.key).where(FocusCandidate.watch == w.key,
+            FocusCandidate.event == card.key, FocusCandidate.scope_version == w.version,
+            FocusCandidate.method.in_(['graph_official', 'graph_report', 'focus_report_model']),
+            FocusCandidate.status == 'done', FocusCandidate.decision == 'core').limit(1)).first()
+        if established:
+            return None
     if not route and manual:
         route = dict(channels=['recheck'], paths=[], reason='已收录材料更新，重新匹配')
     if not route and force:
@@ -235,7 +305,10 @@ def queue_event(s, w, card, *, recall_extra=None, force=False):
     key = 'fc_'+stable_id(w.key, w.version, card.key, digest)
     existing = s.get(FocusCandidate, key)
     if existing and existing.status != 'superseded' and not force and existing.decision != 'manual':
-        return existing
+        previous = next((p for p in _loads(existing.recall_json, {}).get('paths', [])
+                         if p.get('kind') == 'semantic'), None)
+        if not similar or similar == previous or existing.decision == 'core' and existing.method == 'graph_rule':
+            return existing
     # Returning to a previous fingerprint reuses its key but needs a new
     # decision. Invalidate its competitor in the same transaction first.
     s.exec(update(FocusCandidate).where(FocusCandidate.watch == w.key,
@@ -271,6 +344,7 @@ def _build_step(engine):
                 if not row or row.status not in ('pending', 'running'):
                     continue
                 description = row.description
+                context = _loads(row.spec_json, {})
                 row.status = 'running'
                 row.attempts += 1
                 row.updated = utc_now_iso()
@@ -279,9 +353,13 @@ def _build_step(engine):
             # No read/write Session is alive during interpretation/model I/O.
             from . import intent
             try:
-                result = intent.interpret(description)
-                parsed = intent.validate_spec(result['spec'], description=description)
-                error = ''
+                if context.get('graph'):
+                    result = intent.interpret_graph(description, seed=context.get('seed'),
+                                                    current=context.get('current'), instruction=context.get('instruction', ''))
+                else:
+                    result = intent.interpret(description)
+                error = result.get('message', '') if result.get('status') == 'failed' else ''
+                parsed = None if error else intent.validate_spec(result['spec'], description=description)
             except (ValueError, TypeError, KeyError):
                 result = {}
                 parsed = None
@@ -331,15 +409,24 @@ def _backfill_step(engine):
                     s.add(job)
                     s.commit()
                     return True
+                definition = s.get(FocusDefinition, key)
+                if definition:
+                    from .intent import saved_spec
+                    try:
+                        saved_spec(definition)
+                    except ValueError as exc:
+                        job.status, job.error, job.updated = 'failed', str(exc), utc_now_iso()
+                        s.add(job)
+                        s.commit()
+                        continue
                 if job.status == 'pending':
                     job.through_key = s.exec(select(func.max(RadarEntry.key))).one() or ''
                     job.total = s.exec(select(func.count()).select_from(RadarEntry)).one()
                     job.status = 'running'
                 stmt = select(RadarEntry).where(RadarEntry.key > job.cursor, RadarEntry.key <= job.through_key)
                 cards = s.exec(stmt.order_by(RadarEntry.key).limit(BATCH)).all() if job.through_key else []
-                natural = s.get(FocusDefinition, key) is not None
                 for card in cards:
-                    if natural:
+                    if definition:
                         if queue_event(s, w, card, recall_extra={'historical': True}):
                             job.matched += 1
                     else:
@@ -433,7 +520,13 @@ def _judge_step(engine):
                     s.add(row)
                     s.commit()
                     continue
-                spec = intent.validate_spec(_loads(spec_row.spec_json, {}), description=spec_row.description)
+                try:
+                    spec = intent.saved_spec(spec_row)
+                except ValueError as exc:
+                    row.status, row.reason = 'superseded', str(exc)
+                    s.add(row)
+                    s.commit()
+                    return True
                 local_rules = spec_row.method == LOCAL_METHOD
                 snapshot, signatures, stale = _snapshot(s, card)
                 watch_key, event_key, scope_version, digest = row.watch, row.event, row.scope_version, row.event_fingerprint
@@ -446,11 +539,31 @@ def _judge_step(engine):
                 s.add(row)
                 s.commit()
             # The Session above is closed: model I/O never holds a SQL lock.
+            group = ''
             if stale:
                 result = dict(decision='pending', method='evidence', reason='原文版本正在更新，等待事件索引同步', evidence=[], questions=[])
             else:
                 try:
-                    result = intent.judge_local(spec, snapshot) if local_rules else intent.judge(spec, snapshot, route)
+                    if spec.admission == 'graph':
+                        from .focus_admission import direct, existing_group, group_key, grouped
+                        result = direct(spec, snapshot)
+                        similar = next((path for path in route.get('paths', [])
+                                        if path.get('kind') == 'semantic'), None)
+                        if result is None and similar:
+                            group = group_key(scope_version, watch_key, snapshot, similar['profile'])
+                            with Session(engine) as s:
+                                prior = existing_group(s, group, watch_key)
+                            if prior and prior != event_key:
+                                result = dict(decision='exclude', method='group', reason='同一动作已归入事件 '+prior,
+                                              evidence=[], questions=[])
+                            else:
+                                result = intent.judge(spec, grouped(snapshot), route)
+                            if result['method'] == 'model' and result['decision'] == 'core':
+                                result['reason'] = (route.get('reason', '') + ' · ' + result['reason'])[:600]
+                        if result is None:
+                            result = intent._pending('等待有依据的直接命中，或等待事件向量与种子事件匹配。')
+                    else:
+                        result = intent.judge_local(spec, snapshot) if local_rules else intent.judge(spec, snapshot, route)
                 except (ValueError, TypeError, KeyError):
                     result = dict(decision='pending', method='unavailable', reason='模型判断未完成，保留待核', evidence=[], questions=[])
             decision = result.get('decision')
@@ -473,6 +586,16 @@ def _judge_step(engine):
                     s.add(row)
                     s.commit()
                     return True
+                if group and decision in ('core', 'background'):
+                    from .focus_admission import existing_group
+                    from .models import DeskMeta
+                    prior = existing_group(s, group, watch_key)
+                    if prior and prior != event_key:
+                        decision = 'exclude'
+                        result = dict(decision=decision, method='group', reason='同一动作已归入事件 '+prior,
+                                      evidence=[], questions=[])
+                    elif not manual or manual.choice == 'auto':
+                        s.merge(DeskMeta(key=group, value=event_key))
                 row.decision = decision
                 row.method = str(result.get('method', ''))[:40]
                 row.reason = str(result.get('reason', ''))[:1000]
@@ -481,7 +604,7 @@ def _judge_step(engine):
                 row.updated = utc_now_iso()
                 # Transient model failures get bounded delayed attempts; source
                 # insufficiency remains visible for a manual retry/new revision.
-                transient = decision == 'pending' and row.method in ('unavailable', 'error', 'model_error')
+                transient = decision == 'pending' and row.method in ('unavailable', 'invalid', 'error', 'model_error')
                 row.status = 'pending' if transient and attempts < 3 else 'done'
                 row.next_attempt = time.time()+min(300, 30*2**min(attempts, 3)) if row.status == 'pending' else 0
                 if manual and manual.choice in ('include', 'exclude'):
@@ -533,7 +656,10 @@ def step(engine):
 
 def scan_step(engine):
     """Separate fast history worker so a slow judge cannot stall backfill."""
-    return _backfill_step(engine)
+    from .focus_filter import replay_step
+    events = _backfill_step(engine)
+    leads = replay_step(engine)
+    return events or leads
 
 
 def build_step(engine):
@@ -585,6 +711,8 @@ def status(s, key):
     from .focus_lifecycle import require_active
     w = require_active(s, key)
     job = s.get(FocusBackfill, key)
+    if job and (job.scope_version != w.version or job.status == 'superseded'):
+        job = None
     backfill = dict(status=job.status, checked=job.checked, matched=job.matched, total=job.total,
                     error=job.error, updated=job.updated) if job else dict(status='idle' if w.enabled else 'paused', checked=None, matched=None, total=None, error='', updated='')
     scope = (FocusCandidate.watch == key, FocusCandidate.scope_version == w.version,
@@ -598,6 +726,18 @@ def status(s, key):
     excluded = s.exec(select(func.count()).select_from(FocusCandidate).where(*scope, FocusCandidate.decision == 'exclude')).one()
     rows = s.exec(select(FocusCandidate, RadarEntry.title).join(RadarEntry, RadarEntry.key == FocusCandidate.event)
         .where(*pending_filter).order_by(FocusCandidate.updated.desc(), FocusCandidate.key).limit(8)).all()
-    return dict(backfill=backfill, counts=dict(pending=pending_count, core=core, background=background, excluded=excluded),
+    from .focus_monitor import PREVIEW, SCAN, read_meta
+    lead_new = max((item.get('last_inserted_at', '') for item in
+                   (read_meta(s, marker).get('focus', {}).get(key, {}) for marker in (SCAN, PREVIEW))
+                   if item.get('version') == w.version), default='')
+    last_event = s.exec(select(WatchEvent.first_seen).where(WatchEvent.watch == key,
+        WatchEvent.choice != 'exclude', current_membership()).order_by(WatchEvent.first_seen.desc()).limit(1)).first()
+    from .focus_models import FocusLeadReplay
+    replay = s.get(FocusLeadReplay, key)
+    replay_status = (dict(status=replay.status, checked=replay.checked, matched=replay.matched,
+                          invalid_sources=replay.invalid_sources, error=replay.error)
+                     if replay and replay.version == w.version else None)
+    return dict(backfill=backfill, lead_replay=replay_status, counts=dict(pending=pending_count, core=core, background=background, excluded=excluded),
+                freshness=dict(lead=lead_new, event=last_event or ''),
                 pending=[dict(event=row.event, title=title, reason=row.reason or '等待相关性判断') for row, title in rows],
                 definition=definition(s, key))

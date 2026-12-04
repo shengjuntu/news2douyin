@@ -70,7 +70,7 @@ def test_focus_keeps_grounded_people_timeline_separate_from_official_graph(tmp_p
         excluded = client.get(f'/api/focus/{excluded_focus}/people', params=interval).json()
         assert excluded['items'] == []
         graph = client.get('/graphs', params={'view': 'focus', 'focus': focus_a})
-        assert f'/graphs?view=focus&amp;focus={focus_a}&amp;lens=people' in graph.text
+        assert graph.url.path == f'/focus/{focus_a}' and 'lens=people' in graph.text
         lens_params = {'view': 'focus', 'focus': focus_a, 'lens': 'people', **interval}
         canvas = client.get('/graphs', params=lens_params)
         assert canvas.status_code == 200

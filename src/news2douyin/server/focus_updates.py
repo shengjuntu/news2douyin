@@ -9,10 +9,11 @@ from sqlmodel import select
 
 from ..candidates.models import SourceReport
 from ..desk import focus_leads, focus_monitor, focus_previews, service
-from ..desk.focus_models import FocusLead
+from ..desk.focus_models import FocusLead, FocusLeadAdmission
 from ..desk.models import RadarEntry, WatchEvent
 from ..intake.feeds import FEEDS
 from ..intake.fetch_diagnostics import IntakeFetchDiagnostic
+from ..intake.schedule import coverage_snapshot
 from ..intake.models import FeedState
 from ..intake.official_models import OfficialEvent
 from ..intake.projection import IntakeProjectionCounter
@@ -24,6 +25,7 @@ NO_CACHE = {'Cache-Control': 'private, no-store'}
 
 def _feeds(session):
     states = {row.key: row for row in session.exec(select(FeedState).where(FeedState.key.in_(FEEDS)))}
+    coverage = coverage_snapshot(session, states.values())
     diagnostics = {row.feed: json.loads(row.detail_json) for row in session.exec(
         select(IntakeFetchDiagnostic).where(IntakeFetchDiagnostic.feed.in_(FEEDS)))}
     counters = {row.key: (json.loads(row.last_chunk_json), row.updated) for row in session.exec(
@@ -35,9 +37,12 @@ def _feeds(session):
         chunk, updated = counters.get(feed, ({}, ''))
         result.append(dict(feed=feed, label=spec['label'],
             enabled=state.enabled if state else None,
-            offered=state.latest_available if state else '', archived=state.last_complete if state else '',
+            offered=state.latest_available if state else '', archived=coverage[feed]['latest_archived'] if state else '',
+            contiguous_through=state.last_complete if state else '', gap_slots=coverage[feed]['gap_slots'] if state else None,
             fetch={key: attempt.get(key) for key in ('status', 'phase', 'http_status', 'error_kind', 'attempted_at')},
-            projection=dict(stamp=chunk.get('stamp', ''), at=chunk.get('at') or updated)))
+            projection=dict(stamp=chunk.get('stamp', ''), at=chunk.get('at') or updated,
+                latest_processed_stamp=chunk.get('latest_processed_stamp', ''),
+                latest_completed_stamp=chunk.get('latest_completed_stamp', ''), priority=chunk.get('priority', ''))))
     return result
 
 
@@ -88,7 +93,18 @@ def snapshot(session, watch, state):
         .order_by(RadarEntry.seen.desc()).limit(1)).first()
     latest_lead = _latest(session, FocusLead.observed_at, FocusLead.watch == watch.key,
                           FocusLead.scope_version == watch.version, FocusLead.decision != 'exclude')
-    return dict(focus=dict(key=watch.key, enabled=watch.enabled, version=watch.version,
+    a = FocusLeadAdmission
+    latest = session.exec(select(a.state, a.reason, a.updated, a.event).where(
+        a.watch == watch.key, a.scope_version == watch.version).order_by(a.updated.desc(), a.lead.desc()).limit(1)).first()
+    last_event = session.exec(select(a.updated, a.event).where(a.watch == watch.key,
+        a.scope_version == watch.version, a.state == 'admitted').order_by(a.updated.desc(), a.lead.desc()).limit(1)).first()
+    recent = session.exec(select(a.state).where(a.watch == watch.key, a.scope_version == watch.version)
+                          .order_by(a.updated.desc(), a.lead.desc()).limit(100)).all()
+    from collections import Counter
+    admission = dict(sample_size=len(recent), sample_counts=dict(Counter(recent)), worker=workers.focus_admission_pulse.snapshot(),
+        latest=dict(latest._mapping) if latest else {}, last_admitted_at=last_event[0] if last_event else '',
+        last_event=last_event[1] if last_event else '')
+    return dict(admission=admission, focus=dict(key=watch.key, enabled=watch.enabled, version=watch.version,
                            latest_lead=latest_lead, latest_event=latest_event),
                 scan=scan, preview=preview, source_preview=_source_preview(session, state.source_content),
                 intake=dict(receiving=state.intake.running, projecting=state.intake_projection.running,

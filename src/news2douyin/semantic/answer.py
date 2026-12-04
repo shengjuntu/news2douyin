@@ -129,7 +129,7 @@ def answer_selected(engine, question, action_ids):
             return dict(result, state='insufficient', message='所选进展当前可读的来源中没有可核对的原文摘录。')
         settings = get_settings()
         if not settings.base_url or not settings.model:
-            return dict(result, state='unconfigured', message='请配置常规模型的 OPENAI_BASE_URL 和 MODEL。')
+            return dict(result, state='unconfigured', message='请检查「首次运行检查」中的通用模型配置。')
         materials = [{k: ref[k] for k in ('id', 'title', 'published_at', 'excerpt')} for ref in evidence.values()]
         try:
             response = _chat(settings, _SYSTEM, {'question': question.strip(), 'sources': materials}, tokens=1600)

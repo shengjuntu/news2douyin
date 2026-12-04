@@ -207,12 +207,12 @@ def test_retry_after_survives_receiver_restart_and_progress_is_idempotent(engine
     worker=IntakeWorker(engine,tmp_path)
     for t in (100,101,102,103):
         worker.step(now=t)
-    assert live==[100,102] and calls==[stamps[0]]
+    assert live==[100,101,102,103] and calls==[stamps[0]]
     waiting=job(engine)
-    assert waiting['status']=='running' and waiting['retrying']==1 and waiting['next_at']==223
+    assert waiting['status']=='running' and waiting['retrying']==1 and waiting['next_at']==221
     assert backfill.enqueue(engine,DAY)['id']==queued['id']
     resumed=IntakeWorker(engine,tmp_path)
-    for t in (121,122,222,223):
+    for t in (121,122,220,221):
         resumed.step(now=t)
     assert calls==[stamps[0],stamps[0]] and job(engine)['done']==96
     with Session(engine) as s:

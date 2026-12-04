@@ -33,14 +33,14 @@ def test_each_focus_links_to_its_own_graph_and_global_remains_separate(client):
     for watch in (a, b):
         key = watch['key']
         focus = client.get(f'/focus/{key}')
-        assert f'/graphs?view=focus&amp;focus={key}' in focus.text
+        assert '?view=graph' in focus.text
         page = client.get('/graphs', params={'view': 'focus', 'focus': key})
         assert page.status_code == 200
-        assert f'data-endpoint="/api/graphs?view=focus&amp;focus={key}"' in page.text
-        assert f'<option value="{key}" selected>' in page.text
+        assert page.url.path == f'/focus/{key}' and page.url.params['view'] == 'graph'
+        assert f'data-endpoint="/api/graphs?view=focus&amp;focus={key}&amp;' in page.text
+        assert 'id="graph-focus-key"' not in page.text
         assert 'Brussels &amp; partners' in page.text
         assert 'cosmos-graph-3.6.0.min.js' in page.text
-        assert 'cytoscape.min.js' not in page.text
         graph = client.get('/api/graphs', params={'view': 'focus', 'focus': key})
         assert graph.status_code == 200
         assert graph.json()['view'] == 'focus'
@@ -54,7 +54,7 @@ def test_each_focus_links_to_its_own_graph_and_global_remains_separate(client):
 
 def test_missing_deleted_or_invalid_graphs_have_explicit_responses(client):
     empty = client.get('/graphs', params={'view': 'focus'})
-    assert '还没有可查看的焦点图' in empty.text
+    assert empty.url.path == '/focus'
     assert client.get('/api/graphs', params={'view': 'focus'}).status_code == 422
     assert client.get('/api/graphs', params={'limit': 1000}).status_code == 422
     assert client.get('/api/graphs', params={'view': 'raw'}).status_code == 422

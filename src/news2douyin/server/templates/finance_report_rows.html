@@ -1,0 +1,24 @@
+<ul>
+{% for report in reports %}
+  {% set key = 'finance-doc:' ~ report.key %}
+  <li>
+    <p><a href="{{ report.url }}" target="_blank" rel="noopener noreferrer">{{ report.title }} ↗</a></p>
+    <div class="row small">
+      <span>{{ labels[report.feed] }}</span>
+      {% if report.published %}<time datetime="{{ report.published }}">发布于 {{ report.published }}</time>{% endif %}
+      {% if report.edition_label %}<span>{{ report.edition_label }} 刊期</span>{% endif %}
+      {% if not report.published %}<span>发现于 {{ report.observed_at|local_ts('Asia/Shanghai') }}</span>{% endif %}
+      {% if report.revision > 1 %}<span>目录修订 r{{ report.revision }}</span>{% endif %}
+      {% if case %}
+      <form method="post" action="/research/materials/pin">
+        <input type="hidden" name="case_id" value="{{ case.case_id }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <button class="ghost">加入此课题</button>
+      </form>
+      {% else %}
+      <a href="/research/finance-source?key={{ key|urlencode }}">以此开展研究</a>
+      {% endif %}
+    </div>
+  </li>
+{% endfor %}
+</ul>

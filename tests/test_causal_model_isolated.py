@@ -71,7 +71,7 @@ def test_configure_requires_independent_model_and_never_falls_back(monkeypatch):
     monkeypatch.setenv('OPENAI_BASE_URL','https://primary.example/v1')
     monkeypatch.setenv('OPENAI_API_KEY','primary-secret')
     monkeypatch.setenv('MODEL','primary-model')
-    with pytest.raises(model.CausalModelError,match='NEWS2DOUYIN_ATTRIBUTION'):
+    with pytest.raises(model.CausalModelError,match='NEWS2DOUYIN_LLM_EVENT_ATTRIBUTION'):
         model.configure()
     monkeypatch.setenv('NEWS2DOUYIN_ATTRIBUTION_BASE_URL',' https://dedicated.example/v1/ ')
     monkeypatch.setenv('NEWS2DOUYIN_ATTRIBUTION_MODEL','attribution-model')

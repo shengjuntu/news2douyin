@@ -56,6 +56,16 @@
 </section>
 
 <section class="card desk-gap">
+  <h2>候选报道转入事件</h2>
+  {% set a = update.admission %}
+  <p>{{ states.get(a.worker.state,a.worker.state) }} · 最近处理 {{ clock(a.latest.updated) }}
+    {% if a.latest %} · {{ {'pending':'排队中','held':'保留线索','admitted':'已收录','obsolete':'已失效','excluded':'已排除'}.get(a.latest.state,a.latest.state) }} · {{ a.latest.reason }}{% endif %}</p>
+  {% if a.sample_size %}<p>最近 {{ a.sample_size }} 条记录：已收录 {{ a.sample_counts.get('admitted',0) }} · 保留线索 {{ a.sample_counts.get('held',0) }} · 排队 {{ a.sample_counts.get('pending',0) }} · 已排除或失效 {{ a.sample_counts.get('excluded',0) + a.sample_counts.get('obsolete',0) }}</p>{% endif %}
+  {% if a.worker.error %}<p class="desk-error" role="status">{{ a.worker.error }} · 连续失败 {{ a.worker.failures }} 次</p>{% endif %}
+  {% if a.last_event %}<p><a href="/events/{{ a.last_event|urlencode }}">最近收录的事件</a> · {{ clock(a.last_admitted_at) }}</p>{% endif %}
+</section>
+
+<section class="card desk-gap">
   <h2>全局来源与预览</h2>
   {% set source = update.source_preview %}
   <p>原文预览任务{{ '运行中' if source.running else ('未运行' if source.enabled else '已停用') }}{% if source.running and source.state == 'error' %} · 后台异常{% endif %} · 最近成功 {{ clock(source.last_ready_at) }}。
@@ -67,12 +77,13 @@
   <p>GDELT 接收{{ '运行中' if update.intake.receiving else '未运行' }} · 投影{{ '运行中' if update.intake.projecting else '未运行' }}{% if update.intake.projection_error %} · 投影错误 {{ update.intake.projection_error }}{% endif %}。</p>
   <p>最新官方事件观测 {{ clock(update.intake.latest_official) }} · 最新采集报道收录 {{ clock(update.intake.latest_collected) }} · 全局整理事件最新收录 {{ clock(update.intake.latest_radar) }}。</p>
   <table>
-      <thead><tr><th scope="col">数据流</th><th scope="col">清单最新</th><th scope="col">已归档批次</th><th scope="col">最近投影批次</th><th scope="col">最近接收请求</th></tr></thead>
+      <thead><tr><th scope="col">数据流</th><th scope="col">清单最新</th><th scope="col">最新归档 / 连续归档至</th><th scope="col">投影进度</th><th scope="col">最近接收请求</th></tr></thead>
       <tbody>
         {% set fetch_states = {'failed':'失败','running':'进行中','archived':'已归档','succeeded':'成功','success':'成功'} %}
         {% for feed in update.intake.feeds %}
         <tr><th scope="row">{{ feed.label }}{% if feed.enabled is sameas false %} · 已停用{% endif %}</th>
-          <td>{{ stamp(feed.offered) }}</td><td>{{ stamp(feed.archived) }}</td><td>{{ stamp(feed.projection.stamp) }}</td>
+          <td>{{ stamp(feed.offered) }}</td><td>{{ stamp(feed.archived) }} / {{ stamp(feed.contiguous_through) }}{% if feed.gap_slots %} · 待补 {{ feed.gap_slots }} 批{% endif %}</td><td>调度记录中已推进的最新批次 {{ stamp(feed.projection.latest_processed_stamp) }}<br>
+            <span class="muted">本轮处理 {{ stamp(feed.projection.stamp) }}{% if feed.projection.priority %} · {{ {'live':'实时','recent':'近期补缺','history':'历史补档'}.get(feed.projection.priority,feed.projection.priority) }}{% endif %}</span></td>
           <td>{{ clock(feed.fetch.attempted_at) }}{% if feed.fetch.status %} · {{ fetch_states.get(feed.fetch.status, feed.fetch.status) }}{% endif %}{% if feed.fetch.phase %} · {{ {'manifest':'清单','archive':'批次'}.get(feed.fetch.phase, feed.fetch.phase) }}{% endif %}{% if feed.fetch.error_kind %} · {{ feed.fetch.error_kind }}{% endif %}{% if feed.fetch.http_status %} · HTTP {{ feed.fetch.http_status }}{% endif %}</td>
         </tr>
         {% endfor %}

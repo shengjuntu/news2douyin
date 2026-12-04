@@ -130,6 +130,7 @@ def load_models() -> None:
     from ..intake import fetch_diagnostics
     from ..attention import models as attention_models
     from ..digest import models as digest_models
+    from ..finance import models as finance_models
     from ..candidates import models as candidate_models
     from ..world_radar import checkpoints as world_index_checkpoints
     from ..georisk import models as georisk_models

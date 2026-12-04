@@ -13,7 +13,7 @@
 | mentions_english | lastupdate.txt | .mentions.CSV.zip |
 | mentions_translation | lastupdate-translation.txt | .translation.mentions.CSV.zip |
 
-地址前缀均为`https://data.gdeltproject.org/gdeltv2/`，批次是14位UTC整刻时间。每条流独立保存下一批次、最近完成、错误和退避；首次从发现的最新批次开始，此后按15分钟补齐。失败不推进该流游标，其他流仍可处理。状态页可分别暂停、继续，原始接收不应用选题过滤。
+地址前缀均为`https://data.gdeltproject.org/gdeltv2/`，批次是14位UTC整刻时间。各流默认从首次公告的最新批次开始，也可在首次接收前指定起点。清单推进时，接收器登记缺口范围并优先处理新批次。一个批次失败会保留单独的重试时间。最新已归档可以越过缺口，连续归档至只在从起点连续核实后推进。状态页可分别暂停、继续，原始接收不应用选题过滤。
 
 完整ZIP先保存并校验，DuckDB整批归档提交后才确认接收游标。解析异常记录也保留，标记错误而非静默丢弃。向PostgreSQL投影按GKG、Events、Mentions三类轮转，每类内部继续按批次时间处理；已有大量旧GKG积压不会使新官方事件长期得不到索引。
 

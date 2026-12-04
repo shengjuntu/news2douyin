@@ -50,11 +50,11 @@ def test_existing_topic_retains_material_timeline_research_and_escaped_descripti
     assert 'id="focus-options"' in page and 'id="focus-tracking"' in page
     assert 'id="tracking-refresh" hidden' in page
     assert '近期进展与来源' in page and 'name="day"' in page
-    assert '时间线与关系图' not in page and '连接 Agent' not in page
+    assert '事件时间线' not in page and '连接 Agent' in page
     assert '暂无匹配材料' in page and '删除焦点' in page
     archive = render(focus_view='archive', **context)
-    assert '时间线与关系图' in archive and '长期问题与深度研究' in archive
-    assert 'data-intent-graph="saved"' in archive and '/mcp/focus' in archive
+    assert '事件时间线' in archive and '长期问题与深度研究' in archive and '研究档案' in archive
+    assert 'id="topic-edit-graph"' in archive and '/mcp/focus' in archive
     assert 'summary-run' not in archive
 
 

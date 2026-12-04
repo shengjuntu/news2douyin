@@ -117,7 +117,7 @@ def test_admin_counts_do_not_select_article_event_text_and_hide_archived_jobs(ad
     if populated:
         populate(engine)
     with scalar_statistics_only(engine) as statements:
-        response = client.get('/admin')
+        response = client.get('/admin?view=collection')
     assert response.status_code == 200
     assert ('3 / 3 / 3' if populated else '0 / 0 / 0') in response.text
     assert 'DO_NOT_LOAD_' not in response.text
@@ -128,3 +128,20 @@ def test_admin_counts_do_not_select_article_event_text_and_hide_archived_jobs(ad
     assert len(run_reads) == 2
     assert sum('count(' in sql for sql in run_reads) == 1
     assert all('count(' in sql or 'limit ' in sql for sql in run_reads)
+
+
+def test_default_admin_snapshots_each_worker_group_without_global_counts(administration):
+    client, engine = administration
+    statements = []
+    def record(conn, cur, sql, values, ctx, many):
+        statements.append(' '.join(sql.lower().split()))
+    event.listen(engine, 'before_cursor_execute', record)
+    try:
+        result = client.get('/api/admin/operations')
+        assert result.status_code == 200
+        assert not any(group['unavailable'] for group in result.json()['groups'])
+        initial = len(statements)
+        assert client.get('/admin').status_code == 200 and len(statements) == initial
+    finally:
+        event.remove(engine, 'before_cursor_execute', record)
+    assert not any('from event ' in s + ' ' or 'from article ' in s + ' ' for s in statements)

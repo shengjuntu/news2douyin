@@ -1,6 +1,6 @@
 """LLM-based news filter with rule-based fallback.
 
-Calls the configured OpenAI-compatible endpoint (OPENAI_BASE_URL / MODEL from .env)
+Calls the configured OpenAI-compatible endpoint (the general model profile from .env)
 directly over HTTP with thinking disabled (chat_template_kwargs).
 If the endpoint is down or a batch fails, falls back to the rule filter so that
 scheduled collection never blocks or empties out.
@@ -30,10 +30,12 @@ def endpoint_alive(timeout: float = PROBE_TIMEOUT) -> bool:
     return probe_endpoint(timeout)
 
 
-def _llm_chat(messages: list[dict[str, str]], max_tokens: int = MAX_TOKENS, timeout: int = 90) -> str:
+def _llm_chat(messages: list[dict[str, str]], max_tokens: int = MAX_TOKENS, timeout: int = 90, *, settings=None) -> str:
     """One chat completion with thinking disabled. Raises on failure."""
     import requests
-    settings = get_settings()
+    settings = settings or get_settings()
+    if not settings.base_url or not settings.model:
+        raise ValueError('模型地址或名称未配置')
     url = settings.base_url + '/chat/completions'
     payload = {
         'model': settings.model,

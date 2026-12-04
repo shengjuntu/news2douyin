@@ -101,8 +101,15 @@ def restore(session, key, version):
     if definition:
         definition.scope_version, definition.updated = watch.version, utc_now_iso()
         session.add(definition)
-    from .focus_jobs import queue_backfill
-    queue_backfill(session, watch)
+    from .focus_models import FocusFilterPolicy
+    policy = session.get(FocusFilterPolicy, key)
+    if policy and policy.version == tombstone.previous_scope_version:
+        # A prospective edit may have retained the original legacy membership.
+        policy.version = watch.version
+        session.add(policy)
+    else:
+        from .focus_jobs import queue_backfill
+        queue_backfill(session, watch)
     from .service import enqueue_graph
     enqueue_graph(session, 'watch/'+key)
     session.commit()

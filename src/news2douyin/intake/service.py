@@ -1,5 +1,5 @@
 """Per-stream durable acquisition checkpoints and honest queue/coverage state."""
-from datetime import datetime,timedelta,timezone
+from datetime import datetime
 from pathlib import Path
 import hashlib
 import os
@@ -13,7 +13,8 @@ from sqlalchemy import func
 from sqlalchemy.exc import SQLAlchemyError
 from ..storage.articles import lock_news
 from ..storage.models import utc_now_iso
-from .models import FeedState,IntakeBatch
+from .models import FeedState,IntakeBatch,IntakeCoverage,IntakeGap
+from . import schedule
 from .lake import Lake,hashes,positive_limit
 from . import fetch_diagnostics as fetch_diag
 
@@ -41,7 +42,7 @@ def stamp_checked(value):
     return value
 
 
-def next_stamp(value):return (datetime.strptime(stamp_checked(value),'%Y%m%d%H%M%S')+timedelta(minutes=15)).strftime('%Y%m%d%H%M%S')
+def next_stamp(value):return schedule.shift(stamp_checked(value),1)
 
 
 def url_for(feed,stamp):
@@ -175,13 +176,23 @@ def retry(engine,feed):
     with Session(engine) as s:
         lock_news(s,'intake:feed:'+feed);row=s.get(FeedState,feed)
         if not row:raise KeyError(feed)
-        row.enabled=True;row.retry_after=0;row.last_error='';s.add(row);s.commit()
+        row.enabled=True;row.retry_after=0;row.last_error=''
+        coverage=s.get(IntakeCoverage,feed)
+        if coverage:coverage.manifest_retry_at=0;coverage.manifest_failures=0;s.add(coverage)
+        for stamp in {row.next_batch, row.latest_available} - {''}:
+            gap = s.get(IntakeGap, (feed, stamp))
+            if gap and gap.retry_at:
+                gap.retry_at = 0
+                s.add(gap)
+        s.add(row);s.commit()
     return dict(queued=True)
 
 
 def status(engine,storage_root):
     with Session(engine) as s:
-        feeds=[dict(f.model_dump(),label=FEEDS.get(f.key,{}).get('label',f.key)) for f in s.exec(select(FeedState).order_by(FeedState.key))]
+        states=list(s.exec(select(FeedState).order_by(FeedState.key)))
+        coverage=schedule.coverage_snapshot(s, states)
+        feeds=[dict(f.model_dump(),label=FEEDS.get(f.key,{}).get('label',f.key),**coverage[f.key]) for f in states]
         batches=[b.model_dump() for b in s.exec(select(IntakeBatch).order_by(IntakeBatch.stamp.desc(),IntakeBatch.feed).limit(20))]
         totals=s.exec(select(func.count(),func.coalesce(func.sum(IntakeBatch.rows),0),func.coalesce(func.sum(IntakeBatch.valid_rows),0),func.coalesce(func.sum(IntakeBatch.invalid_rows),0),func.coalesce(func.sum(IntakeBatch.projected_offset),0)).where(IntakeBatch.state=='archived')).one()
         diagnostics=fetch_diag.list_saved(s,{row['key']:row.get('lease','') for row in feeds})
@@ -189,11 +200,10 @@ def status(engine,storage_root):
     for feed in feeds:
         feed.pop('lease',None)
         feed['fetch_diagnostics']=diagnostics.get(feed['key'],{})
-        try:feed['backlog_batches']=max(0,int((datetime.strptime(feed['latest_available'],'%Y%m%d%H%M%S')-datetime.strptime(feed['next_batch'],'%Y%m%d%H%M%S')).total_seconds()//900)+1)
-        except ValueError:feed['backlog_batches']=0
+        feed['backlog_batches']=feed['gap_slots']
     return dict(feeds=feeds,batches=batches,fetch_diagnostics=list(diagnostics.values()),counters=dict(batches=total,rows=rows,valid_rows=valid,invalid_rows=invalid,projected_rows=projected,processed_rows=projected,backlog_rows=max(0,rows-projected)),
         runtime_enabled=runtime_enabled(),lake_exists=None,lake_state='not_probed_in_status',
-        initial_scope='每条流首次默认从发现的最新批次开始；不是历史全库。此后按15分钟逐批补齐，遇失败不跳过。')
+        initial_scope='每条流从指定起点或首次发现的最新批次起算。优先接收新批次，分别保留缺口和重试时间；连续归档进度在缺口补齐后推进。')
 
 
 def _probe_archive(feed,stamp,expected_md5='',expected_bytes=0):
@@ -266,7 +276,8 @@ def probe(engine,feed):
 
 
 def step(engine,storage_root,feed=None,now=None,stop=None):
-    now=time.time() if now is None else now
+    realtime=now is None
+    now=time.time() if realtime else now
     # A receiver with no due work is read-only. Recheck the selected feed after
     # acquiring its scoped lock, so separate processes cannot claim it twice.
     with Session(engine) as s:
@@ -279,45 +290,83 @@ def step(engine,storage_root,feed=None,now=None,stop=None):
         item=s.get(FeedState,selected)
         if not item or not item.enabled or item.retry_after>now or item.lease_until>now:return False
         token=uuid4().hex;item.lease=token;item.lease_until=now+1800;item.updated_at=utc_now_iso()
-        manifest_due=not item.latest_available or now-item.manifest_checked>=60 or (item.next_batch and item.next_batch>item.latest_available)
+        coverage=s.get(IntakeCoverage,selected)
+        manifest_retry_at=coverage.manifest_retry_at if coverage else 0
+        manifest_failures=coverage.manifest_failures if coverage else 0
+        manifest_due=not item.latest_available or (now-item.manifest_checked>=60 and manifest_retry_at<=now)
         diag=fetch_diag.snapshot(item.key,attempt_id=token,target_stamp=item.next_batch,latest_stamp=item.latest_available,
             phase='manifest' if manifest_due else 'download',
             request_url=BASE+FEEDS[item.key]['manifest'] if manifest_due else url_for(item.key,item.next_batch or item.latest_available),
             manifest_url=BASE+FEEDS[item.key]['manifest'],expected_md5=item.latest_md5 if item.next_batch==item.latest_available else '',
             expected_bytes=item.latest_bytes if item.next_batch==item.latest_available else 0)
         fetch_diag.save(s,item.key,diag);s.add(item);s.commit()
-    target=item.next_batch
+    target=None
+    registered=False
+    gap_attempts=0
     try:
-        if not item.latest_available or now-item.manifest_checked>=60 or (target and target>item.latest_available):
+        if manifest_due:
             diag.update(phase='manifest',request_url=BASE+FEEDS[item.key]['manifest'])
             discovered=discover(item.key)
-            item.latest_available=discovered['stamp'];item.latest_md5=discovered['md5'];item.latest_bytes=discovered['bytes'];item.manifest_checked=now
+            if discovered['stamp'] >= item.latest_available:
+                item.latest_available=discovered['stamp'];item.latest_md5=discovered['md5'];item.latest_bytes=discovered['bytes']
+            item.manifest_checked=now
             diag.update(latest_stamp=item.latest_available,manifest_listed_url=discovered.get('listed_url',''),
                 manifest_http_status=discovered.get('http_status'))
-        if not target:target=item.latest_available
-        diag.update(target_stamp=target,latest_stamp=item.latest_available)
-        if target>item.latest_available:
+        with Session(engine) as s:
+            target=schedule.choose(s,item,item.latest_available,now)
+        diag.update(target_stamp=target or item.next_batch,latest_stamp=item.latest_available)
+        if target is None:
             with Session(engine) as s:
                 lock_news(s,'intake:feed:'+item.key);current=s.get(FeedState,item.key)
                 if current.lease==token:
-                    current.lease='';current.lease_until=0;current.retry_after=now+30
+                    current.lease='';current.lease_until=0
+                    current.retry_after=max(now+1, min(max(item.manifest_checked+60, manifest_retry_at),now+30))
+                    if manifest_due:
+                        coverage=s.get(IntakeCoverage,item.key)
+                        if coverage:coverage.manifest_retry_at=0;coverage.manifest_failures=0;s.add(coverage)
+                    retry_at=s.exec(select(func.min(IntakeGap.retry_at)).where(
+                        IntakeGap.feed==item.key,IntakeGap.retry_at>now)).one()
+                    if retry_at:current.retry_after=min(current.retry_after,retry_at)
                     current.latest_available=item.latest_available;current.latest_md5=item.latest_md5;current.latest_bytes=item.latest_bytes;current.manifest_checked=item.manifest_checked
-                    diag.update(status='waiting',completed_at=utc_now_iso(),message='当前游标晚于清单最新批次，等待上游发布；未跳过游标',http_status=diag.get('manifest_http_status'))
+                    diag.update(status='waiting',completed_at=utc_now_iso(),message='暂无到期的批次，等待清单更新或缺口重试。',http_status=diag.get('manifest_http_status'))
                     fetch_diag.save(s,item.key,diag);s.add(current);s.commit()
-            return False
+            # A feed used its turn (manifest or retry scheduling); advance to the
+            # next eligible feed before offering spare capacity to daily repairs.
+            return True
         stamp_checked(target)
         key=item.key+'_'+target
         with Session(engine,expire_on_commit=False) as s:
             lock_news(s,'intake:feed:'+item.key,'intake:batch:'+key)
             current=s.get(FeedState,item.key)
             if not current or current.lease!=token:return True
+            coverage=schedule.observe(s,current,item.latest_available)
+            if manifest_due:coverage.manifest_retry_at=0;coverage.manifest_failures=0
+            current.latest_available=item.latest_available;current.latest_md5=item.latest_md5
+            current.latest_bytes=item.latest_bytes;current.manifest_checked=item.manifest_checked
+            gap=s.get(IntakeGap,(item.key,target))
+            gap_attempts=gap.attempts if gap else 0
             batch=s.get(IntakeBatch,key) or IntakeBatch(key=key,feed=item.key,stamp=target)
             if target==item.latest_available:
                 batch.expected_md5=item.latest_md5;batch.expected_bytes=item.latest_bytes
+            if batch.state=='archived':
+                if (batch.expected_md5 and batch.md5 and batch.expected_md5!=batch.md5
+                        or batch.expected_bytes and batch.compressed_bytes and batch.expected_bytes!=batch.compressed_bytes):
+                    diag.update(phase='archive',archive_reused=True,expected_md5=batch.expected_md5,
+                                expected_bytes=batch.expected_bytes,request_url=url_for(item.key,target))
+                    s.add(batch);s.commit()
+                    registered=True
+                    raise ValueError('archive_manifest_checksum_mismatch')
+                schedule.settle(s,current,target)
+                current.lease='';current.lease_until=0;current.retry_after=0;current.attempts=0;current.last_error=''
+                diag.update(status='succeeded',phase='archive',completed_at=utc_now_iso(),
+                            message='已存在归档回执，已核对缺口。',archive_reused=True)
+                fetch_diag.save(s,item.key,diag);s.add(current);s.commit()
+                return True
             diag.update(status='running',phase='download',request_url=url_for(item.key,target),http_status=None,
                 expected_md5=batch.expected_md5,expected_bytes=batch.expected_bytes)
             fetch_diag.save(s,item.key,diag)
             s.add(batch);s.commit()
+            registered=True
         lake=Lake(storage_root);path=lake.root/'raw'/item.key/(target+FEEDS[item.key]['suffix'])
         diag['archive_reused']=path.exists()
         if not path.exists():
@@ -353,10 +402,11 @@ def step(engine,storage_root,feed=None,now=None,stop=None):
             stored=s.get(IntakeBatch,key)
             for name,value in result.items():setattr(stored,name,value)
             stored.state='archived';stored.last_error='';s.add(stored)
-            current.next_batch=next_stamp(target);current.last_complete=target;current.latest_available=item.latest_available
+            schedule.settle(s,current,target)
+            current.latest_available=item.latest_available
             current.latest_md5=item.latest_md5;current.latest_bytes=item.latest_bytes;current.manifest_checked=item.manifest_checked
             current.last_error='';current.retry_after=0;current.attempts=0;current.lease='';current.lease_until=0;current.updated_at=utc_now_iso();s.add(current)
-            diag.update(status='succeeded',completed_at=utc_now_iso(),error_kind='',message='完整归档已校验并发布，接收游标已推进')
+            diag.update(status='succeeded',completed_at=utc_now_iso(),error_kind='',message='完整归档已校验并发布，已更新覆盖范围。')
             fetch_diag.save(s,item.key,diag);s.commit()
         return True
     except SQLAlchemyError:
@@ -367,7 +417,9 @@ def step(engine,storage_root,feed=None,now=None,stop=None):
         if diag['phase']=='archive' and not hasattr(exc,'intake_http_status'):
             exc.intake_http_status=diag.get('http_status')
         diag.update(status='failed',completed_at=utc_now_iso(),**fetch_diag.error_details(exc,diag['phase']))
-        delay=max(min(30*2**min(item.attempts,7),3600),getattr(exc,'retry_after',0))
+        failed_at=time.time() if realtime else now
+        attempts=gap_attempts if registered else max(manifest_failures,item.attempts)
+        delay=max(min(30*2**min(attempts,7),3600),getattr(exc,'retry_after',0))
         prefix='GDELT HTTP '+str(diag['http_status'])+' · ' if diag.get('http_status') not in (None,200) else ''
         message=prefix+diag['error_kind']+' · '+diag['message']
         with Session(engine) as s:
@@ -375,12 +427,23 @@ def step(engine,storage_root,feed=None,now=None,stop=None):
             if target:resources.append('intake:batch:'+item.key+'_'+target)
             lock_news(s,*resources);current=s.get(FeedState,item.key)
             if current.lease!=token:return True
-            current.next_batch=target or current.next_batch;current.last_error=message;current.retry_after=now+delay
+            if registered:
+                schedule.settle(s,current,target,retry_at=failed_at+delay)
+            # Respect upstream rate limiting across this feed. Other slot-specific
+            # failures get their own backoff and cannot stall later releases.
+            cached_manifest_failed=diag['phase']=='manifest' and bool(current.latest_available)
+            if cached_manifest_failed:
+                coverage=schedule.observe(s,current,current.latest_available)
+                coverage.manifest_failures=manifest_failures+1
+                coverage.manifest_retry_at=failed_at+delay
+            feed_delay=delay if diag.get('http_status')==429 or not (registered or cached_manifest_failed) else min(5,delay)
+            current.last_error=message;current.retry_after=failed_at+feed_delay
             current.attempts+=1;current.lease='';current.lease_until=0;current.updated_at=utc_now_iso()
             current.latest_available=item.latest_available;current.latest_md5=item.latest_md5;current.latest_bytes=item.latest_bytes;current.manifest_checked=item.manifest_checked;s.add(current)
             fetch_diag.save(s,item.key,diag)
-            if target:
-                key=item.key+'_'+target;batch=s.get(IntakeBatch,key) or IntakeBatch(key=key,feed=item.key,stamp=target)
-                batch.state='error';batch.last_error=message;s.add(batch)
+            if registered:
+                key=item.key+'_'+target;batch=s.get(IntakeBatch,key)
+                if batch.state!='archived':batch.state='error'
+                batch.last_error=message;s.add(batch)
             s.commit()
         return True

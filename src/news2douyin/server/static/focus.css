@@ -30,3 +30,4 @@
 .focus-filters input[type="date"] { box-sizing: border-box; max-width: 100%; }
 .focus-agent dt { color: #a8becb; font-size: 13px; }
 .focus-agent dd { margin: 4px 0 12px; overflow-wrap: anywhere; }
+.focus-filter-grid:not([hidden]){display:grid;grid-template-columns:minmax(0,2fr) minmax(190px,1fr);gap:12px;margin:12px 0}.focus-filter-grid #topic-node-tools{border:1px solid #304151;border-radius:8px;padding:10px}.focus-filter-grid #topic-node-tools label{display:block;margin:8px 0}.focus-filter-grid #topic-node-tools label>input,.focus-filter-grid #topic-node-tools label>select{display:block;width:100%;margin-top:4px}.focus-filter-grid button{margin:3px 4px 3px 0}.focus-filter-grid .focus-intent-relations button{white-space:normal;text-align:left}.focus-filter-grid [data-intent-graph]{min-width:0}@media(max-width:800px){.focus-filter-grid:not([hidden]){grid-template-columns:1fr}}

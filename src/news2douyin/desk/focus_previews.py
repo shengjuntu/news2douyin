@@ -95,7 +95,7 @@ def _leads(session, keys, matcher, stop_event, metrics):
         for event_id, observed, actor1, actor2 in events:
             candidate = Candidate(key='gdelt:' + event_id, title=report.title, excerpt=report.excerpt,
                 observed_at=observed, source_url=report.url, source_kind='gdelt',
-                actors=(actor1, actor2), language=preview.language)
+                actors=tuple(actor for actor in (actor1, actor2) if actor), language=preview.language)
             for lead in focus_leads._recalled(matcher, candidate, metrics):
                 leads.setdefault(lead.key, lead)
     return leads

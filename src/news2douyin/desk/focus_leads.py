@@ -43,6 +43,28 @@ def _observed(value):
     return moment.astimezone(timezone.utc) if moment.tzinfo is not None else None
 
 
+def _recall_snapshot(lead):
+    """Validate persisted metadata before reusing it as evidence."""
+    try:
+        route = json.loads(lead.recall_json or '{}')
+    except (TypeError, RecursionError) as exc:
+        raise ValueError('来源记录格式无效') from exc
+    if not isinstance(route, dict):
+        raise ValueError('来源记录格式无效')
+    if 'source_observation' not in route:
+        return route
+    data = route['source_observation']
+    if (not isinstance(data, dict) or any(not isinstance(data.get(key, ''), str) for key in
+            ('material_sha256', 'content_kind', 'published_at'))
+            or any(key in data and not isinstance(data[key], bool) for key in ('reconstructed', 'original_title'))):
+        raise ValueError('来源观察字段格式无效')
+    return route
+
+
+def source_observation(lead):
+    return _recall_snapshot(lead).get('source_observation')
+
+
 def _scopes(session):
     return session.exec(select(Watch, FocusDefinition)
         .outerjoin(FocusDefinition, FocusDefinition.watch == Watch.key)
@@ -52,10 +74,15 @@ def _scopes(session):
 class _Matcher:
     def __init__(self, scopes):
         self.scopes = []
+        self.invalid = set()
         terms = defaultdict(int)
-        for index, (watch, definition) in enumerate(scopes):
-            spec = (intent.validate_spec(json.loads(definition.spec_json), description=definition.description)
-                    if definition and definition.scope_version == watch.version else None)
+        for watch, definition in scopes:
+            try:
+                spec = intent.saved_spec(definition) if definition and definition.scope_version == watch.version else None
+            except ValueError:
+                self.invalid.add(watch.key)
+                continue
+            index = len(self.scopes)
             self.scopes.append((watch, spec, spec is not None and definition.method != LOCAL_METHOD))
             if spec is None:
                 anchors = [alias for term in rules.terms(watch.scope) for alias in (term, *rules.ALIASES.get(term, ()))]
@@ -67,8 +94,8 @@ class _Matcher:
                 if term.strip():
                     terms[term.strip()] |= 1 << index
         self.trie = HeadlineFocusHints(
-            [watch.key for watch, _ in scopes], {term: (mask, 0, 0) for term, mask in terms.items()},
-            (1 << len(scopes)) - 1,
+            [watch.key for watch, _, _ in self.scopes], {term: (mask, 0, 0) for term, mask in terms.items()},
+            (1 << len(self.scopes)) - 1,
         )
 
     def matches(self, row, metrics=None):
@@ -86,6 +113,8 @@ class _Matcher:
             if spec is not None:
                 path = intent.recall(spec, card)
                 if path:
+                    if spec.admission == 'graph':
+                        path['graph'] = True
                     yield watch, path, use_model
             else:
                 reason = rules.match(watch, card)
@@ -96,6 +125,8 @@ class _Matcher:
 def _store(engine, lease, leads, judge_day, metrics=None):
     if not leads:
         return
+    from .focus_lead_admission import enqueue_batch
+    new_rows = []
     written = Counter()
     with Session(engine) as session:
         lock_news(session, 'lease/' + lease.key, 'focus-leads/write')
@@ -118,7 +149,9 @@ def _store(engine, lease, leads, judge_day, metrics=None):
                 else:
                     lead.status = 'done'
             session.add(lead)
+            new_rows.append(lead)
             written[lead.watch] += 1
+        enqueue_batch(session, new_rows)
         session.commit()
     if metrics is not None:
         metrics.inserted.update(written)
@@ -139,12 +172,27 @@ def _recalled(matcher, row, metrics=None):
         if metrics is not None:
             metrics.matches[watch.key] += 1
         key = 'lead_' + stable_id(watch.key, watch.version, canonicalize_url(url), row.title, row.excerpt)
-        queued = model and bool(evidence) and row.source_kind != 'newsnow'
+        if row.key.startswith('gdelt:'):
+            # One article can report several distinct official actions.
+            key = 'lead_' + stable_id(key, row.key, bool(row.reconstruction))
+        elif row.key.startswith('report:'):
+            # A fuller independently captured version can have exactly the
+            # same headline and truncated excerpt as yesterday's weak lead.
+            key = 'lead_' + stable_id(key, provider, ref.get('material_sha256') or '',
+                                      ref.get('content_kind') or '', (row.source_clock or {}).get('published_at') or '')
+        path['source_observation'] = dict(original_title=not bool(row.reconstruction),
+            reconstructed=bool(row.reconstruction) or ref.get('content_kind') == 'reconstruction',
+            published_at=(row.source_clock or {}).get('published_at') or '')
+        if row.key.startswith('report:'):
+            path['source_observation'].update(material_sha256=ref.get('material_sha256') or '',
+                                              content_kind=ref.get('content_kind') or '')
+        queued = model and bool(evidence) and row.source_kind != 'newsnow' and not path.get('graph')
+        official = bool(path.get('graph') and evidence and row.key.startswith('gdelt:') and row.actors)
         yield FocusLead(key=key, watch=watch.key, scope_version=watch.version,
             candidate=row.key, observed_at=_timestamp(seen), title=row.title, url=url,
             provider=provider, language=row.language, excerpt=row.excerpt,
             recall_json=json.dumps(path, ensure_ascii=False), reason=path['reason'],
-            status='pending' if queued else 'done')
+            status='graph_pending' if official else 'pending' if queued else 'done')
 
 
 def _expired_updates(cutoff):
@@ -196,8 +244,14 @@ def scan_step(engine, storage_root, *, now=None, stop_event=None, phase=None):
         with Session(engine) as session:
             state = session.get(DeskMeta, CURSOR)
             saved = json.loads(state.value) if state else {}
+            from .focus_models import FocusFilterPolicy
+            policies = {row.watch: row for row in session.exec(select(FocusFilterPolicy).where(
+                FocusFilterPolicy.watch.in_([watch.key for watch, _ in scopes])))}
         since = datetime.fromisoformat(saved['through'].replace('Z', '+00:00')) if saved.get('through') else instant - LOOKBACK
-        if saved.get('versions') != versions:
+        previous = dict(saved.get('versions', []))
+        effective = {key: row.effective_at for key, version in versions
+                     if (row := policies.get(key)) and row.version == version}
+        if any(previous.get(key) != version and key not in effective for key, version in versions):
             since = min(since, instant - LOOKBACK)
         if since >= instant:
             return False
@@ -229,6 +283,8 @@ def scan_step(engine, storage_root, *, now=None, stop_event=None, phase=None):
                     for row in rows:
                         metrics.counts['streamed'] += 1
                         for lead in _recalled(matcher, row, metrics):
+                            if lead.observed_at < effective.get(lead.watch, ''):
+                                continue
                             leads.setdefault(lead.key, lead)
                             if len(leads) >= WRITE_BATCH:
                                 _store(engine, lease, leads, judge_day, metrics)
@@ -258,8 +314,13 @@ def _current_spec(session, lead):
         Watch.key == lead.watch, Watch.version == lead.scope_version, Watch.enabled.is_(True), visible_watch()
     )).first()
     definition = session.get(FocusDefinition, lead.watch) if current else None
-    if definition and definition.method != LOCAL_METHOD and definition.scope_version == lead.scope_version:
-        return intent.validate_spec(json.loads(definition.spec_json), description=definition.description)
+    if definition and definition.scope_version == lead.scope_version:
+        try:
+            spec = intent.saved_spec(definition)
+        except ValueError:
+            return None
+        if definition.method != LOCAL_METHOD or spec.admission == 'graph':
+            return spec
 
 
 def judge_step(engine):
@@ -277,6 +338,11 @@ def judge_step(engine):
                 if lead is None or lead.status not in ('pending', 'running'):
                     continue
                 spec = _current_spec(session, lead)
+                try:
+                    recall = _recall_snapshot(lead)
+                except ValueError:
+                    spec = None
+                    lead.reason = '来源观察字段格式无效'
                 if spec is None:
                     lead.status = 'done'
                     session.add(lead)
@@ -290,12 +356,14 @@ def judge_step(engine):
             # Revision one identifies this immutable excerpt snapshot, not an
             # ArticleVersion or a verified event. All citations use the lead id.
             source = dict(key=lead.key, revision=1, title=lead.title, content=lead.excerpt)
-            result = intent.judge(spec, {'sources': [source]}, json.loads(lead.recall_json))
+            result = intent.judge(spec, {'sources': [source]}, recall)
             with Session(engine) as session:
                 lock_news(session, 'lease/' + lease.key, 'watch:' + lead.watch)
                 lease.confirm(session)
                 current = session.get(FocusLead, key)
                 if current is None or _current_spec(session, current) is None:
+                    return True
+                if current.status != 'running':
                     return True
                 current.decision = result['decision']
                 current.reason = result['reason']
@@ -307,6 +375,9 @@ def judge_step(engine):
                 else:
                     current.status = 'done'
                 session.add(current)
+                if current.status == 'done':
+                    from .focus_lead_admission import enqueue_lead
+                    enqueue_lead(session, current, replay=True)
                 session.commit()
             return True
     return False

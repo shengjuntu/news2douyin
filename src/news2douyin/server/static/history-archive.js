@@ -83,7 +83,9 @@
     }
     const total = expected > 0 ? ' / ' + bytes(expected) : '';
     const speed = value.speed_bps > 0 ? ' · ' + bytes(value.speed_bps) + '/秒' : '';
-    el('current-bytes').textContent = bytes(received) + total + speed;
+    const limit = value.live_bandwidth_limit_bps;
+    const budget = limit > 0 ? ' · 正在为实时采集让路，补档上限 ' + bytes(limit) + '/秒' : '';
+    el('current-bytes').textContent = bytes(received) + total + speed + budget;
   }
 
   function renderCoverage(state) {

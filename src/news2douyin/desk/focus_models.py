@@ -88,6 +88,7 @@ class FocusLead(SQLModel, table=True):
 
     __table_args__ = (
         Index('ix_focuslead_scope', 'watch', 'scope_version', 'observed_at', 'key'),
+        Index('ix_focuslead_recent', 'watch', 'observed_at', 'key'),
         Index('ix_focuslead_work', 'status', 'next_attempt', 'observed_at', 'key'),
         Index('ix_focuslead_judge_day', 'judge_day', 'watch'),
     )
@@ -109,3 +110,45 @@ class FocusLead(SQLModel, table=True):
     judge_day: str = ''
     attempts: int = 0
     next_attempt: float = 0.0
+
+
+class FocusFilterPolicy(SQLModel, table=True):
+    """Scope changes that apply prospectively. Keep the previous accepted baseline."""
+    watch: str = Field(primary_key=True)
+    version: int
+    baseline_version: int
+    legacy_until: str = ''
+    effective_at: str
+
+
+class FocusLeadReplay(SQLModel, table=True):
+    watch: str = Field(primary_key=True)
+    version: int
+    status: str = Field(default='pending', index=True)
+    until: str
+    after_version: int = 0
+    after_time: str = ''
+    after_key: str = ''
+    checked: int = 0
+    matched: int = 0
+    invalid_sources: int = 0
+    error: str = ''
+    updated: str = Field(default_factory=utc_now_iso)
+
+
+class FocusLeadAdmission(SQLModel, table=True):
+    """A focus owns the disposition; the resulting curated event may be shared."""
+    __table_args__ = (
+        Index('ix_focusleadadmission_due', 'state', 'observed_at', 'lead'),
+        Index('ix_focusleadadmission_result', 'watch', 'scope_version', 'updated', 'lead'),
+        Index('ix_focusleadadmission_watch_state', 'watch', 'scope_version', 'state', 'updated'),
+        Index('ix_focusleadadmission_latest', 'state', 'updated'),
+    )
+    lead: str = Field(primary_key=True)
+    watch: str
+    scope_version: int
+    observed_at: str
+    state: str = 'pending'
+    event: str = ''
+    reason: str = ''
+    updated: str = Field(default_factory=utc_now_iso)

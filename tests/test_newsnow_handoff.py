@@ -63,7 +63,9 @@ def test_freeze_preserves_aggregator_provenance_and_ui_material_boundary(newsnow
     assert task['materials']['stage']=='leads'
     page=client.get('/workbench/'+task['key']+'/selection')
     assert page.status_code==200 and 'NewsNow榜单／摘要线索，尚未取得原文' in page.text
-    assert 'id="topic-short" class="ghost" disabled' in page.text
+    research_page = client.get('/workbench/' + task['key'] + '/research')
+    assert research_page.status_code == 200
+    assert 'data-work-handoff="materials">补充原文与背景' in research_page.text
     detail=client.get('/api/topics/'+task['key']+'/sources/'+source['source_id']).json()
     assert detail['content']=='榜单页面提供的摘要，尚未取得原文。'
     assert client.get(detail['detail_url']).status_code==200

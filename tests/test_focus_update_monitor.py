@@ -77,7 +77,11 @@ def test_diagnostics_show_receiving_preview_linking_and_focus_distinctly(tmp_pat
         session.add(IntakeFetchDiagnostic(feed=feed, detail_json=json.dumps(
             dict(status='failed', phase='archive', error_kind='rate_limited', http_status=429,
                  request_url='https://example.com/?secret=token', attempted_at=at))))
-        session.add(IntakeProjectionCounter(key=feed, last_chunk_json=json.dumps(dict(stamp='20261119053000', at=at))))
+        session.add(IntakeProjectionCounter(key=feed, last_chunk_json=json.dumps(dict(
+            stamp='20220223043000', at=at, priority='history', latest_processed_stamp='20261119053000',
+            latest_completed_stamp='20261119051500'))))
+        session.add(IntakeProjectionCounter(key='gkg_english', last_chunk_json=json.dumps(
+            dict(stamp='20261119050000', at=at))))
         session.commit()
     assert focus_previews.step(engine, now=ARRIVED + timedelta(minutes=10))
     pulse = app.state.desk.focus_preview_pulse
@@ -106,11 +110,17 @@ def test_diagnostics_show_receiving_preview_linking_and_focus_distinctly(tmp_pat
         assert preview['worker']['error'] == 'RuntimeError'
         result = next(row for row in data['intake']['feeds'] if row['feed'] == feed)
         assert result['fetch']['http_status'] == 429
-        assert result['archived'] == '20261119054500' and result['projection']['stamp'] == '20261119053000'
+        assert result['archived'] == '20261119054500' and result['projection']['stamp'] == '20220223043000'
+        assert result['projection']['latest_processed_stamp'] == '20261119053000'
+        assert result['projection']['latest_completed_stamp'] == '20261119051500'
+        legacy = next(row for row in data['intake']['feeds'] if row['feed'] == 'gkg_english')
+        assert legacy['projection']['stamp'] == '20261119050000' and legacy['projection']['latest_processed_stamp'] == ''
         assert data['source_preview']['latest_failure']['http_status'] == 403
         page = client.get('/focus/track/updates')
         assert page.status_code == 200
         assert '2026-11-19 13:45' in page.text and '未关联 1 条' in page.text and 'HTTP 403' in page.text
+        assert '已推进的最新批次' in page.text and '2026-11-19 13:30' in page.text
+        assert '本轮处理' in page.text and '2022-02-23 12:30' in page.text and ' · 历史补档' in page.text
         assert '更新诊断' in client.get('/focus/track?view=leads').text
         assert client.get('/api/focus/missing/updates').status_code == 404
         assert statements and all(statements)

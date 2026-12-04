@@ -93,8 +93,14 @@ def _finish(engine, claims, *, model='', current_profile='', encoded=None,
             reused=(), skipped=(), error=''):
     encoded = encoded or {}
     with Session(engine) as session:
+        from ..desk.focus_models import FocusDefinition
+        from ..desk.service import enqueue_dirty
+        filter_vectors = bool(encoded) and session.exec(select(FocusDefinition.watch).where(
+            FocusDefinition.spec_json.contains('"admission":"graph"')).limit(1)).first() is not None
         if engine.dialect.name == 'sqlite':
             lock_news(session)
+        elif filter_vectors:
+            lock_news(session, *('event:' + key for key in encoded))
         for claim in sorted(claims, key=lambda claim: claim.key):
             row = session.exec(select(EventEmbeddingJob).where(EventEmbeddingJob.event_key == claim.key)
                                .with_for_update()).first()
@@ -111,6 +117,8 @@ def _finish(engine, claims, *, model='', current_profile='', encoded=None,
                 save_record(session, claim.key, current_profile, model, fingerprint,
                             json.dumps(vector, separators=(',', ':')), utc_now_iso())
                 row.state = 'ready'
+                if filter_vectors:
+                    enqueue_dirty(session, claim.key)
             elif error:
                 row.error = error
                 row.attempts += 1

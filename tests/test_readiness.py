@@ -43,7 +43,7 @@ def test_empty_install_does_not_call_network_or_create_files(app, monkeypatch):
     assert data['calendar']['timezone'] == 'Asia/Shanghai'
     assert data['model']['defaults'] == ['OPENAI_BASE_URL', 'OPENAI_API_KEY', 'MODEL']
     assert not data['attribution_model']['configured'] and not data['attribution_model']['valid']
-    assert '检查归因模型' in page.text
+    assert all(label in page.text for label in ('检查事件归因模型', '检查焦点建图模型', '检查焦点精筛模型'))
     assert data['storage'] == dict(exists=False, permissions_ok=False)
     assert '首次运行检查' in client.get('/daily').text
     with Session(app.state.engine) as session:

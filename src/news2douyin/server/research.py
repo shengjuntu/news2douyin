@@ -20,6 +20,7 @@ from ..research import lifecycle, service as svc
 from ..research.runtime import ResearchRuntime
 from ..research.rundesk import bootstrap, connection_check
 from ..research.tools import ResearchTools, tool_list
+from .template_filters import local_ts
 
 
 class ArchiveRequest(BaseModel):
@@ -72,8 +73,14 @@ def register_research_routes(app, engine, storage_root):
     app.state.research_settings = settings
     env = Environment(loader=FileSystemLoader(str(Path(__file__).parent / 'templates')), autoescape=select_autoescape(['html']))
 
+    env.filters['local_ts'] = local_ts
+
     def page(name, **context):
-        return HTMLResponse(env.get_template(name).render(active='workbench', **context))
+        context.setdefault('active', 'workbench')
+        return HTMLResponse(env.get_template(name).render(**context))
+
+    from .finance import register as register_finance
+    register_finance(app, engine, storage_root, page)
 
     @app.get('/research/settings', response_class=HTMLResponse)
     def settings_page():
@@ -277,7 +284,7 @@ def register_research_routes(app, engine, storage_root):
             version = params.get('protocolVersion')
             result = {'protocolVersion': version if version in supported else '2025-03-26',
                       'capabilities': {'tools': {'listChanged': False}},
-                      'serverInfo': {'name': 'news2douyin-research', 'version': '0.68.1'}}
+                      'serverInfo': {'name': 'news2douyin-research', 'version': '0.72.0'}}
         elif method == 'ping':
             result = {}
         elif method == 'tools/list':

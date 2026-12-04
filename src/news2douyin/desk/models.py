@@ -45,6 +45,12 @@ class WatchEvent(SQLModel, table=True):
     first_seen: str = Field(default_factory=utc_now_iso)
 
 
+class FocusReadMark(SQLModel, table=True):
+    reader: str = Field(primary_key=True)
+    watch: str = Field(primary_key=True)
+    event: str = Field(primary_key=True)
+
+
 class DeskDirty(SQLModel, table=True):
     key: str = Field(primary_key=True)
 

@@ -20,7 +20,7 @@ main{max-width:1520px}.research-columns{display:grid;grid-template-columns:250px
 <section id="pane-evidence" class="card" hidden><h2>事件节点候选</h2><p class="small muted">候选时间线 · 待核对</p><div id="timeline"></div><h2 style="margin-top:20px">判断与依据</h2><div id="claims"></div></section>
 <section id="pane-progress" class="card" hidden><h2>真实执行记录</h2><div id="progress"></div><h2 style="margin-top:20px">历次研究</h2><div id="runs"></div></section>
 </section>
-<aside class="card"><h2>来源与原文</h2><div id="sources"></div><div id="source-detail"></div></aside>
+<aside class="card"><h2>来源与原文</h2><a href="/research/materials?case_id={{ case_id|urlencode }}">添加研究资料</a><div id="sources"></div><div id="source-detail"></div></aside>
 </div>
 <script src="/research-assets/research.js"></script>
 <script>window.researchCaseId={{case_id|tojson}};</script>

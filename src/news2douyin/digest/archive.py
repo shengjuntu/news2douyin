@@ -12,7 +12,7 @@ from ..selection.source_content import source_url, text, usable_title
 PAGE_SIZE = 4096
 
 
-def iter_gkg(storage_root: str | Path, day: date, *, stats=None, cutoff=None, checkpoint=None, read_only=False, restored_stamps=(), coarse=False, since=None, receipts=False):
+def iter_gkg(storage_root: str | Path, day: date, *, stats=None, cutoff=None, checkpoint=None, read_only=False, restored_stamps=(), coarse=False, since=None, receipts=False, headline_filter=None):
     """Scan narrow columns in small slices, releasing the intake lock before yielding.
 
     Archive completion time is the observation clock. A backfilled batch belongs
@@ -118,6 +118,8 @@ def iter_gkg(storage_root: str | Path, day: date, *, stats=None, cutoff=None, ch
                 counts["gkg_seen"] += 1
                 if not valid:
                     counts["gkg_invalid"] += 1
+                    continue
+                if headline_filter is not None and not headline_filter(title or ''):
                     continue
                 url = source_url(url)
                 if not url or "\\" in url or not usable_title(title):

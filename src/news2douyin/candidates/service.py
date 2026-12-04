@@ -384,6 +384,9 @@ def resolve_material(session: Session, storage_root, key: str, *, cutoff: dateti
         raise KeyError('未找到可用的来源候选')
     kind, ident = key.split(':', 1)
     end = _stamp(cutoff) if cutoff else ''
+    if kind in {'finance', 'finance-doc'}:
+        from ..finance.service import resolve_material as finance_material
+        return finance_material(session, key, end)
     if kind == 'report':
         return _stored_material(session, key, end)
     if kind == 'gkg' and storage_root is not None:

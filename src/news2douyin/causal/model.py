@@ -9,14 +9,13 @@ from __future__ import annotations
 
 import json
 from math import isfinite
-import os
 import re
 import time
 from urllib.parse import urlsplit
 
 import requests
 
-from ..llm.settings import LLMSettings, get_attribution_settings
+from ..llm.settings import LLMSettings, attribution_context_tokens, get_attribution_settings
 
 
 MAX_CANDIDATES = 32
@@ -43,7 +42,7 @@ def _settings(value):
         raise CausalModelError('归因模型配置无效，请检查独立归因模型设置。')
     base, key, model = base.strip().rstrip('/'), key.strip(), model.strip()
     if not base or not model:
-        raise CausalModelError('请独立配置 NEWS2DOUYIN_ATTRIBUTION_BASE_URL 和 NEWS2DOUYIN_ATTRIBUTION_MODEL。')
+        raise CausalModelError('请配置 NEWS2DOUYIN_LLM_EVENT_ATTRIBUTION_BASE_URL 和 NEWS2DOUYIN_LLM_EVENT_ATTRIBUTION_MODEL。')
     try:
         url = urlsplit(base)
         valid = (len(base) <= 2048 and url.scheme in ('http', 'https') and url.hostname
@@ -61,7 +60,7 @@ def _settings(value):
 
 
 def configure() -> LLMSettings:
-    """Validate only NEWS2DOUYIN_ATTRIBUTION_*; never use the primary model."""
+    """Validate the event-attribution profile, including its legacy alias."""
     return _settings(get_attribution_settings())
 
 
@@ -271,7 +270,7 @@ def _output_tokens(count):
 
 def _rank_batches(settings, common, rows):
     try:
-        context = int(os.getenv('NEWS2DOUYIN_ATTRIBUTION_CONTEXT_TOKENS', '32768'))
+        context = attribution_context_tokens()
     except ValueError:
         context = 0
     if context < 4096:

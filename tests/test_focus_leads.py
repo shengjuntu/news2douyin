@@ -148,3 +148,26 @@ def test_focus_reads_late_official_projection_without_reopening_daily_window(eng
             'gdelt:001234567', '2026-11-14T04:15:00Z', 'gdelt')
         assert session.get(OfficialFocusUpdate, '001234567').available_at == focus_leads._timestamp(ARRIVED)
         assert session.exec(select(Event)).first() is None
+
+
+def test_lead_view_shows_event_admission_reason_apart_from_scope_match(tmp_path):
+    from news2douyin.desk.focus_models import FocusLeadAdmission
+
+    app = create_app(db_url=f'sqlite:///{tmp_path / "lead-status.db"}', storage_root=tmp_path)
+    try:
+        with Session(app.state.engine) as session:
+            session.add(Watch(key='subject', name='人物', kind='人物', scope='特朗普'))
+            session.add(FocusLead(key='one', watch='subject', scope_version=1, candidate='report:first',
+                observed_at='2026-12-04T00:00:00Z', title='人物相关报道', url='https://press.example/a',
+                provider='worldnewsapi', reason='命中人物名'))
+            session.add(FocusLeadAdmission(lead='one',watch='subject',scope_version=1,
+                observed_at='2026-12-04T00:00:00Z',state='held',reason='缺可定位到原文的行动'))
+            session.commit()
+        from contextlib import closing
+        with closing(TestClient(app)) as client:
+            page = client.get('/focus/subject?view=leads')
+            assert page.status_code == 200
+            for detail in ('命中人物名', '暂留为候选报道', '缺可定位到原文的行动'):
+                assert detail in page.text
+    finally:
+        app.state.engine.dispose()

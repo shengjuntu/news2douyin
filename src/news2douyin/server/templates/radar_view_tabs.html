@@ -1,6 +1,6 @@
 <nav class="radar-view-tabs" aria-label="雷达视图">
   {% set daily_url = '/radar?day=' ~ issue.day if radar_tab == 'video' and issue is defined else '/radar' %}
-  {% set primary = [('world','/radar/world','世界态势'),('daily',daily_url,'每日精选'),('gdelt','/radar?source=gdelt','全球事件线索'),('local','/radar?source=local','已整理事件'),('attention','/radar?source=attention','中文平台关注')] %}
+  {% set primary = [('world','/radar/world','世界态势'),('daily',daily_url,'每日精选'),('finance','/radar/finance','每日财经'),('gdelt','/radar?source=gdelt','全球事件线索'),('local','/radar?source=local','已整理事件'),('attention','/radar?source=attention','中文平台关注')] %}
   {% if radar_tab in ['hotspots','georisk'] %}
     {% set primary = primary + [('hotspots','/radar/hotspots','热点'),('georisk','/radar/georisk','地缘风险')] %}
   {% endif %}

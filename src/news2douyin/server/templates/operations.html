@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}后台运行概览 · news2douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% macro stamp(at) %}{% if at %}<time datetime="{{ at }}">{{ at|local_ts('Asia/Shanghai', True) }}</time>{% else %}—{% endif %}{% endmacro %}
+{% block content %}
+<h1>后台运行概览</h1>
+<p class="desk-meta">采样 {{ stamp(overview.checked_at) }} · 北京时间　<a href="/admin">刷新</a>　<a href="/admin?view=collection">采集任务与统计</a></p>
+{% for group in overview.groups %}
+<details class="card desk-gap" {% if group.key in ('intake','focus') %}open{% endif %}>
+  <summary><strong>{{ group.label }}</strong>{% if group.unavailable %} <span class="badge warn">部分指标暂不可读</span>{% endif %}{% if group.rows|selectattr('alarm')|list %} <span class="badge warn">有异常</span>{% endif %}</summary>
+  <table class="desk-gap"><thead><tr><th>后台任务</th><th>本机线程</th><th>最近输入／检查</th><th>产出／观测</th><th>等待</th><th>进度</th></tr></thead><tbody>
+  {% for row in group.rows %}
+    <tr><td><a href="{{ row.url }}">{{ row.label }}</a></td>
+      <td><span class="badge {{ 'ok' if row.process == 'running' else '' }}">{{ {'running':'运行中','disabled':'未启用','stopped':'未运行'}[row.process] }}</span>{% if row.alarm %} <span class="badge warn">有异常</span>{% endif %}</td>
+      <td>{{ stamp(row.input) }}{% if row.heartbeat %}<div class="small muted">心跳 {{ stamp(row.heartbeat) }}</div>{% endif %}</td>
+      <td>{{ stamp(row.output) }}</td><td>{{ row.waiting if row.waiting is not none else '—' }}</td>
+      <td>{{ row.note or '—' }}{% if row.incident_at %}<div class="small muted">{{ row.incident|default('') }} {{ stamp(row.incident_at) }}</div>{% endif %}{% if row.retry %}<div class="small muted">重试 {{ stamp(row.retry) }}</div>{% endif %}{% if row.failures %}<div>连续失败 {{ row.failures }} 次</div>{% endif %}</td>
+    </tr>
+  {% endfor %}
+  </tbody></table>
+  {% if group.key == 'intake' and group.rows[0].streams %}
+  <details><summary>GDELT 六条流覆盖与投影</summary>
+  <table><thead><tr><th>数据流</th><th>上游最新</th><th>已归档最新</th><th>连续归档至</th><th>落后上游</th><th>缺口批数</th><th>最新投影完成批次</th></tr></thead><tbody>
+  {% for s in group.rows[0].streams %}
+  <tr><td>{{ s.label }}{% if s.enabled is sameas false %} · 已停用{% endif %}{% if s.failed %} · 最近接收失败{% endif %}</td><td>{{ stamp(s.offered) }}</td><td>{{ stamp(s.archived) }}</td><td>{{ stamp(s.contiguous) }}</td>
+    <td>{{ (s.lag_minutes|string + ' 分钟') if s.lag_minutes is not none else '—' }}</td>
+    <td>{{ s.gaps if s.tracked else '未建账' }}{% if s.oldest_gap %}<div class="small">最早 {{ stamp(s.oldest_gap) }}</div>{% endif %}{% if s.retry %}<div class="small">重试 {{ stamp(s.retry) }}</div>{% endif %}</td><td>{{ stamp(s.projection) }}{% if s.last_slice %}<div class="small muted">上次处理 {{ stamp(s.last_slice) }}</div>{% endif %}</td></tr>
+  {% endfor %}
+  </tbody></table></details>
+  {% endif %}
+</details>
+{% endfor %}
+{% endblock %}

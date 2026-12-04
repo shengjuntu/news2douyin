@@ -45,12 +45,15 @@ def _event(session, raw, meta):
         fields.update(_ref(raw),first_seen=meta['added_at'],last_seen=max(meta['added_at'],latest or ''),
                       ingested_at=receipt)
         session.add(OfficialEvent(**fields))
-    elif _reference_order(raw)>(row.stamp,row.feed,row.row_index):
-        for field,value in fields.items():setattr(row,field,value)
-        row.feed,row.stamp,row.row_index=raw['feed'],raw['stamp'],int(raw['row_index'])
+    else:
+        # A backfill can deliver the earliest observation after a later version.
+        # Keep its observation time without restoring superseded event fields.
+        if _reference_order(raw) > (row.stamp, row.feed, row.row_index):
+            for field,value in fields.items():setattr(row,field,value)
+            row.feed,row.stamp,row.row_index=raw['feed'],raw['stamp'],int(raw['row_index'])
+            row.ingested_at=receipt
         row.first_seen=min(row.first_seen or meta['added_at'],meta['added_at'])
         row.last_seen=max(row.last_seen,meta['added_at'])
-        row.ingested_at=receipt
         session.add(row)
     return key
 

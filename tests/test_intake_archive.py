@@ -85,17 +85,21 @@ def test_two_independent_feeds_start_latest_then_replay_all_quarters(engine,tmp_
         assert s.get(FeedState,'gkg_english').last_complete==STAMP
         assert s.get(FeedState,'gkg_translation').last_complete==STAMP
     # No source keywords or 250-record cap exist on either receiver path.
-    install_transport(monkeypatch,blob,latest='20261104123000')
-    # Next download is the 12:15 slot; supply a valid member for that slot.
+    latest='20261104123000'
+    install_transport(monkeypatch,archive([line(1)],stamp=latest),latest=latest)
+    # Newest comes in immediately. The intervening slot remains a durable gap.
     def download(feed,stamp,destination,*args):
         path=Path(destination);path.parent.mkdir(parents=True,exist_ok=True);path.write_bytes(archive([line(1)],stamp=stamp))
     monkeypatch.setattr(service,'download',download)
     assert worker.step('gkg_english',now=1100)
     with Session(engine) as s:
-        assert s.get(FeedState,'gkg_english').last_complete==NEXT
-        assert s.get(FeedState,'gkg_english').next_batch=='20261104123000'
+        assert s.get(FeedState,'gkg_english').last_complete==STAMP
+        assert s.get(FeedState,'gkg_english').next_batch==NEXT
+        assert s.get(IntakeBatch,'gkg_english_'+latest).state=='archived'
         assert s.get(FeedState,'gkg_translation').next_batch==NEXT
     assert service.status(engine,tmp_path)['counters']['rows']==3
+    assert worker.step('gkg_english',now=1101)
+    with Session(engine) as s:assert s.get(FeedState,'gkg_english').last_complete==latest
 
 
 def test_429_retry_after_never_moves_checkpoint_or_allows_gap_reset(engine,tmp_path,monkeypatch):
@@ -120,13 +124,15 @@ def test_429_retry_after_never_moves_checkpoint_or_allows_gap_reset(engine,tmp_p
 
 def test_duck_commit_before_sql_ack_recovers_idempotently(engine,tmp_path,monkeypatch):
     service.initialize(engine);install_transport(monkeypatch,archive([line(1),line(2)]))
-    original=service.next_stamp
-    def crash(_):raise RuntimeError('simulated_ack_failure')
-    monkeypatch.setattr(service,'next_stamp',crash)
+    original=service.schedule.settle
+    def crash(s,state,stamp,**kwargs):
+        if not kwargs:raise RuntimeError('simulated_ack_failure')
+        return original(s,state,stamp,**kwargs)
+    monkeypatch.setattr(service.schedule,'settle',crash)
     assert service.step(engine,tmp_path,'gkg_english',now=1000)
     assert Lake(tmp_path).search()['total']==2
     with Session(engine) as s:assert s.get(FeedState,'gkg_english').last_complete==''
-    monkeypatch.setattr(service,'next_stamp',original)
+    monkeypatch.setattr(service.schedule,'settle',original)
     assert service.step(engine,tmp_path,'gkg_english',now=1100)
     assert Lake(tmp_path).search()['total']==2
     with Session(engine) as s:

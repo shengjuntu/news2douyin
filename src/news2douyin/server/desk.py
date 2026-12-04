@@ -71,6 +71,8 @@ def register_desk(app,engine,render):
     register_focus_init(app,engine)
     from .focus_updates import register as register_focus_updates
     register_focus_updates(app, db, render)
+    from . import focus_reading
+    focus_reading.register(app, db)
     from .gdelt_events import register as register_gdelt_events
     register_gdelt_events(app,engine,render)
     def remember(response,view):
@@ -166,11 +168,14 @@ def register_desk(app,engine,render):
     @app.get('/focus')
     @app.get('/focus/{key}')
     def focus(request:Request,key:str='',seed:str='',order:str='recent',branch:str='',offset:int=Query(0,ge=0),
+              unread:bool=False,resume:str=Query('',max_length=256),
               lead_offset:int=Query(0,ge=0,le=100000),video_day:str=Query('',max_length=10),
               video_key:str=Query('',max_length=160),hotspot:str=Query('',max_length=128),risk:str=Query('',max_length=76),
               day:str=Query('',max_length=10),
               date_basis:Literal['observed','occurred']='observed',
-              view:Literal['events','leads','archive','people']='events',
+              view:Literal['events','leads','archive','people','graph']='events',
+              lens:Literal['all','people']='all', days:int=Query(30), until:str=Query('',max_length=10),
+              limit:int=Query(240,ge=20,le=800), investigation:str=Query('',max_length=35),
               person:str=Query('',max_length=160),people_days:int=Query(30,ge=1,le=365),
               people_until:str=Query('',max_length=10),s=Depends(db)):
         from ..desk.focus_lifecycle import visible_watch, trash_items
@@ -215,9 +220,38 @@ def register_desk(app,engine,render):
         w=task_call(desk.get_watch,s,key) if key else None
         events=bool(w and view=='events')
         archive=bool(w and view=='archive')
+        graph = {}
+        if w and view == 'graph':
+            from .graph_explorer import _graph_scope, focus_context
+            _graph_scope('focus', lens, days, until)
+            graph = focus_context(w, lens=lens, days=days, until=until, limit=limit, investigation=investigation)
+
         people_data=focus_people(s,w,person=person,days=people_days,until=people_until) if w and view=='people' else None
         leads,more_leads=recent(s,w,offset=lead_offset) if w and view=='leads' else ([],False)
-        total,items=desk.focus_entries(s,key,offset,order=order,branch=branch,day=day,date_basis=date_basis) if events else (0,[])
+        lead_events = {}
+        admissions = {}
+        if leads:
+            from ..desk.focus_admission import source_event_key
+            from ..desk.models import DeskMeta
+            from ..events.workbench import canonical_event
+            from ..desk.focus_models import FocusLeadAdmission
+            admissions = {row.lead: row for row in s.exec(select(FocusLeadAdmission).where(
+                FocusLeadAdmission.lead.in_([lead.key for lead in leads])))}
+            lead_events = {key: canonical_event(s, row.event) for key, row in admissions.items()
+                           if row.state == 'admitted' and row.event}
+            for lead in leads:
+                if lead.key in lead_events or lead.decision != 'core' or not lead.candidate.startswith('gdelt:'):
+                    continue
+                receipt = s.get(DeskMeta, 'focus_source/' + source_event_key(lead.candidate))
+                if receipt:
+                    lead_events[lead.key] = canonical_event(s, receipt.value)
+
+        token = focus_reading.browser_token(request)
+        new_token = focus_reading.fresh_token() if events and not token else ''
+        reading = (focus_reading.reading_page(s, key, focus_reading.reader_key(token or new_token),
+            offset=offset, order=order, branch=branch, day=day, date_basis=date_basis, unread=unread, resume=resume)
+            if events else dict(total=0, items=[], read=set(), offset=offset, anchor='', missing=False))
+        total, items, offset = reading['total'], reading['items'], reading['offset']
         reviews=s.exec(select(WatchReview,ResearchCase,ResearchRun).outerjoin(ResearchCase,ResearchCase.case_id==WatchReview.case_key)
               .outerjoin(ResearchRun,ResearchRun.run_id==ResearchCase.active_run_id).where(WatchReview.watch==key, research_visible(WatchReview.case_key))
               .order_by(WatchReview.created.desc()).limit(30)).all() if archive else []
@@ -255,13 +289,13 @@ def register_desk(app,engine,render):
                 point_material.setdefault(point,[]).append(dict(key=event,title=title,reason=reason))
         if seed and not seed_event:raise HTTPException(404,'事件不存在')
         from ..desk.focus_jobs import definition as focus_definition, status as focus_status
-        paging=urlencode(dict(view=view,order=order,branch=branch,day=day,date_basis=date_basis))
+        paging=urlencode(dict(view=view,order=order,branch=branch,day=day,date_basis=date_basis,unread=int(unread)))
         response = render('desk_focus.html',active='focus',w=w,data=w.model_dump() if w else {},watches=watches,
             trashed=trash_items(s),trash_open=request.query_params.get('trash')=='1',
             intent_definition=focus_definition(s,key) if w else None,
             tracking=focus_status(s,key) if w else {},
-            total=total,items=items,offset=offset,reviews=reviews,presets=PRESETS,seed=seed,
-            leads=leads,lead_offset=lead_offset,more_leads=more_leads,
+            total=total,items=items,offset=offset,reading=reading,unread=unread,reviews=reviews,presets=PRESETS,seed=seed,
+            leads=leads,lead_offset=lead_offset,more_leads=more_leads,lead_events=lead_events,admissions=admissions,
             changes=changes,point_material=point_material,content_tasks=related(s,watch=key) if archive else [],
             order=order,branch=branch,branches=branches,tags=tags,questions=questions,summaries=summaries,
             candidate_dates=focus_timeline(s,key) if archive else [],action_labels=LABELS,points=outline.points(s,key) if archive else [],point_history=outline.history(s,key) if archive else [],
@@ -269,8 +303,11 @@ def register_desk(app,engine,render):
             seed_title=seed_event.event_title if seed_event else '',seed_text=seed_text,
             seed_name=seed_name,seed_terms=seed_terms,
             draft_scope=f'hotspot/{hotspot}' if hotspot else f'risk/{risk}' if risk else f'{video_day}/{video_key}' if video_key else seed,
-            focus_script_version=focus_script_version,focus_style_version=focus_style_version,**context(request,s))
+            focus_script_version=focus_script_version,focus_style_version=focus_style_version,**graph,**context(request,s))
         response.headers['Cache-Control'] = 'private, no-cache'
+        if new_token:
+            response.set_cookie(focus_reading.COOKIE, new_token, httponly=True, samesite='lax',
+                                secure=request.url.scheme == 'https', max_age=365 * 24 * 3600)
         return remember(response,'focus')
 
     @app.get('/focus/{key}/survey')

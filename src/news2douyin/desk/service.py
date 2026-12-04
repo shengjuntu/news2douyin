@@ -273,9 +273,25 @@ def save_watch(s,scope:Scope,key=None,expected=None,seed=''):
         w.next_review=iso_after(scope.review_days)
     for field,value in scope.model_dump().items():setattr(w,field,value)
     s.add(w);s.flush()
-    from .focus_models import FocusBackfill
+    from .focus_models import FocusBackfill, FocusFilterPolicy, FocusLeadReplay
     backfill=s.get(FocusBackfill,w.key)
-    if rescope or definition or (backfill and backfill.status in ('pending','running','paused')):
+    policy = s.get(FocusFilterPolicy, w.key) if key and definition else None
+    if policy and policy.version == expected:
+        # Changing scheduling options leaves the same filter and historical baseline.
+        policy.version = w.version
+        s.add(policy)
+        for job in (backfill, s.get(FocusLeadReplay, w.key)):
+            if job and job.status != 'superseded':
+                if not w.enabled and job.status in ('pending', 'running'):
+                    job.status = 'paused'
+                elif w.enabled and job.status == 'paused':
+                    job.status = 'running' if job.checked else 'pending'
+                if isinstance(job, FocusBackfill):
+                    job.scope_version = w.version
+                else:
+                    job.version = w.version
+                s.add(job)
+    elif rescope or definition or (backfill and backfill.status in ('pending','running','paused')):
         from .focus_jobs import queue_backfill
         queue_backfill(s,w)
     elif backfill:
@@ -353,11 +369,18 @@ def current_membership(*, accepted_before=None):
     if accepted_before is not None:
         from ..storage.sql import time_value
         cutoff = [time_value(FocusCandidate.updated) < time_value(accepted_before)]
+    from .focus_models import FocusFilterPolicy as Policy
+    inherited = select(Policy.watch).where(Policy.watch == FocusCandidate.watch,
+        Policy.version == Watch.version, FocusCandidate.scope_version >= Policy.baseline_version,
+        FocusCandidate.scope_version < Policy.version).correlate(Watch, FocusCandidate).exists()
+    legacy = select(Policy.watch).join(Watch, Watch.key == Policy.watch).where(
+        Policy.watch == WatchEvent.watch, Policy.version == Watch.version, Policy.legacy_until != '',
+        WatchEvent.first_seen <= Policy.legacy_until).correlate(WatchEvent).exists()
     accepted=select(FocusCandidate.key).join(Watch,Watch.key==FocusCandidate.watch).where(
         FocusCandidate.watch==WatchEvent.watch,FocusCandidate.event==WatchEvent.event,
-        or_(FocusCandidate.scope_version==Watch.version,restored),FocusCandidate.status=='done',
+        or_(FocusCandidate.scope_version==Watch.version,restored,inherited),FocusCandidate.status=='done',
         FocusCandidate.decision.in_(('core','background')), *cutoff).correlate(WatchEvent).exists()
-    return or_(WatchEvent.choice!='auto',~natural,accepted)
+    return or_(WatchEvent.choice!='auto',~natural,accepted,legacy)
 
 
 def memberships_many(s,event_keys):
@@ -374,7 +397,7 @@ def memberships_many(s,event_keys):
     return result
 
 
-def focus_entries(s,key,offset=0,limit=30,*,order='recent',branch='',day='',date_basis='observed'):
+def focus_entry_query(s, key, *, branch='', day='', date_basis='observed'):
     stmt=select(RadarEntry,WatchEvent.reason).join(WatchEvent,WatchEvent.event==RadarEntry.key).where(
         WatchEvent.watch==key,WatchEvent.choice!='exclude',current_membership())
     if branch:
@@ -382,7 +405,10 @@ def focus_entries(s,key,offset=0,limit=30,*,order='recent',branch='',day='',date
     if day:
         from .focus_read import entry_day
         stmt=stmt.where(entry_day(s,date_basis)==day)
-    total=count_keys(s,stmt,RadarEntry.key,name='desk.focus_entries.count')
+    return stmt
+
+
+def focus_entry_rows(s, stmt, offset, limit, order):
     if order=='relevance':
         stmt=stmt.order_by(WatchEvent.relevance.desc())
     # The page displays these fields only. Large source/material JSON stays on
@@ -391,7 +417,13 @@ def focus_entries(s,key,offset=0,limit=30,*,order='recent',branch='',day='',date
         RadarEntry.evidence,RadarEntry.seen,raiseload=True))
     rows=page_rows(s,stmt.order_by(RadarEntry.seen.desc(),RadarEntry.key),
         offset=offset,limit=limit,name='desk.focus_entries.page')
-    return total,[(card,reason) for card,reason in rows]
+    return [(card,reason) for card,reason in rows]
+
+
+def focus_entries(s,key,offset=0,limit=30,*,order='recent',branch='',day='',date_basis='observed'):
+    stmt=focus_entry_query(s,key,branch=branch,day=day,date_basis=date_basis)
+    total=count_keys(s,stmt,RadarEntry.key,name='desk.focus_entries.count')
+    return total,focus_entry_rows(s,stmt,offset,limit,order)
 
 
 def make_review(s,w,event_key,trigger,cutoff=''):

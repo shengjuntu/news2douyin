@@ -536,3 +536,44 @@ class AttentionLake:
             '升位分是同源可比列表的位置变化分，不是传播增长率或每小时速度。',
             '当前覆盖以最近6小时有效观察为准；新平台首次出现、空榜、来源失败均不用于计算涨速。']
         return output
+
+
+    def first_observations(self, sources, start, end):
+        """Original snapshot metadata and newly seen items for an edition window."""
+        if not self.path.exists():
+            return {}, []
+        with self._connect() as db:
+            observations = db.execute('''
+                SELECT source_id, status, count(*) FROM attention_observations
+                WHERE source_id IN (SELECT unnest(?::VARCHAR[])) AND observed_ts >= ? AND observed_ts < ?
+                GROUP BY source_id, status
+            ''', [list(sources), _stamp(start), _stamp(end)]).fetchall()
+            rows = db.execute('''
+                WITH daily AS (
+                    SELECT i.item_key, i.item_json, o.source_id, o.observed_at, o.observed_ts, o.archive_ref,
+                           o.archive_sha256, o.content_key
+                    FROM attention_observations o
+                    JOIN attention_content_items i ON i.content_key = o.content_key
+                    WHERE o.source_id IN (SELECT unnest(?::VARCHAR[])) AND o.status = 'success'
+                          AND o.observed_ts >= ? AND o.observed_ts < ?
+                    QUALIFY row_number() OVER (
+                        PARTITION BY o.source_id, i.item_key ORDER BY o.observed_ts, o.observation_key
+                    ) = 1
+                )
+                SELECT daily.item_key, daily.item_json, daily.source_id, daily.observed_at, daily.archive_ref,
+                       daily.archive_sha256, daily.content_key
+                FROM daily WHERE NOT EXISTS (
+                    SELECT 1 FROM attention_content_items old
+                    JOIN attention_observations o ON o.content_key = old.content_key
+                    WHERE old.item_key = daily.item_key AND o.source_id = daily.source_id
+                          AND o.status = 'success' AND o.observed_ts < ?
+                )
+            ''', [list(sources), _stamp(start), _stamp(end), _stamp(start)]).fetchall()
+        counts = {}
+        for source, status, count in observations:
+            counts.setdefault(source, {})[status] = count
+        items = []
+        for key, payload, source, observed, archive, checksum, content in rows:
+            items.append(dict(json.loads(payload), key=key, source_id=source, observed_at=observed,
+                              archive_ref=archive, archive_sha256=checksum, content_key=content))
+        return counts, items

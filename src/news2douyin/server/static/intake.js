@@ -80,13 +80,17 @@ function render(data){
  const since=object(projection.since_upgrade);
  $('intake-counts-note').textContent=!available?'事务库状态不可用，计数与游标为未知。':projection.counts_known===false?'历史成功 / 跳过分类未知；升级后成功投影 '+number(since.projected)+'、保留原档跳过 '+number(since.skipped)+'。累计进度以处理游标为准。':'累计成功投影 '+number(projection.projected)+' · 保留原档跳过 '+number(projection.skipped)+'。这些是源记录行数，不等于新增文章数。';
  $('intake-projection-note').textContent=projection.last_error?'接收记录处理遇到错误：'+projection.last_error:projection.running===false?'接收记录处理后台当前未运行。':'';
+ const index=object(projection.index_maintenance);
+ if(index.state==='waiting')$('intake-projection-note').textContent+=' 检索索引建置延后（'+index.error+'），下次尝试 '+clock(index.retry_after)+'。';
  $('intake-runtime').textContent=data.runtime_enabled===false?'当前服务环境关闭了自动接收；仍可查看已保存材料。':receiver.running?(receiver.last_error?'接收后台正在运行，部分来源遇到错误；各流详情如下。':'接收后台运行中。'):receiver.last_error?'接收后台未运行：'+receiver.last_error:'接收后台当前未运行；已启用的流会在服务启动后按断点继续。';
  for(const feed of list(data.feeds)){
   const c=feedCard(feed),p=object(byFeed.get(feed.key));c.feed=feed;c.state.textContent=!feed.enabled?'已暂停':data.runtime_enabled===false?'已启用，自动接收关闭':receiver.running?'已启用接收':'已启用，等待接收服务';c.state.className='badge '+(feed.last_error||feed.enabled&&!receiver.running?'warn':feed.enabled?'ok':'');
-  c.progress.textContent='最近归档完成：'+stamp(feed.last_complete)+'\n'+(feed.last_error?'受阻接收批次：':'下一接收批次：')+stamp(feed.next_batch);
+  c.progress.textContent='最新已归档：'+stamp(feed.latest_archived)+'\n连续归档至：'+stamp(feed.contiguous_through)+'\n待核补 '+number(feed.gap_slots)+' 批'+(feed.oldest_gap?' · 最早 '+stamp(feed.oldest_gap):'')+(feed.next_gap_retry?' · 缺口重试 '+clock(feed.next_gap_retry):'');
   c.latest.textContent='上游清单最新：'+stamp(feed.latest_available)+(feed.retry_after>Date.now()/1000?' · 下次重试 '+clock(feed.retry_after):'');c.error.textContent=feed.last_error||'';
   c.projected.textContent='索引游标：'+number(p.processed_rows)+' / '+number(p.rows)+' 行 · 待处理 '+number(p.waiting)+' · 未完成 '+number(p.unresolved_batches)+' 批';
   c.classes.textContent=p.counts_known===false?'历史成功 / 跳过分类未知 · 升级后成功 '+number(p.since_upgrade_projected)+' / 跳过 '+number(p.since_upgrade_skipped):'成功投影 '+number(p.projected)+' · 保留原档跳过 '+number(p.skipped);
+  if(p.latest_completed_stamp)c.projected.textContent+='\n最新完整投影：'+stamp(p.latest_completed_stamp);
+  if(p.pending_by_priority){const q=p.pending_by_priority;c.projected.textContent+='\n待处理行：近一小时 '+number(q.live)+' · 七日内补缺 '+number(q.recent)+' · 历史 '+number(q.history);}
   if(p.oldest_pending)c.projected.textContent+='\n最早未完成：'+stamp(p.oldest_pending.stamp)+' · 游标 '+number(p.oldest_pending.offset);
   c.pause.disabled=c.retry.disabled=c.busy;c.probe.disabled=c.probing;
   c.pause.textContent=feed.enabled?'暂停接收':'继续接收';c.form.hidden=!!(feed.last_complete||feed.next_batch);c.submit.disabled=c.form.hidden||c.busy;diagnostics(c.diagnostic,feed.fetch_diagnostics||list(data.fetch_diagnostics).find(row=>row.feed===feed.key));

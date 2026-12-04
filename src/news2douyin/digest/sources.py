@@ -412,3 +412,14 @@ def iter_candidates(session: Session, day: date, *, stats: dict | None = None, c
     yield from _official(session, start, end, day.isoformat(), stats, checkpoint, include_recovered, receipts)
     yield from _local(session, start, end, day.isoformat(), stats, checkpoint)
     yield from _newsnow(session, start, end, stats, checkpoint)
+
+
+def iter_official_day(session, day, *, cutoff, stats, checkpoint=None):
+    """Read the official Events edition slice without scanning other sources."""
+    start, end = day_bounds_utc(day)
+    end = min(end, cutoff)
+    for suffix in ('seen', 'no_readable', 'emitted'):
+        stats['official_' + suffix] = 0
+    if start < end:
+        begin, until = (value.isoformat(timespec='seconds').replace('+00:00', 'Z') for value in (start, end))
+        yield from _official(session, begin, until, day.isoformat(), stats, checkpoint, False)

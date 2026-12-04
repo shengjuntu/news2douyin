@@ -45,6 +45,8 @@ def decision(label='core', *, quote=QUOTE, article='a_fixed', revision=3, questi
 
 
 def mock_model(monkeypatch, value):
+    monkeypatch.setenv('NEWS2DOUYIN_LLM_FOCUS_GRAPH_BASE_URL', 'https://graph-model.invalid/v1')
+    monkeypatch.setenv('NEWS2DOUYIN_LLM_FOCUS_GRAPH_MODEL', 'fixture-graph')
     monkeypatch.setattr(intent, '_llm_chat', lambda *a, **k: json.dumps(value, ensure_ascii=False))
 
 

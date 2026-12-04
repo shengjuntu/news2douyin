@@ -17,6 +17,7 @@ from ..intake.runtime import ReceiverBusy, ReceiverLock
 from ..intake.service import IntakeHTTPError
 from ..storage.articles import lock_news
 from . import audit, catalog, convert
+from .bandwidth import HistoryBandwidth
 from .paths import archive_root
 from .models import (HistoryControl, HistoryGroup, HistoryJob, HistoryPart,
                      HistoryProviderCooldown, HistoryPublication, HistoryPublicationCheck)
@@ -91,6 +92,7 @@ class ArchiveWorker:
     def __init__(self, engine, storage_root):
         self.engine = engine
         self.root = archive_root(storage_root)
+        self.bandwidth = HistoryBandwidth(engine)
         self.stop_event = Event()
         self.wake_event = Event()
         self.pause_event = Event()
@@ -306,18 +308,21 @@ class ArchiveWorker:
             session.add(group)
 
     def _track_transfer(self, *, phase, group_key='', stamp=''):
-        origin, previous_name = 0, ''
+        origin, previous_bytes, previous_name = 0, 0, ''
         started = monotonic()
 
         def progress(filename, received, total):
-            nonlocal started, origin, previous_name
+            nonlocal started, origin, previous_bytes, previous_name
             now = monotonic()
             if previous_name != filename or self.transfer and received < self.transfer['received_bytes']:
                 started, origin, previous_name = now, received, filename
-            elapsed = now - started
+                previous_bytes = received  # resume offsets already exist on disk
+            limit = self.bandwidth.charge(max(0, received - previous_bytes), self)
+            previous_bytes = received
+            elapsed = monotonic() - started
             self.transfer = dict(group_key=group_key, filename=filename, stamp=stamp,
                                  phase=phase, updated_at=time(), received_bytes=received,
-                                 expected_bytes=total,
+                                 expected_bytes=total, live_bandwidth_limit_bps=limit,
                                  speed_bps=round((received - origin) / elapsed) if elapsed >= 1 else None)
 
         return progress

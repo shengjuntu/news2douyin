@@ -43,3 +43,17 @@ projected. A row gap aborts instead of skipping. Original archive ingestion
 and model/graph work run separately, so analysis lag does not discard acquired
 material. `projection_status()` distinguishes archived-row projection from
 external imported versions and reports pending rows and errors.
+
+Six GDELT feeds share a persistent projection schedule. Each cycle gives six
+bounded transactions to the latest hour, three to the rest of the last seven
+days and one to older archives. Empty classes yield immediately. Live work
+starts with the newest outstanding batch of each feed. Catch-up and historical
+work close older gaps in date order. Each class rotates across feeds and
+commits its turn with the batch's receipts and row offset. A held batch is
+excluded until its retry time.
+
+The latest fully projected batch, the most recent slice executed and the
+oldest incomplete batch are separate observations. The detail page calculates
+backlog rows per class from the batch ledger. The small per-feed counter
+also retains the highest observed processed/completed stamps across backfills.
+These timestamps alone do not certify contiguous archive coverage.

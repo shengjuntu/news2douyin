@@ -21,7 +21,7 @@
   if (mcpUrl) mcpUrl.textContent = new URL('/mcp/focus', location.origin).href;
   let buildToken = 0, building = false, saving = false, draft = '', draftSpec = null, draftDescription = '', localDraft = false;
   let activeRequest = null, trackingTimer = null, disposed = false;
-  const cacheKey = 'n2d-focus-draft:local:' + (watch.key || 'new:' + (cfg.draft_scope || cfg.seed || ''));
+  const cacheKey = 'n2d-focus-draft:graph:' + (watch.key || 'new:' + (cfg.draft_scope || cfg.seed || ''));
   function status(node, text, error = false) {
     if (!node) return;
     node.textContent = text || '';
@@ -55,7 +55,7 @@
   function setBuilding(value) {
     building = value;
     generate.disabled = value;
-    generate.textContent = value ? '正在准备…' : '预览关注规则';
+    generate.textContent = value ? '正在生成…' : '用大模型生成过滤图';
     cancel.hidden = !value;
     form.setAttribute('aria-busy', String(value));
   }
@@ -75,7 +75,7 @@
   }
   const safeArray = value => Array.isArray(value) ? value : [];
   function entityName(entity) { return entity.name || entity.id || ''; }
-  function focusSpecGraph(host, spec) {
+  function focusSpecGraph(host, spec, onSelect) {
     if (!host || !spec) return;
     if (host._focusCleanup) { host._focusCleanup(); host._focusCleanup = null; }
     else if (host._focusCy) host._focusCy.destroy();
@@ -93,13 +93,20 @@
     const selected = document.createElement('p'); selected.className = 'focus-intent-selection'; selected.setAttribute('aria-live', 'polite');
     const entitiesText = document.createElement('div'); entitiesText.className = 'focus-intent-entities';
     for (const entity of entities) {
-      const tag = document.createElement('span'); tag.textContent = entityName(entity) + (entity.core ? ' · 核心' : '');
+      const tag = document.createElement(onSelect ? 'button' : 'span');
+      if (onSelect) { tag.type = 'button'; tag.className = 'ghost'; tag.onclick = () => onSelect('entity', entities.indexOf(entity)); }
+      tag.textContent = entityName(entity) + (entity.core ? ' · 核心' : ' · 线索');
       entitiesText.append(tag);
     }
     const relationList = document.createElement('ul'); relationList.className = 'focus-intent-relations';
     for (const relation of relations) {
       const item = document.createElement('li');
       item.textContent = (names.get(String(relation.subject)) || relation.subject || '相关参与方') + ' → ' + (relation.relation || '关注关系') + ' → ' + (names.get(String(relation.object)) || relation.object || '相关对象');
+      if (onSelect) {
+        const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost';
+        button.textContent = item.textContent; item.replaceChildren(button);
+        button.onclick = () => onSelect('relation', relations.indexOf(relation));
+      }
       relationList.append(item);
     }
     host.append(toolbar, canvas, selected, entitiesText, relationList);
@@ -136,7 +143,12 @@
       ]
     });
     host._focusCy = cy;
-    cy.on('tap', 'node', event => { const d = event.target.data(); selected.textContent = d.label + (d.detail ? ' · 别名：' + d.detail : ''); });
+    cy.on('tap', 'node', event => { const d = event.target.data(); const pos = entities.findIndex(entity => entity.id === d.id); if (onSelect && pos >= 0) onSelect('entity', pos); selected.textContent = d.label + (d.detail ? ' · 别名：' + d.detail : ''); });
+    cy.on('tap', 'edge[type="relation"]', event => {
+      const edge = event.target.data();
+      const pos = relations.findIndex(item => item.subject === edge.source && item.object === edge.target && item.relation === edge.label);
+      if (onSelect && pos >= 0) onSelect('relation', pos);
+    });
     const buttons = [['＋', '放大关注图', () => cy.zoom({level: Math.min(3, cy.zoom() * 1.25), renderedPosition: {x: canvas.clientWidth / 2, y: canvas.clientHeight / 2}})], ['−', '缩小关注图', () => cy.zoom({level: Math.max(.2, cy.zoom() / 1.25), renderedPosition: {x: canvas.clientWidth / 2, y: canvas.clientHeight / 2}})], ['适应', '显示全部关注图', () => cy.fit(undefined, 34)]];
     for (const [label, title, action] of buttons) {
       const button = document.createElement('button'); button.type = 'button'; button.className = 'ghost'; button.textContent = label; button.setAttribute('aria-label', title); button.addEventListener('click', action); controls.append(button);
@@ -150,17 +162,122 @@
     host._focusCleanup = () => { if (parent) parent.removeEventListener('toggle', onToggle); if (observer) observer.disconnect(); cy.destroy(); };
     requestAnimationFrame(resize);
   }
+  function button(label, click) {
+    const el = document.createElement('button');
+    el.type = 'button'; el.className = 'ghost'; el.textContent = label; el.addEventListener('click', click);
+    return el;
+  }
+  function option(label, value) {
+    const el = document.createElement('option');
+    el.value = value; el.textContent = label;
+    return el;
+  }
+  let trialGeneration = 0, nodeChanges = false;
+  function clearTrial() {
+    trialGeneration++;
+    document.getElementById('filter-trial-result')?.replaceChildren();
+  }
+  function graphEditor() {
+    nodeChanges = false;
+    clearTrial();
+    const host = document.getElementById('topic-node-tools');
+    const area = document.querySelector('[data-intent-graph="preview"]');
+    if (!host || !draftSpec) return;
+    const list = (name, listName) => {
+      const values = draftSpec[listName];
+      const box = document.createElement('section');
+      const head = document.createElement('strong'); head.textContent = name; box.append(head);
+      return {values, box};
+    };
+    function field(parent, label, value, options = null, max = 160) {
+      const name = document.createElement('label'); name.textContent = label;
+      const input = document.createElement(options ? 'select' : 'input');
+      if (options) {
+        for (const [key, title] of options) input.append(option(title, key));
+      } else input.maxLength = max;
+      input.value = value || ''; name.append(input); parent.append(name);
+      return input;
+    }
+    function edit(kind, index) {
+      const isNode = kind === 'entity';
+      const {values, box} = list(isNode ? '节点' : '关系', isNode ? 'entities' : 'relations');
+      const saved = values[index] || {};
+      const title = field(box, isNode ? '名称' : '行动或关系', isNode ? saved.name : saved.relation);
+      let type, aliases, role, core, start, end, keywords, seedKey = saved.event_key || '';
+      if (isNode) {
+        type = field(box, '类型', saved.type || 'person', [['person','人物'],['organization','组织'],['event','事件'],['country','国家'],['place','地点'],['concept','议题'],['unknown','其他']]);
+        aliases = field(box, '别名（用顿号分隔）', safeArray(saved.aliases).join('、'), null, 1400);
+        core = field(box, '收录方式', saved.core === false ? 'clue' : 'core', [['core','核心'],['clue','线索']]);
+        role = field(box, '参与角色', saved.role || 'participant', [['participant','直接参与'],['actor','行动方'],['speaker','发言人'],['target','对象']]);
+        const eventPicker = document.createElement('div');
+        const search = field(eventPicker, '搜索已有事件作为种子', '', null, 200);
+        const hits = document.createElement('select'); hits.setAttribute('aria-label', '种子事件搜索结果');
+        hits.append(option(saved.event_key ? '已关联，保留种子' : '请选择事件', seedKey));
+        hits.addEventListener('change', () => {
+          seedKey = hits.value;
+          if (seedKey) title.value = hits.selectedOptions[0].text.slice(0,160);
+        });
+        const find = button('搜索', async () => {
+          if (!search.value.trim()) { search.focus(); return; }
+          find.disabled = true;
+          try {
+            const rows = await request('/api/candidates/organize/targets?q=' + encodeURIComponent(search.value.trim()), undefined, 'GET');
+            hits.replaceChildren(option('请选择事件', seedKey));
+            for (const row of safeArray(rows)) hits.append(option(row.title, row.event_key));
+            if (!rows.length) hits.options[0].text = '没有匹配的事件';
+          } catch(err) { status(saveStatus, err.message, true); }
+          finally { find.disabled = false; }
+        });
+        eventPicker.append(find, hits, button('解除种子关联', () => {
+          seedKey = ''; hits.replaceChildren(option('请选择事件', ''));
+        }));
+        type.addEventListener('change', () => {eventPicker.hidden = type.value !== 'event';});
+        eventPicker.hidden = type.value !== 'event'; box.append(eventPicker);
+      } else {
+        const choices = [['','任意一方'], ...draftSpec.entities.map(item => [item.id, entityName(item)])];
+        start = field(box, '发起方', saved.subject, choices);
+        end = field(box, '关联方', saved.object, choices);
+        keywords = field(box, '行动词（用顿号分隔）', safeArray(saved.keywords).join('、'), null, 1400);
+      }
+      const split = value => value.split(/[、，,]/).map(s => s.trim()).filter(Boolean).slice(0, 16);
+      box.append(button('应用到草稿', () => {
+        if (!title.value.trim()) { title.focus(); return; }
+        if (isNode) values[index] = {id: saved.id || 'draft_' + index + '_' + Date.now(), name:title.value.trim(),
+          type:type.value, core:core.value === 'core', aliases:split(aliases.value), role:role.value,
+          event_key:type.value === 'event' ? seedKey : ''};
+        else values[index] = {subject:start.value, object:end.value, relation:title.value.trim(), keywords:split(keywords.value)};
+        graphEditor();
+      }));
+      if (saved.id || saved.relation) box.append(button('从草稿移除', () => {
+        values.splice(index, 1);
+        if (isNode) draftSpec.relations = draftSpec.relations.filter(edge => edge.subject !== saved.id && edge.object !== saved.id);
+        graphEditor();
+      }));
+      box.addEventListener('input', () => { nodeChanges = true; clearTrial(); });
+      host.replaceChildren(box);
+      title.focus();
+    }
+    host.replaceChildren(button('添加节点', () => edit('entity', draftSpec.entities.length)),
+      button('添加关系', () => edit('relation', draftSpec.relations.length)));
+    const fieldSimilarity = field(host, '向量送审阈值（0.50–0.99）', String(draftSpec.similarity || .8), null, 5);
+    fieldSimilarity.type = 'number'; fieldSimilarity.min = '.50'; fieldSimilarity.max = '.99'; fieldSimilarity.step = '.01';
+    fieldSimilarity.id = 'topic-similarity';
+    fieldSimilarity.addEventListener('change', () => { if (fieldSimilarity.reportValidity()) draftSpec.similarity = Number(fieldSimilarity.value); });
+    focusSpecGraph(area, draftSpec, edit);
+  }
   function showSpec(value, token) {
     if (token !== buildToken || disposed) return;
     if (!value.spec || typeof value.spec !== 'object' || !value.spec.name) throw new Error('生成结果不完整，请修改描述后重试。');
     draft = value.key || draft; draftSpec = value.spec;
-    localDraft = value.method === 'local';
-    const fromHotspot = localDraft && cfg.seed_name && draftDescription === cfg.seed_text;
+    localDraft = value.method === 'local' && !watch.key && draftSpec.admission !== 'graph';
+    if (watch.key) draftSpec.admission = 'graph';
+    const fromHotspot = value.method === 'local' && cfg.seed_name && draftDescription === cfg.seed_text;
     document.getElementById('topic-name').value = fromHotspot ? cfg.seed_name : draftSpec.name;
+    document.getElementById('filter-trial-result')?.replaceChildren();
     document.getElementById('topic-questions').value = safeArray(draftSpec.questions).join('\n');
     document.getElementById('topic-exclude').value = safeArray(draftSpec.exclude).join('\n');
-    status(document.getElementById('topic-method'), value.method === 'model' ? 'AI 生成' : '本地规则');
-    status(document.getElementById('topic-method-message'), value.method === 'model' ? '' : value.message || '请确认关注词。');
+    status(document.getElementById('topic-method'), value.method === 'model' ? '大模型草稿' : value.method === 'edited' ? '手动编辑' : '本地规则');
+    status(document.getElementById('topic-method-message'), value.message || '');
     const anchorsPanel = document.getElementById('topic-anchors-panel');
     if (anchorsPanel) anchorsPanel.hidden = !localDraft;
     if (anchors && localDraft) {
@@ -175,8 +292,11 @@
     if (safeArray(draftSpec.geography).length) boundaries.push('地区：' + draftSpec.geography.join('、'));
     if (draftSpec.time_start || draftSpec.time_end) boundaries.push('关注时间：' + (draftSpec.time_start || '不限起点') + ' 至 ' + (draftSpec.time_end || '持续跟踪'));
     status(document.getElementById('topic-boundaries'), boundaries.join('。'));
-    if (!localDraft) focusSpecGraph(document.querySelector('[data-intent-graph="preview"]'), draftSpec);
-    preview.hidden = false; setBuilding(false);
+    const editor = document.getElementById('topic-graph-editor');
+    if (editor) editor.hidden = localDraft;
+    preview.hidden = false;
+    if (!localDraft) graphEditor();
+    setBuilding(false);
     status(buildStatus, ''); status(saveStatus, '');
     rememberDraft({key: draft, description: draftDescription});
     document.getElementById('topic-name').focus({preventScroll: true});
@@ -196,14 +316,17 @@
   if (form) form.addEventListener('submit', async event => {
     event.preventDefault(); if (building || saving) return;
     const text = description.value.trim(); if (!text) { status(buildStatus, '请先描述你想持续关注什么。', true); description.focus(); return; }
-    const resumeKey = draft && draftDescription === text ? draft : '';
     stopBuild(); const token = buildToken;
     draftSpec = null; draftDescription = text; preview.hidden = true; setBuilding(true);
     status(buildStatus, ''); status(saveStatus, '');
     try {
-      if (resumeKey) { await pollBuild(resumeKey, token); return; }
       draft = '';
-      const value = await request('/api/focus/interpret', {description: text, method: 'local'}, 'POST', {build: true});
+      const local = event.submitter?.id === 'topic-local';
+      const instruction = event.submitter?.id === 'topic-refine' ? document.getElementById('topic-instruction').value.trim() : '';
+      if (event.submitter?.id === 'topic-refine' && !instruction) throw new Error('请填写要修改的内容。');
+      const value = await request('/api/focus/interpret', {description: text, method: local ? 'local' : 'model',
+        graph: true, seed: cfg.seed || '', watch: watch.key || '', instruction,
+        ...(local && cfg.seed_name && text === cfg.seed_text && cfg.seed_terms?.length ? {anchors: cfg.seed_terms} : {})}, 'POST', {build: true});
       if (token !== buildToken || disposed) return;
       if (!value.key) throw new Error('服务没有返回生成任务，请重试。');
       draft = value.key; rememberDraft({key: draft, description: text});
@@ -225,12 +348,69 @@
     description.value = button.dataset.topicExample; description.focus(); status(buildStatus, '');
   });
   document.getElementById('topic-back')?.addEventListener('click', () => { preview.hidden = true; description.focus(); });
-  start?.addEventListener('click', async () => {
-    if (saving || !draft || !draftSpec) return;
-    const name = document.getElementById('topic-name'); if (!name.value.trim()) { status(saveStatus, '请填写焦点名称。', true); name.focus(); return; }
+  async function openFilter() {
+    const settings = document.getElementById('focus-filter-settings');
+    settings.open = true;
+    if (draftSpec && !preview.hidden) {
+      preview.scrollIntoView({block: 'start'}); return;
+    }
+    stopBuild(); draft = ''; const token = buildToken;
+    try {
+      const value = await request(base + '/filter', undefined, 'GET');
+      if (token !== buildToken) return;
+      if (value.version !== watch.version) throw new Error('焦点已更新，请刷新后编辑。');
+      const spec = JSON.parse(JSON.stringify(value.spec));
+      draftDescription = spec.description || description.value.trim();
+      description.value = draftDescription;
+      spec.admission = 'graph';
+      showSpec({spec, method: 'edited', message: value.warning || (value.saved ? '' : '已从这个焦点的现有关注词起草。')}, token);
+      preview.scrollIntoView({block:'start'});
+    } catch (err) { status(buildStatus, err.message, true); settings.scrollIntoView(); }
+  }
+  document.getElementById('focus-open-filter')?.addEventListener('click', openFilter);
+  document.getElementById('topic-edit-graph')?.addEventListener('click', openFilter);
+  preview?.addEventListener('input', clearTrial);
+  function editedSpec() {
+    if (nodeChanges) { status(saveStatus, '请先将节点或关系的修改应用到草稿。', true); return; }
+    const name = document.getElementById('topic-name');
+    if (!name.value.trim()) { status(saveStatus, '请填写焦点名称。', true); name.focus(); return; }
+    const threshold = document.getElementById('topic-similarity');
+    if (threshold && !localDraft && !threshold.reportValidity()) return;
     const spec = JSON.parse(JSON.stringify(draftSpec));
     spec.name = name.value.trim(); spec.questions = listLines(document.getElementById('topic-questions').value).slice(0, 12);
     spec.exclude = listLines(document.getElementById('topic-exclude').value).slice(0, 12); spec.description = draftDescription;
+    return spec;
+  }
+  document.getElementById('filter-dry-run')?.addEventListener('click', async event => {
+    if (!draftSpec) return;
+    const spec = editedSpec(); if (!spec) return;
+    const button = event.currentTarget, result = document.getElementById('filter-trial-result');
+    const generation = ++trialGeneration;
+    button.disabled = true; status(result, '正在试算…');
+    try {
+      const value = await request(base + '/filter/preview', {version:watch.version, spec, description:draftDescription});
+      if (generation !== trialGeneration) return;
+      status(result, '近 24 小时' + (value.limited ? '抽取最新 ' : '检查 ') + value.checked + ' 条已收集线索，规则召回 ' + value.matched + ' 条。');
+      const list = document.createElement('ul');
+      for (const example of safeArray(value.examples)) {
+        const item = document.createElement('li'); item.textContent = example.title + ' · ' + example.reason; list.append(item);
+      }
+      result.append(list);
+    } catch(err) { if (generation === trialGeneration) status(result, err.message, true); }
+    finally { button.disabled = false; }
+  });
+  document.getElementById('filter-replay')?.addEventListener('click', async event => {
+    const button = event.currentTarget, result = document.getElementById('filter-replay-status');
+    button.disabled = true;
+    try {
+      const value = await request(base + '/filter/replay', {version:watch.version});
+      if (value.status === 'failed') status(result, value.error || '历史回溯失败。', true);
+      else status(result, value.status === 'complete' ? '此版本的候选报道已回溯。' : '已提交后台回溯，可在跟踪进度中查看。');
+    } catch(err) { status(result, err.message, true); button.disabled = false; }
+  });
+  start?.addEventListener('click', async () => {
+    if (saving || (!draft && !watch.key) || !draftSpec) return;
+    const spec = editedSpec(); if (!spec) return;
     const payload = {draft, spec};
     if (localDraft && anchors) {
       payload.anchors = listLines(anchors.value);
@@ -242,8 +422,8 @@
     status(saveStatus, '正在保存…');
     try {
       const value = watch.key
-        ? await request(base + '/definition', {...payload, version: watch.version, description: draftDescription}, 'PUT')
-        : await request('/api/focus/from-description', {...payload, seed: cfg.seed || ''});
+        ? await request(base + '/definition', {...payload, prospective:true, version: watch.version, description: draftDescription}, 'PUT')
+        : await request('/api/focus/from-description', {...payload, prospective:true, seed: cfg.seed || ''});
       if (!value.key) throw new Error('未取得焦点编号，请刷新列表确认。');
       forgetDraft(); location.assign('/focus/' + encodeURIComponent(value.key));
     } catch (err) { status(saveStatus, err.message, true); saving = false; start.disabled = false; generate.disabled = false; }
@@ -347,10 +527,14 @@
   function renderTracking(value) {
     const root = document.getElementById('focus-tracking'); if (!root) return;
     const backfill = value.backfill || {}, counts = value.counts || {};
-    const names = {pending: '准备回溯历史', running: '正在回溯历史', complete: '历史材料已检查', completed: '历史材料已检查', ready: '历史材料已检查', paused: '已暂停历史回溯', failed: '历史回溯需要重试', idle: watch.enabled ? '等待新材料' : '已暂停'};
-    document.getElementById('tracking-title').textContent = names[backfill.status] || (watch.enabled ? '等待新材料' : '已暂停');
+    const names = {pending: '准备回溯历史', running: '正在回溯历史', complete: '历史材料已检查', completed: '历史材料已检查', ready: '历史材料已检查', paused: '已暂停历史回溯', failed: '历史回溯需要重试', idle: watch.enabled ? '跟踪中' : '已暂停'};
+    document.getElementById('tracking-title').textContent = names[backfill.status] || (watch.enabled ? '跟踪中' : '已暂停');
     const pieces = [];
-    if (Number.isFinite(backfill.checked)) pieces.push('已检查 ' + backfill.checked + (Number.isFinite(backfill.total) ? ' / ' + backfill.total : '') + ' 项');
+    if (Number.isFinite(backfill.checked)) pieces.push('历史事件已查 ' + backfill.checked + (Number.isFinite(backfill.total) ? ' / ' + backfill.total : '') + ' 项');
+    const replay = value.lead_replay;
+    if (replay) pieces.push('历史线索已查 ' + replay.checked + '，召回 ' + replay.matched
+      + (replay.invalid_sources ? '，来源格式无效 ' + replay.invalid_sources : '')
+      + (replay.status === 'complete' ? '（完成）' : ''));
     const automaticCount = (Number(counts.core) || 0) + (Number(counts.background) || 0);
     if (typeof counts.core === 'number' || typeof counts.background === 'number') {
       if (initialAutomaticCount === null) initialAutomaticCount = automaticCount;
@@ -358,7 +542,11 @@
       if (refresh && automaticCount > initialAutomaticCount) refresh.hidden = false;
     }
     document.getElementById('tracking-counts').textContent = pieces.join(' · ');
-    const err = document.getElementById('tracking-error'); err.hidden = !backfill.error; err.textContent = backfill.error || '';
+    const freshness = document.getElementById('tracking-freshness');
+    const timeText = value => value ? new Date(value).toLocaleString('zh-CN', {timeZone:'Asia/Shanghai', hour12:false}) : '—';
+    if (freshness && value.freshness) freshness.textContent = '候选报道最近新增 ' + timeText(value.freshness.lead)
+      + ' · 事件最近收录 ' + timeText(value.freshness.event);
+    const err = document.getElementById('tracking-error'); err.textContent = backfill.error || replay?.error || ''; err.hidden = !err.textContent;
     const pending = safeArray(value.pending).slice(0, 8), box = document.getElementById('tracking-pending-box');
     box.hidden = !(pending.length || Number(counts.pending) || backfill.status === 'failed');
     document.getElementById('tracking-pending-summary').textContent = '待核材料' + (Number(counts.pending) ? ' · ' + counts.pending + ' 项' : '');

@@ -1,10 +1,11 @@
 from ....config import load_environment
-from pathlib import Path
+from ...settings import get_settings
 import os
 
 # 设置根目录
 ROOT_PATH = "."
 load_environment()
+chat = get_settings()
 
 def _as_bool(x, default=False):
     if x is None:
@@ -34,9 +35,9 @@ config = {
     "EMBEDDING_BASE_URL": os.getenv("EMBEDDING_BASE_URL", ""),
     "EMBEDDING_MODEL": os.getenv("EMBEDDING_MODEL", ""),
     "EMBEDDING_API_KEY": os.getenv("EMBEDDING_API_KEY", ""),
-    "OPENAI_API_KEY": os.getenv("OPENAI_API_KEY", "vllm"),
-    "OPENAI_BASE_URL": os.getenv("OPENAI_BASE_URL", "http://192.168.0.234:9302/v1"),
-    "MODEL": os.getenv("MODEL", "qwen72b"),
+    "OPENAI_API_KEY": chat.api_key,
+    "OPENAI_BASE_URL": chat.base_url,
+    "MODEL": chat.model,
 
     # LLM cache
     "USE_LLM_CACHE": _as_bool(os.getenv("USE_LLM_CACHE", "true"), True),
@@ -61,9 +62,3 @@ LLM_CACHE_DB = config["LLM_CACHE_DB"]
 LLM_CACHE_RATIO = config["LLM_CACHE_RATIO"]
 LLM_CACHE_TTL_SEC = config["LLM_CACHE_TTL_SEC"]
 
-print("OPENAI_BASE_URL:", OPENAI_BASE_URL)
-print("MODEL:", MODEL)
-print("USE_LLM_CACHE:", USE_LLM_CACHE)
-print("LLM_CACHE_DB:", LLM_CACHE_DB)
-print("LLM_CACHE_RATIO:", LLM_CACHE_RATIO)
-print("LLM_CACHE_TTL_SEC:", LLM_CACHE_TTL_SEC)

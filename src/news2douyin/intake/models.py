@@ -1,4 +1,5 @@
 """Additive operational state. Raw document records live in the DuckDB lake."""
+from sqlalchemy import Index
 from sqlmodel import SQLModel, Field
 from ..storage.models import utc_now_iso
 
@@ -65,3 +66,25 @@ class DailyRepairPart(SQLModel, table=True):
     next_at: float = 0
     error: str = ''
     completed_at: str = ''
+
+
+class IntakeCoverage(SQLModel, table=True):
+    """Live coverage scope starts at the configured or first observed slot."""
+    feed: str = Field(primary_key=True)
+    first_stamp: str
+    accounted_through: str = ''
+    latest_archived: str = ''
+    gap_slots: int = 0
+    recent_turns: int = 0
+    manifest_retry_at: float = 0
+    manifest_failures: int = 0
+
+
+class IntakeGap(SQLModel, table=True):
+    """Disjoint inclusive ranges. A failed slot has its own retry clock."""
+    __table_args__ = (Index('ix_intakegap_feed_retry', 'feed', 'retry_at'),)
+    feed: str = Field(primary_key=True)
+    first_stamp: str = Field(primary_key=True)
+    last_stamp: str
+    retry_at: float = 0
+    attempts: int = 0

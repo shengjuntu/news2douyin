@@ -1,0 +1,8 @@
+.reading-controls {display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; margin:.7rem 0}
+.reading-controls small {color:#acbfcb}
+.read-toggle {font:inherit; font-size:.8rem; padding:.16rem .52rem; background:transparent; color:#8de2eb; border:1px solid #42747c; border-radius:1rem}
+.read-toggle[aria-pressed=true] {border-color:#4c5764; color:#b4bfcc}
+.read-toggle:hover {background:#25424e}
+article.read-item {scroll-margin-top:4.5rem}
+article.read-item.is-read .desk-title, article.read-item.is-read h2 a {color:#a9b8c5}
+.reading-controls [hidden], article.read-item[hidden], .daily-group-heading[hidden] {display:none}

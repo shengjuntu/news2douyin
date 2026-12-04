@@ -125,10 +125,13 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.semantic_map_worker.start()
         with startup.phase('workers.world_brief'):
             app.state.world_brief_worker.start()
+        with startup.phase('workers.daily_finance'):
+            app.state.finance_worker.start()
         startup.ready()
         try:
             yield
         finally:
+            app.state.finance_worker.stop()
             app.state.world_brief_worker.stop()
             app.state.semantic_map_worker.stop()
             app.state.action_vectors.stop()
@@ -206,6 +209,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     app.state.world_brief_worker = WorldBriefWorker(engine)
     from ..georisk.runtime import GeoriskWorker
     app.state.georisk = GeoriskWorker(engine, storage_root)
+    from ..finance.runtime import FinanceWorker
+    app.state.finance_worker = FinanceWorker(engine, storage_root)
     from .research import register_research_routes
     with startup.phase('application.research_routes'):
         register_research_routes(app, engine, storage_root)

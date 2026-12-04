@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}研究资料 · news2douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<a href="{{ '/research/' ~ (case.case_id|urlencode) if case else '/workbench?view=research' }}">← {{ '返回课题' if case else '研究工作台' }}</a>
+<h1>研究资料</h1>
+{% if case %}<p>添加到《{{ case.title }}》</p>{% endif %}
+<form class="row" method="get">
+  {% if case %}<input type="hidden" name="case_id" value="{{ case.case_id }}">{% endif %}
+  <input type="search" name="q" aria-label="报告标题" placeholder="报告标题" value="{{ q }}" maxlength="200">
+  <select name="institution" aria-label="机构">
+    <option value="">全部机构</option>
+    {% for key in institutions %}<option value="{{ key }}" {% if institution == key %}selected{% endif %}>{{ labels[key] }}</option>{% endfor %}
+  </select>
+  <button class="ghost">搜索</button>
+</form>
+{% if reports %}
+<div class="card">{% include 'finance_report_rows.html' %}</div>
+{% else %}
+<p class="muted">暂无符合条件的公开报告。</p>
+<a href="/radar/finance">查看每日财经的来源状态</a>
+{% endif %}
+<nav class="row" aria-label="研究资料分页">
+  {% if offset > 0 %}<a href="?offset={{ [offset - 40, 0]|max }}&amp;q={{ q|urlencode }}&amp;institution={{ institution }}{% if case %}&amp;case_id={{ case.case_id|urlencode }}{% endif %}">上一页</a>{% endif %}
+  {% if has_more %}<a href="?offset={{ offset + 40 }}&amp;q={{ q|urlencode }}&amp;institution={{ institution }}{% if case %}&amp;case_id={{ case.case_id|urlencode }}{% endif %}">下一页</a>{% endif %}
+</nav>
+{% endblock %}

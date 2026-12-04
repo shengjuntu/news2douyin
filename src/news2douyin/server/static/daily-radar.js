@@ -68,42 +68,4 @@
     if (target) focusAt(target);
     event.target.selectedIndex = 0;
   });
-
-  const resume = edition.querySelector('[data-reading-resume]');
-  if (!resume) return;
-  const note = edition.querySelector('[data-reading-note]');
-  const key = 'news2douyin.daily.read.' + day;
-  const entries = new Map();
-  let saved = '', persistent = true;
-  try {saved = localStorage.getItem(key) || '';} catch {persistent = false;}
-  for (const card of edition.querySelectorAll('[data-daily-progress]')) {
-    const marker = card.querySelector('[data-reading-ordinal]');
-    const id = card.dataset.dailyProgress;
-    if (!marker || !id) continue;
-    entries.set(id, marker);
-    marker.addEventListener('click', () => {
-      saved = saved === id ? '' : id;
-      try {
-        if (saved) localStorage.setItem(key, saved);
-        else localStorage.removeItem(key);
-      } catch {persistent = false;}
-      renderMark();
-    });
-  }
-  function renderMark() {
-    const target = entries.get(saved);
-    for (const [id, marker] of entries) marker.setAttribute('aria-pressed', String(id === saved));
-    resume.hidden = !target;
-    if (target) {
-      resume.textContent = '回到上次读到的第 ' + target.dataset.readingOrdinal + ' 条';
-      note.textContent = persistent ? '' : '当前浏览器仅能在本页记住位置。';
-    } else {
-      note.textContent = saved ? '上次标记已不在本期。' : '';
-    }
-  }
-  resume.addEventListener('click', () => {
-    const marker = entries.get(saved);
-    if (marker) focusAt(marker);
-  });
-  renderMark();
 })();

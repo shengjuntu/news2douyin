@@ -94,8 +94,10 @@ def context(session, storage_root, *, event_key='', candidate_key='', moment_key
         if not source_url(document['url']):
             raise ValueError('此线索需要先补可核对的来源')
         document['article_key'] = document['article_key'] or 'lead_' + service.digest(candidate_key)[:24]
+        path = ('/research/finance-source?key=' if document.get('source_ref', {}).get('finance_key')
+                else '/organize?candidate=')
         result = dict(title=document['title'], event_key='', moment_key='', candidate_key=candidate_key, date='',
-                      path='/organize?candidate=' + quote(candidate_key, safe=''), documents=[document])
+                      path=path + quote(candidate_key, safe=''), documents=[document])
     if not result['documents']:
         raise ValueError('此事件尚无可引用的来源版本，请先加入报道')
     result['hypothesis'] = next((item for doc in result['documents']

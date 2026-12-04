@@ -1,0 +1,97 @@
+{% extends 'base.html' %}
+{% block title %}每日财经 · news2douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% set radar_tab = 'finance' %}
+{% include 'radar_view_tabs.html' %}
+<h1>每日财经</h1>
+<div class="row">
+  <form class="row" method="get" action="/radar/finance">
+    <input type="date" aria-label="财经日期（北京时间）" name="day" value="{{ day }}" min="1979-01-01" max="{{ today }}" required>
+    <input type="hidden" name="view" value="{{ view }}">
+    <button class="ghost">查看</button>
+  </form>
+  <form method="post" action="/radar/finance">
+    <input type="hidden" name="day" value="{{ day }}">
+    <input type="hidden" name="view" value="{{ view }}">
+    <button class="ghost"{% if edition and edition.state in ['pending', 'building'] %} disabled{% endif %}>更新本日</button>
+  </form>
+  {% if edition and edition.state in ['pending', 'building'] %}
+  <a href="/radar/finance?day={{ day }}&amp;view={{ view }}">刷新进度</a>
+  {% endif %}
+</div>
+<nav class="work-stages" aria-label="财经分类">
+  {% for name, label in views.items() %}
+  <a class="{{ 'on' if view==name }}" href="/radar/finance?day={{ day }}&amp;view={{ name }}"
+     {% if view==name %}aria-current="page"{% endif %}>{{ label }}{% if edition and edition.revision %} · {{ order.get(name, [])|length }}{% endif %}</a>
+  {% endfor %}
+</nav>
+<p class="small muted" role="status">
+  {% if edition and edition.state in ['pending', 'building'] %}{{ '等待生成' if edition.state == 'pending' else '正在生成' }}{% elif edition and edition.error %}{{ edition.error }}{% elif not edition or not edition.revision %}这一天尚未生成{% endif %}
+  {% if edition and edition.revision %} · 第 {{ edition.revision }} 版 · {{ edition.published|local_ts('Asia/Shanghai') }} · 北京时间{% endif %}
+</p>
+{% if items %}
+<div class="work-cards">
+  {% for item in items %}
+  <article class="card">
+    <div class="row small">
+      <span class="badge">{{ item.labels[view] }}</span>
+      {% for other in views if other in item.labels and other != view %}<span class="badge">{{ views[other] }}</span>{% endfor %}
+      <span class="muted">{{ labels[item.provider] }}</span>
+      {% if item.published %}<time datetime="{{ item.published }}">{{ item.published }} 发布</time>
+      {% elif item.observed_at %}<time datetime="{{ item.observed_at }}">{{ item.observed_at|local_ts('Asia/Shanghai') }} 观察</time>{% endif %}
+    </div>
+    <h2>{{ loop.index }}. {{ item.title }}</h2>
+    {% if item.excerpt and item.excerpt != item.title %}<p>{{ item.excerpt }}</p>{% endif %}
+    <div class="row">
+      <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">打开原文 ↗</a>
+      <a href="/research/finance-source?key={{ item.key|urlencode }}">深度研究</a>
+      <a href="/research/market-impact?candidate_key={{ item.key|urlencode }}">研究市场影响</a>
+    </div>
+    {% if item.sources|length > 1 %}
+    <details>
+      <summary>合并来源 · {{ item.sources|length }}</summary>
+      <ul>{% for source in item.sources %}
+        <li><a href="{{ source.url }}" target="_blank" rel="noopener noreferrer">{{ source.title }} ↗</a> · {{ labels[source.provider] }}</li>
+      {% endfor %}</ul>
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% elif edition and edition.revision %}
+<p class="muted">该日没有符合{{ views[view] }}规则的条目。</p>
+{% endif %}
+
+{% if reports %}
+<section class="card">
+  <div class="row"><h2>报告更新</h2><a href="/research/materials">全部研究资料</a></div>
+  {% set case = none %}
+  {% include 'finance_report_rows.html' %}
+</section>
+{% endif %}
+<details class="card">
+  <summary>来源与覆盖</summary>
+  {% if not enabled %}<p class="muted">自动更新已关闭，可手动更新本日。</p>{% endif %}
+  <ul>
+    <li>GDELT Events · 本版有标题 {{ stats.get('official_emitted', '—') }} 条</li>
+    <li>GDELT GKG · 本版读取 {{ stats.get('gkg_seen', '—') }} 条，{{ stats.get('gkg_archives', '—') }} 批{% if stats and not stats.get('gkg_archive_present') %} · 未找到归档{% endif %}</li>
+    {% for key in ['cls', 'wallstreetcn'] %}
+      {% set samples = stats.get('newsnow_coverage', {}).get(key) %}
+      <li>{{ labels[key] }} · 本版新增 {{ stats.get(key, '—') }} 条
+        {% if samples %} · 成功 {{ samples.get('success', 0) }} 次 · 空榜 {{ samples.get('empty', 0) }} 次 · 失败 {{ samples.get('failed', 0) }} 次
+        {% elif stats.get('newsnow_snapshot_busy') %} · 快照仓暂忙
+        {% elif stats %} · 无当日快照记录{% endif %}
+      </li>
+    {% endfor %}
+    {% for key in feeds %}
+      {% set source = status.get(key) %}
+      <li><a href="{{ feeds[key].url }}">{{ labels[key] }}</a> ·
+        {% if not source %}尚未检查{% elif source.error %}检查失败：{{ source.error }}{% else %}最近目录有效条目 {{ source.found }} 条{% endif %}
+        {% if source and source.last_success %} · 上次成功 {{ source.last_success|local_ts('Asia/Shanghai') }}{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+  <a href="/radar?source=attention">查看中文平台采集状态</a>
+</details>
+{% endblock %}

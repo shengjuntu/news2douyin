@@ -1,9 +1,9 @@
 """Global activity graph and focus graph pages."""
 from typing import Literal
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from fastapi import Depends, HTTPException, Query
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from sqlmodel import Session
 
 from ..desk.people_view import DAY_OPTIONS
@@ -24,6 +24,27 @@ def _graph_scope(view: Literal['global', 'focus'] = 'global',
     return view, lens, days, until
 
 
+def focus_context(watch, *, lens, days, until, limit, investigation):
+    from ..desk.graph_explorer import DEFAULT_LIMIT, MAX_LIMIT
+    root = '/focus/' + quote(watch.key, safe='')
+    view = {'view': 'graph'}
+    if days != 30:
+        view['days'] = days
+    if until:
+        view['until'] = until
+    if limit != DEFAULT_LIMIT:
+        view['limit'] = limit
+    api = dict(view='focus', focus=watch.key, lens=lens, days=days, until=until, limit=limit)
+    if lens == 'people':
+        view['lens'] = 'people'
+    return dict(mode='focus', selected=watch, graph_page=root, endpoint='/api/graphs?' + urlencode(api),
+                lens=lens, days=days, until=until, day_options=DAY_OPTIONS, limit=limit,
+                graph_all_url=root + '?' + urlencode({**view, 'lens': 'all'}),
+                graph_people_url=root + '?' + urlencode({**view, 'lens': 'people'}),
+                causal_page_root=root + '?' + urlencode(view), task_key=investigation,
+                node_limits=sorted({100, DEFAULT_LIMIT, 480, MAX_LIMIT, limit}))
+
+
 def register(app, engine, render):
     from ..desk.graph_explorer import DEFAULT_LIMIT, MAX_LIMIT, explore, focuses
     from ..desk import focus_event_runtime
@@ -33,33 +54,20 @@ def register(app, engine, render):
              limit: int = Query(DEFAULT_LIMIT, ge=20, le=MAX_LIMIT),
              investigation: str = Query('', max_length=35), scope=Depends(_graph_scope)):
         view, lens, days, until = scope
-        choices = []
         if view == 'focus':
+            if not focus:
+                return RedirectResponse('/focus', status_code=302)
             with Session(engine) as session:
-                choices = task_call(focuses, session)
-        if focus and (view != 'focus' or not any(option['key'] == focus for option in choices)):
-            raise HTTPException(404, '没有找到这个焦点')
-        selected = next((option for option in choices if not focus or option['key'] == focus), None)
-        params = {'view': view}
-        if selected:
-            params['focus'] = selected['key']
-        if limit != DEFAULT_LIMIT:
-            params['limit'] = limit
-        window = {}
-        if days != 30:
-            window['days'] = days
-        if until:
-            window['until'] = until
-        people_params = {**params, 'lens': 'people', **window}
-        endpoint = '/api/graphs?' + urlencode(people_params if lens == 'people' else {**params, **window})
-        return render('graph_explorer.html', active='graphs', mode=view, choices=choices,
-                      selected=selected, endpoint=endpoint if view == 'global' or selected else '',
-                      lens=lens, days=days, until=until, day_options=DAY_OPTIONS, limit=limit,
-                      all_url='/graphs?' + urlencode({**params, **window}),
-                      people_url='/graphs?' + urlencode(people_params),
-                      causal_page_root='/graphs?' + urlencode(params) if selected else '',
-                      task_key=investigation if selected else '',
-                      node_limits=sorted({100, DEFAULT_LIMIT, 480, MAX_LIMIT, limit}))
+                if not any(item['key'] == focus for item in task_call(focuses, session)):
+                    raise HTTPException(404, '没有找到这个焦点')
+            url = '/focus/' + quote(focus, safe='') + '?' + urlencode(dict(
+                view='graph', lens=lens, days=days, until=until, limit=limit, investigation=investigation))
+            return RedirectResponse(url, status_code=302)
+        if focus:
+            raise HTTPException(422, '焦点编号只用于焦点图')
+        return render('graph_explorer.html', active='graphs', mode='global', selected=None, lens='all',
+                      graph_page='/graphs', endpoint='/api/graphs?' + urlencode(dict(view='global', **({'limit': limit} if limit != DEFAULT_LIMIT else {}))),
+                      limit=limit, node_limits=sorted({100, DEFAULT_LIMIT, 480, MAX_LIMIT, limit}))
 
     @app.get('/api/graphs')
     def data(focus: str = Query('', max_length=100),

@@ -51,6 +51,7 @@ class DeskWorker:
         self.graph_gc_tick=_interval('NEWS2DOUYIN_GRAPH_GC_TICK_SECONDS',2.,.5,60)
         self.focus_scan_interval = _interval('NEWS2DOUYIN_FOCUS_SCAN_INTERVAL_SECONDS', 10., 1, 600)
         self.focus_preview_interval = _interval('NEWS2DOUYIN_FOCUS_PREVIEW_INTERVAL_SECONDS', 5., 1, 600)
+        self.focus_admission_pulse = Pulse(_interval('NEWS2DOUYIN_FOCUS_ADMISSION_INTERVAL_SECONDS', 5., 1, 600))
         self.focus_scan_pulse = Pulse(self.focus_scan_interval)
         self.focus_preview_pulse = Pulse(self.focus_preview_interval)
 
@@ -58,11 +59,11 @@ class DeskWorker:
         self.stop_event.clear()
         targets=[self.index_loop,self.read_loop,self.model_loop,self.graph_loop,
                  self.focus_build_loop,self.focus_history_loop,self.focus_judge_loop,self.focus_event_graph_loop,
-                 self.focus_preview_loop]
+                 self.focus_preview_loop,self.focus_admission_loop]
         if self.storage_root is not None:
             targets.append(self.focus_lead_loop)
         for target in targets:
-            thread=Thread(target=target,daemon=True)
+            thread=Thread(target=target,daemon=True,name='desk-'+target.__name__)
             thread.start()
             self.threads.append(thread)
 
@@ -114,6 +115,12 @@ class DeskWorker:
         pulse = self.focus_scan_pulse
         self.focus_loop(lambda engine: scan_step(engine, self.storage_root, stop_event=self.stop_event, phase=pulse.phase),
                         idle=pulse.interval, busy=pulse.interval, name='focus scan', pulse=pulse)
+
+    def focus_admission_loop(self):
+        from .focus_lead_admission import step
+        pulse = self.focus_admission_pulse
+        self.focus_loop(lambda engine: step(engine, phase=pulse.phase), idle=pulse.interval,
+                        busy=.5, name='focus admission', pulse=pulse)
 
     def focus_preview_loop(self):
         from .focus_previews import step

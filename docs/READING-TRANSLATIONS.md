@@ -10,7 +10,7 @@
 
 ## 执行与缓存
 
-复用已有OpenAI兼容模型配置 `OPENAI_BASE_URL`、`OPENAI_API_KEY`、`MODEL`，不需要新增外部翻译服务或另一套账号。模型不可用时明确显示失败和检查配置提示，原文保留，不用规则文字冒充机器译文。
+复用已有OpenAI兼容模型配置 `NEWS2DOUYIN_LLM_DEFAULT_BASE_URL`、`NEWS2DOUYIN_LLM_DEFAULT_API_KEY`、`NEWS2DOUYIN_LLM_DEFAULT_MODEL`，不需要新增外部翻译服务或另一套账号。模型不可用时明确显示失败和检查配置提示，原文保留，不用规则文字冒充机器译文。
 
 复用现有 `TaskWorker`、任务租约、取消和恢复机制。HTTP提交只读取本地资料并保存短事务，不等待模型响应。翻译可能排在已有采集、脚本或视频任务之后，排队状态与执行状态分别显示；可关闭页面，稍后再次点击读取结果。
 

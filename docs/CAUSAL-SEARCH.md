@@ -62,7 +62,7 @@ Agent 可按父事件生成检索词，在日期窗口内检索本地候选，�
 
 ### 归因模型
 
-设置 `NEWS2DOUYIN_ATTRIBUTION_BASE_URL`、`NEWS2DOUYIN_ATTRIBUTION_MODEL` 和所需的 `NEWS2DOUYIN_ATTRIBUTION_API_KEY` 后重启应用。在 `/setup` 可核对服务公布的模型名称。程序与手动查找都先让归因模型提出待核前因，再将候选和假设交给它核对。向量召回使用 `EMBEDDING_*` 配置。未配置或主动关闭向量时，程序仍按模型提出的假设做关键词检索。已配置的向量端点发生错误时，程序记录失败并允许重试。 排序的上下文长度由 `NEWS2DOUYIN_ATTRIBUTION_CONTEXT_TOKENS` 指定，默认 32768，单位为 token。应与部署的模型服务相符。请求按 UTF-8 字节保守估算输入并为回答预留空间，特别长的单个候选保留全部来源编号并缩短每段摘录。
+设置 `NEWS2DOUYIN_LLM_EVENT_ATTRIBUTION_BASE_URL`、`NEWS2DOUYIN_LLM_EVENT_ATTRIBUTION_MODEL` 和所需的 `NEWS2DOUYIN_LLM_EVENT_ATTRIBUTION_API_KEY` 后重启应用。在 `/setup` 可核对服务公布的模型名称。程序与手动查找都先让归因模型提出待核前因，再将候选和假设交给它核对。向量召回使用 `EMBEDDING_*` 配置。未配置或主动关闭向量时，程序仍按模型提出的假设做关键词检索。已配置的向量端点发生错误时，程序记录失败并允许重试。 排序的上下文长度由 `NEWS2DOUYIN_LLM_EVENT_ATTRIBUTION_CONTEXT_TOKENS` 指定，默认 32768，单位为 token。应与部署的模型服务相符。请求按 UTF-8 字节保守估算输入并为回答预留空间，特别长的单个候选保留全部来源编号并缩短每段摘录。
 
 ## 调用接口
 

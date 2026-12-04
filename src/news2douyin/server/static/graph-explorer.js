@@ -625,7 +625,7 @@ function installGraph(root) {
   function buildState(data, polling = false) {
     const active = ['queued', 'building'].includes(data.state)
     busy = active
-    rebuild.disabled = busy || focus.value !== root.dataset.focusKey
+    rebuild.disabled = busy || (focus && focus.value !== root.dataset.focusKey)
     if (active) {
       showBuildNotice('正在后台重建，完成后会自动显示新图。')
       clearTimeout(pollTimer)
@@ -636,7 +636,7 @@ function installGraph(root) {
           buildState(await response.json(), true)
         } catch {
           busy = false
-          rebuild.disabled = focus.value !== root.dataset.focusKey
+          rebuild.disabled = (focus && focus.value !== root.dataset.focusKey)
           showBuildNotice('暂时无法读取重建进度，可刷新页面。')
         }
       }, 2500)
@@ -652,10 +652,10 @@ function installGraph(root) {
   }
 
   focus?.addEventListener('change', () => {
-    rebuild.disabled = busy || focus.value !== root.dataset.focusKey
+    rebuild.disabled = busy || (focus && focus.value !== root.dataset.focusKey)
   })
   rebuild?.addEventListener('click', async () => {
-    if (busy || focus.value !== root.dataset.focusKey || !until.reportValidity()) return
+    if (busy || (focus && focus.value !== root.dataset.focusKey) || !until.reportValidity()) return
     rebuild.disabled = busy = true
     showBuildNotice('正在提交重建…')
     try {
@@ -667,7 +667,7 @@ function installGraph(root) {
       buildState(await response.json())
     } catch {
       busy = false
-      rebuild.disabled = focus.value !== root.dataset.focusKey
+      rebuild.disabled = (focus && focus.value !== root.dataset.focusKey)
       showBuildNotice('无法提交重建，请重试。')
     }
   })

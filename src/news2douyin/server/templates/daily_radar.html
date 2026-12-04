@@ -3,6 +3,7 @@
 {% block title %}每日精选 · {{ issue.day }} · 事件雷达{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/research-assets/daily-radar.css">
+<link rel="stylesheet" href="/research-assets/reading.css?v=1">
 {% with radar_tab='daily' %}{% include 'radar_view_tabs.html' %}{% endwith %}
 {% set published=issue.status == 'ready' %}
 {% set job=issue.build_status or ('pending' if issue.requested else issue.status) %}
@@ -27,6 +28,7 @@
     <div class="daily-view-choice">
       <label>分组 <select name="group_by">{% for code,label in group_options.items() %}<option value="{{ code }}" {% if group_by==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
       <label>排序 <select name="sort_by">{% for code,label in sort_options.items() %}<option value="{{ code }}" {% if sort_by==code %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+      <label><input type="checkbox" data-daily-unread> 只看未读</label>
       <button type="submit" class="ghost">查看</button>
     </div>
   </form>
@@ -59,7 +61,7 @@
     {% if group_by != 'none' and reading_groups %}
       <div class="daily-jump"><label>跳至分组 <select data-group-jump><option value="">选择分组</option>{% for group in reading_groups %}<option value="{{ group.id }}">{{ group.label }}（{{ group.members|length }}）</option>{% endfor %}</select></label></div>
     {% endif %}
-    {% if cards %}<div class="daily-reading-place"><button type="button" class="ghost" hidden data-reading-resume></button><small data-reading-note role="status"></small></div>{% endif %}
+    {% if cards %}{% include '_reading_controls.html' %}{% endif %}
     {% for group in reading_groups %}
       {% if group_by != 'none' %}<h2 class="daily-group-heading" id="{{ group.id }}" tabindex="-1">{{ group.label }} <small>{{ group.members|length }} 条</small></h2>{% endif %}
       {% for entry in group.members %}
@@ -68,6 +70,7 @@
         {% set timing = why.timing %}
         <div class="daily-byline">
           <button type="button" id="daily-item-{{ entry.rank }}" class="daily-sequence" data-reading-ordinal="{{ entry.ordinal }}" aria-label="记住读到第 {{ entry.ordinal }} 条" aria-pressed="false" title="记住读到这条">{{ '%02d'|format(entry.ordinal) }}</button>
+          <button type="button" class="read-toggle" data-read-toggle aria-pressed="false" title="切换已读状态">未读</button>
           <strong class="daily-change{% if entry.reconstruction %} daily-reconstruction-label{% endif %}">{{ why.change.label }}</strong>
           {% if entry.source_label %}<span>{{ entry.source_label }}</span>{% endif %}
           {% if entry.country_text %}<span>{{ entry.country_text }}</span>{% endif %}
@@ -75,7 +78,7 @@
           {% if timing.restored_at %}<span>历史补录 · 实际入库 {{ timing.restored_at|local_ts('Asia/Shanghai') }}</span>
           {% elif entry.observed_at %}<time datetime="{{ entry.observed_at }}">观测 {{ entry.observed_at|local_ts('Asia/Shanghai') }}</time>{% endif %}
         </div>
-        <h2>{% if entry.source_url|safe_url %}<a href="{{ entry.source_url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ entry.title }}</a>{% else %}{{ entry.title }}{% endif %}</h2>
+        <h2>{% if entry.source_url|safe_url %}<a href="{{ entry.source_url|safe_url }}" data-read-open target="_blank" rel="noopener noreferrer">{{ entry.title }}</a>{% else %}{{ entry.title }}{% endif %}</h2>
         <p class="daily-source-caption">{{ entry.title_label }}{% if entry.domain %} · {{ entry.domain }}{% endif %}
           {% if entry.headline_variants is number and entry.headline_variants > 1 %} · 合并了 {{ entry.headline_variants }} 种标题写法{% endif %}
         </p>
@@ -84,7 +87,7 @@
         {% if entry.select_url or entry.detail_url or entry.organize_url %}<div class="daily-actions">
           {% if entry.select_url %}<a class="daily-select" href="{{ entry.select_url }}">形成选题</a>{% endif %}
           {% if entry.organize_url %}<a href="{{ entry.organize_url }}">整理事件</a>{% endif %}
-          {% if entry.detail_url %}<a href="{{ entry.detail_url }}">查看{{ entry.source_label }}详情</a>{% endif %}
+          {% if entry.detail_url %}<a data-read-open href="{{ entry.detail_url }}">查看{{ entry.source_label }}详情</a>{% endif %}
         </div>{% endif %}
         {% include 'daily_card_translation.html' %}
         <details class="daily-evidence">
@@ -106,7 +109,7 @@
                 {% if entry.publisher.unmatched_hosts %}<p>{% if entry.publisher.unmatched_hosts_capped %}至少 {% endif %}{{ entry.publisher.unmatched_hosts }} 个域名的媒体归属待核。</p>{% endif %}
               {% endif %}
               {% if why.evidence.links %}<ul class="daily-source-list">{% for src in why.evidence.links %}
-                <li><a href="{{ src.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ src.title or src.url }}</a> <span>{{ src.domain }}{% if src.source_kind %} · {{ source_labels.get(src.source_kind, src.source_kind) }}{% endif %}</span></li>
+                <li><a data-read-open href="{{ src.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ src.title or src.url }}</a> <span>{{ src.domain }}{% if src.source_kind %} · {{ source_labels.get(src.source_kind, src.source_kind) }}{% endif %}</span></li>
               {% endfor %}</ul>{% endif %}
               {% if entry.reconstruction %}<p>GDELT Web News NGrams 3.0 · {{ entry.reconstruction.language or '语言未知' }}{% if entry.reconstruction.observed_at %} · 本地记录 {{ entry.reconstruction.observed_at|local_ts('Asia/Shanghai') }}{% endif %}{% if entry.reconstruction.source_stamps %} · 片段批次 {{ entry.reconstruction.source_stamps|join('、') }}{% endif %}</p>{% endif %}
             </dd>
@@ -134,6 +137,7 @@
     </section>
   {% endif %}
 </div>
-<script src="/research-assets/daily-radar.js" defer></script>
+<script src="/research-assets/daily-radar.js?v=2" defer></script>
+<script src="/research-assets/reading.js?v=1" defer></script>
 <script src="/research-assets/daily-translation.js" defer></script>
 {% endblock %}

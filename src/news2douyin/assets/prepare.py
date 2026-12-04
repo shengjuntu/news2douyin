@@ -405,14 +405,28 @@ def main():
     ap.add_argument("--run-dir", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--llm", default="none", choices=["none", "openai", "vllm"])
-    ap.add_argument("--model", default=os.environ.get("OPENAI_MODEL", "gpt-4.1-mini"))
-    ap.add_argument("--base-url", default=os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:8000/v1"))
-    ap.add_argument("--api-key", default=os.environ.get("OPENAI_API_KEY", "EMPTY"))
+    ap.add_argument("--model")
+    ap.add_argument("--base-url")
+    ap.add_argument("--api-key")
     ap.add_argument("--max-articles", type=int, default=5)
     ap.add_argument("--max-images", type=int, default=8)
     ap.add_argument("--timeout", type=int, default=20)
     ap.add_argument("--log-level", default="INFO", choices=["DEBUG", "INFO", "WARNING", "ERROR"])
     args = ap.parse_args()
+    from ..config import load_environment
+    from ..llm.settings import resolve_model
+
+    load_environment()
+    general = resolve_model()
+    if args.llm == "vllm" and general.source == "role":
+        defaults = general.settings
+        args.model = defaults.model if args.model is None else args.model
+        args.base_url = defaults.base_url if args.base_url is None else args.base_url
+        args.api_key = defaults.api_key if args.api_key is None else args.api_key
+    else:
+        args.model = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini") if args.model is None else args.model
+        args.base_url = os.environ.get("OPENAI_BASE_URL", "http://127.0.0.1:8000/v1") if args.base_url is None else args.base_url
+        args.api_key = os.environ.get("OPENAI_API_KEY", "EMPTY") if args.api_key is None else args.api_key
 
     logging.basicConfig(level=getattr(logging, args.log_level), format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 
