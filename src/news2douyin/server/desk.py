@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import func
 from sqlmodel import Session, select
-from ..desk import service as desk
+from ..desk import person_focus, service as desk
 from ..desk.models import Watch, WatchEvent, DeskDirty, RadarEntry, GraphPending, WatchReview, EventPlace
 from ..desk.rules import Scope, PRESETS, match
 from ..search.service import event_query
@@ -173,7 +173,9 @@ def register_desk(app,engine,render):
               video_key:str=Query('',max_length=160),hotspot:str=Query('',max_length=128),risk:str=Query('',max_length=76),
               day:str=Query('',max_length=10),
               date_basis:Literal['observed','occurred']='observed',
-              view:Literal['events','leads','archive','people','graph']='events',
+              view:Literal['events','leads','archive','people','graph','person']='events',
+              period:Literal['day','week']='week', anchor:str=Query('',max_length=10),
+              story:int=Query(0,ge=0,le=8),
               lens:Literal['all','people']='all', days:int=Query(30), until:str=Query('',max_length=10),
               limit:int=Query(240,ge=20,le=800), investigation:str=Query('',max_length=35),
               person:str=Query('',max_length=160),people_days:int=Query(30,ge=1,le=365),
@@ -218,6 +220,13 @@ def register_desk(app,engine,render):
             seed_text = f'持续跟踪「{card["title"]}」的后续进展，记录当事人的行动、具体变化和生活影响。'
         watches=s.exec(select(Watch).where(visible_watch()).order_by(Watch.created,Watch.key)).all()
         w=task_call(desk.get_watch,s,key) if key else None
+        person_summary = None
+        profile = None
+        if w and view == 'person':
+            if w.kind != '人物':
+                raise HTTPException(404, '人物进展用于人物焦点')
+            profile = person_focus.load_profile(s, key)
+            person_summary = task_call(person_focus.timeline, s, key, anchor, period, date_basis, story, profile)
         events=bool(w and view=='events')
         archive=bool(w and view=='archive')
         graph = {}
@@ -297,6 +306,8 @@ def register_desk(app,engine,render):
             total=total,items=items,offset=offset,reading=reading,unread=unread,reviews=reviews,presets=PRESETS,seed=seed,
             leads=leads,lead_offset=lead_offset,more_leads=more_leads,lead_events=lead_events,admissions=admissions,
             changes=changes,point_material=point_material,content_tasks=related(s,watch=key) if archive else [],
+            person_summary=person_summary, person_profile=profile, person_period=period, person_story=story,
+            person_template=person_focus.us_template().model_dump_json(indent=2) if person_summary else '',
             order=order,branch=branch,branches=branches,tags=tags,questions=questions,summaries=summaries,
             candidate_dates=focus_timeline(s,key) if archive else [],action_labels=LABELS,points=outline.points(s,key) if archive else [],point_history=outline.history(s,key) if archive else [],
             timeline=moments,excluded=excluded,paging=paging,focus_view=view,day=day,date_basis=date_basis,people=people_data,
@@ -316,6 +327,10 @@ def register_desk(app,engine,render):
         watch=task_call(desk.get_watch,s,key)
         plan=survey.build(s,watch,task_call(survey.cutoff_date,day))
         return render('focus_survey.html',active='focus',w=watch,plan=plan,day=day)
+
+    @app.put('/api/focus/{key}/person-profile', dependencies=[Depends(same_origin)])
+    def save_person_profile(key: str, profile: person_focus.Profile, version: int = Query(ge=1), s=Depends(db)):
+        return task_call(person_focus.save_profile, s, key, version, profile)
 
     @app.post('/api/focus',status_code=201,dependencies=[Depends(same_origin)])
     def create(p:Create,s=Depends(db)):

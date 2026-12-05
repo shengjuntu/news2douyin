@@ -1,0 +1,39 @@
+<section class="card">
+  <h2>人物进展</h2>
+  <form class="row" method="get">
+    <input type="hidden" name="view" value="person">
+    <label>日期 <input type="date" name="anchor" value="{{ person_summary.anchor }}" required></label>
+    <label>时间粒度 <select name="period"><option value="day"{% if person_period=='day' %} selected{% endif %}>按日</option><option value="week"{% if person_period=='week' %} selected{% endif %}>按周</option></select></label>
+    <label>日期依据 <select name="date_basis"><option value="observed">观测日</option><option value="occurred"{% if date_basis=='occurred' %} selected{% endif %}>已核实发生日</option></select></label>
+    <label>故事线 <select name="story"><option value="0">全部</option>{% if person_profile %}{% for line in person_profile.stories %}<option value="{{ loop.index }}"{% if person_story==loop.index %} selected{% endif %}>{{ line.title }}</option>{% endfor %}{% endif %}</select></label>
+    <button type="submit">查看</button>
+  </form>
+  {% set filters = '?view=person&period=' ~ person_period ~ '&date_basis=' ~ date_basis ~ '&story=' ~ person_story %}
+  <p><a href="{{ filters }}&amp;anchor={{ person_summary.previous }}">上一{% if person_period=='day' %}天{% else %}周{% endif %}</a>
+  · {{ person_summary.start }}{% if person_summary.start != person_summary.end %} 至 {{ person_summary.end }}{% endif %}
+  · <a href="{{ filters }}&amp;anchor={{ person_summary.next }}">下一{% if person_period=='day' %}天{% else %}周{% endif %}</a></p>
+  {% if person_summary.milestones %}
+  <h3>里程碑</h3>
+  <ul>{% for milestone in person_summary.milestones %}<li><time>{{ milestone.day }}</time> · {{ milestone.title }} · {{ '已发生' if milestone.occurred else '计划' }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% for group in person_summary.groups %}
+    <h3><time>{{ group.day }}</time> · {{ group.total }} 条</h3>
+    <ol>{% for item in group['items'] %}<li><a href="/events/{{ item.key|urlencode }}?back={{ ('/focus/' ~ w.key ~ filters ~ '&anchor=' ~ person_summary.anchor)|urlencode }}">{{ item.title }}</a>{% if item.reason %} <small class="muted">{{ item.reason }}</small>{% endif %}</li>{% endfor %}</ol>
+    {% if group.total > 5 %}<a href="?view=events&amp;day={{ group.day }}&amp;date_basis={{ date_basis }}">查看当天全部事件</a>{% endif %}
+  {% else %}<p>这段时间没有符合条件的事件。</p>{% endfor %}
+</section>
+<details class="card">
+  <summary>机构、任职人和故事线</summary>
+  {% if person_profile %}
+  <p>{{ person_profile.name }} · 扩展至 {{ person_profile.depth }} 度</p>
+  <ul>{% for office in person_profile.offices %}<li>{{ office.institution }} · {{ office.title }}{% for term in person_profile.tenures if term.office == office.id %} · {{ term.name }}（{{ term.start }} 至 {{ term.end or '仍在任' }}）{% endfor %}</li>{% endfor %}</ul>
+  {% endif %}
+  <p>可粘贴或编辑 JSON 模板。示例包含职位和关税故事线。填写任职人及起止日期后，任内的故事线行动可进入焦点。里程碑可在 milestones 中填写 title、day、occurred。</p>
+  <form id="person-profile-form" data-endpoint="/api/focus/{{ w.key|urlencode }}/person-profile?version={{ w.version }}">
+    <label for="person-profile-json">组织模板 JSON</label>
+    <textarea id="person-profile-json" rows="12" required>{{ person_profile.model_dump_json(indent=2) if person_profile else person_template }}</textarea>
+    <button type="submit">保存模板</button>
+    <p role="status" id="person-profile-status"></p>
+  </form>
+</details>
+<script src="/research-assets/focus-person.js" defer></script>

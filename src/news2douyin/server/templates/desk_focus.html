@@ -46,6 +46,7 @@
     </header>
     <nav class="focus-view-tabs" aria-label="焦点内容">
       <a href="/focus/{{ w.key|urlencode }}"{% if view=='events' %} aria-current="page"{% endif %}>事件</a>
+      {% if w.kind == '人物' %}<a href="?view=person"{% if view=='person' %} aria-current="page"{% endif %}>人物进展</a>{% endif %}
       <a href="?view=leads"{% if view=='leads' %} aria-current="page"{% endif %}>候选报道</a>
       <a href="?view=graph"{% if view=='graph' %} aria-current="page"{% endif %}>焦点图谱</a>
       <a href="?view=archive"{% if view=='archive' %} aria-current="page"{% endif %}>研究档案</a>
@@ -203,6 +204,8 @@
         {% if more_leads %}<a href="?{{ paging }}&offset={{ offset }}&lead_offset={{ lead_offset+12 }}#focus-leads">下一页 →</a>{% endif %}
       </nav>
     </section>
+    {% elif view=='person' %}
+    {% include 'focus_person_summary.html' %}
     {% elif view=='events' %}
     <link rel="stylesheet" href="/research-assets/reading.css?v=1">
     <section class="focus-materials" aria-label="焦点材料" data-reading-focus="{{ w.key }}"

@@ -242,7 +242,7 @@
       const split = value => value.split(/[、，,]/).map(s => s.trim()).filter(Boolean).slice(0, 16);
       box.append(button('应用到草稿', () => {
         if (!title.value.trim()) { title.focus(); return; }
-        if (isNode) values[index] = {id: saved.id || 'draft_' + index + '_' + Date.now(), name:title.value.trim(),
+        if (isNode) values[index] = {...saved, id: saved.id || 'draft_' + index + '_' + Date.now(), name:title.value.trim(),
           type:type.value, core:core.value === 'core', aliases:split(aliases.value), role:role.value,
           event_key:type.value === 'event' ? seedKey : ''};
         else values[index] = {subject:start.value, object:end.value, relation:title.value.trim(), keywords:split(keywords.value)};

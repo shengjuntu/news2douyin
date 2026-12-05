@@ -45,7 +45,17 @@ def direct(spec, card):
             if (spec.time_start or spec.time_end) and not intent._in_time_window(spec, [source], [evidence]):
                 continue
             for node in nodes.values():
-                if not node.core or node.type not in ('person', 'organization') or not _has_role(node, args):
+                if node.type not in ('person', 'organization') or not _has_role(node, args):
+                    continue
+                if node.office_scope:
+                    day = action.get('date') or ''
+                    office = next((office for office in node.office_scope
+                        if day and office.start <= day and (not office.end or day <= office.end)), None)
+                    if not office or not any(intent._word_hit(term, text) for term in node.office_terms):
+                        continue
+                    return dict(decision='core', method='graph_rule', evidence=[evidence.model_dump()],
+                                reason=f'关联职位「{office.title}」的任内行动命中故事线', questions=[])
+                if not node.core:
                     continue
                 edges = [edge for edge in spec.relations if node.id in (edge.subject, edge.object)]
                 if edges and not any(_relation(edge, nodes, args, text) for edge in edges):

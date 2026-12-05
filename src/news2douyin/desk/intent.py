@@ -26,6 +26,17 @@ def _unique(values):
     return list(dict.fromkeys(value.strip() for value in values if value.strip()))
 
 
+class OfficeScope(BaseModel):
+    title: Short
+    start: str = Field(min_length=10, max_length=10)
+    end: str = Field(default='', max_length=10)
+
+    @field_validator('start', 'end')
+    @classmethod
+    def validate_end(cls, value):
+        return date.fromisoformat(value).isoformat() if value else ''
+
+
 class InterestEntity(BaseModel):
     model_config = ConfigDict(extra='forbid')
     id: str = Field(default='', max_length=100)
@@ -35,6 +46,8 @@ class InterestEntity(BaseModel):
     core: bool = True
     role: Literal['participant', 'actor', 'speaker', 'target'] = 'participant'
     event_key: str = Field(default='', max_length=160)
+    office_scope: list[OfficeScope] = Field(default_factory=list, max_length=24)
+    office_terms: list[Short] = Field(default_factory=list, max_length=48)
 
     @field_validator('name', mode='before')
     @classmethod
