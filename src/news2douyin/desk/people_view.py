@@ -72,8 +72,8 @@ def _editorial_notes(session, events, stats):
     return notes
 
 
-def _material_sources(session, focus, beginning, end):
-    day = entry_day(session, 'observed')
+def _material_sources(session, focus, beginning, end, *, basis='observed', event_keys=None):
+    day = entry_day(session, basis)
     members = _membership(focus).subquery()
     # Give linked current extraction evidence priority over empty recent
     # events. This is one indexed SQL query; material payloads remain bounded.
@@ -85,9 +85,10 @@ def _material_sources(session, focus, beginning, end):
                  .where(linked.event_key == RadarEntry.key,
                         or_(MentionReview.id.is_(None), MentionReview.decision != 'rejected'))
                  .correlate(RadarEntry).exists())
+    selected = (RadarEntry.key.in_(event_keys),) if event_keys is not None else ()
     recent = (select(RadarEntry.key.label('event_key'), RadarEntry.seen.label('seen'),
                      extracted.label('has_actions'))
-        .where(RadarEntry.key.in_(select(members.c.key)), day >= beginning, day <= end)
+        .where(RadarEntry.key.in_(select(members.c.key)), day >= beginning, day <= end, *selected)
         .order_by(extracted.desc(), time_value(RadarEntry.seen).desc(), RadarEntry.key)
         .limit(EVENT_LIMIT + 1).subquery())
     # Sort only keys/clocks before fetching bounded JSON snippets. Offset
@@ -232,8 +233,8 @@ def _material_sources(session, focus, beginning, end):
     return valid, checked, stats
 
 
-def _materials(session, focus, beginning, end):
-    valid, checked, stats = _material_sources(session, focus, beginning, end)
+def _materials(session, focus, beginning, end, *, basis='observed', event_keys=None):
+    valid, checked, stats = _material_sources(session, focus, beginning, end, basis=basis, event_keys=event_keys)
     ids = sorted({source['version_id'] for source in valid})
     if not ids:
         return [], checked, stats

@@ -176,6 +176,8 @@ def register_desk(app,engine,render):
               view:Literal['events','leads','archive','people','graph','person']='events',
               period:Literal['day','week']='week', anchor:str=Query('',max_length=10),
               story:int=Query(0,ge=0,le=8),
+              dimension:Literal['time','people','stories']='time',
+              group:str=Query('',max_length=160),
               lens:Literal['all','people']='all', days:int=Query(30), until:str=Query('',max_length=10),
               limit:int=Query(240,ge=20,le=800), investigation:str=Query('',max_length=35),
               person:str=Query('',max_length=160),people_days:int=Query(30,ge=1,le=365),
@@ -226,7 +228,8 @@ def register_desk(app,engine,render):
             if w.kind != '人物':
                 raise HTTPException(404, '人物进展用于人物焦点')
             profile = person_focus.load_profile(s, key)
-            person_summary = task_call(person_focus.timeline, s, key, anchor, period, date_basis, story, profile)
+            person_summary = task_call(person_focus.timeline, s, key, anchor, period, date_basis, story, profile,
+                dimension=dimension, watch=w)
         events=bool(w and view=='events')
         archive=bool(w and view=='archive')
         graph = {}
@@ -306,7 +309,7 @@ def register_desk(app,engine,render):
             total=total,items=items,offset=offset,reading=reading,unread=unread,reviews=reviews,presets=PRESETS,seed=seed,
             leads=leads,lead_offset=lead_offset,more_leads=more_leads,lead_events=lead_events,admissions=admissions,
             changes=changes,point_material=point_material,content_tasks=related(s,watch=key) if archive else [],
-            person_summary=person_summary, person_profile=profile, person_period=period, person_story=story,
+            person_summary=person_summary, person_profile=profile, person_period=period, person_story=story, person_dimension=dimension, person_group=group,
             person_template=person_focus.us_template().model_dump_json(indent=2) if person_summary else '',
             order=order,branch=branch,branches=branches,tags=tags,questions=questions,summaries=summaries,
             candidate_dates=focus_timeline(s,key) if archive else [],action_labels=LABELS,points=outline.points(s,key) if archive else [],point_history=outline.history(s,key) if archive else [],

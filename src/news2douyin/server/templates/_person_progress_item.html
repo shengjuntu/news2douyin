@@ -1,0 +1,14 @@
+{% set destination = '/events/' ~ (item.key|urlencode) ~ '?back=' ~ (back|urlencode) %}
+<li>
+  {% if show_day %}<time datetime="{{ item.day }}">{{ item.day }}</time> · {% endif %}
+  <a href="{{ destination }}">{{ item.title }}</a>
+  {% if item.quote %}<p class="small muted">“{{ item.quote }}”{% if item.source_path %} · <a href="{{ item.source_path }}">证据来源</a>{% endif %}</p>{% endif %}
+  {% if item.variants %}
+  <details>
+    <summary>同组 {{ item.record_count }} 条记录</summary>
+    <ul>{% for variant in item.variants %}
+      <li><a href="/events/{{ variant.key|urlencode }}?back={{ back|urlencode }}">{{ variant.title }}</a></li>
+    {% endfor %}</ul>
+  </details>
+  {% endif %}
+</li>

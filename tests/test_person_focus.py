@@ -98,3 +98,43 @@ def test_related_office_lead_reaches_focus_only_with_eligible_action(tmp_path, m
         assert db.get(FocusLeadAdmission, 'eligible').state == 'admitted'
         for key in ('expired', 'unrelated', 'distant'):
             assert db.get(FocusLeadAdmission, key).state == 'held'
+
+
+def test_person_summary_compresses_a_busy_day_and_offers_unconfigured_stories(tmp_path):
+    app = create_app(db_url=f'sqlite:///{tmp_path / "progress.db"}', storage_root=str(tmp_path))
+    key = 'w_' + 'c' * 32
+    action_titles = (
+        (100, '特朗普宣布美国常驻联合国代表华尔兹出任白宫新闻秘书'),
+        (99, 'Trump says Michael Waltz, U.S. ambassador to UN, will become White House press secretary-Xinhua'),
+        (98, 'Trump imposes new tariffs on Canadian lumber'),
+        (97, 'Trump signs trade agreement with Canada'),
+        (96, 'Trump meets President Jane Miller'),
+        (95, 'Trump visits Detroit'),
+    )
+    with Session(app.state.engine) as db:
+        db.add(Watch(key=key, name='特朗普活动', kind='人物', scope='特朗普'))
+        titles = list(action_titles) + [(0, '特朗普日程跟进 ' + str(i)) for i in range(486)]
+        for i, (relevance, title) in enumerate(titles):
+            db.add(RadarEntry(key=f'progress{i:04}', title=title, seen='2026-12-05T05:15:00Z', priority=0,
+                band='', reason='', evidence='', headings=title, material='', sources='[]', geography='[]'))
+            db.add(WatchEvent(watch=key, event=f'progress{i:04}', choice='include', relevance=relevance))
+        db.commit()
+    with TestClient(app) as client:
+        page = f'/focus/{key}?view=person&anchor=2026-12-05&period=day'
+        timeline_page = client.get(page)
+        assert timeline_page.status_code == 200
+        assert '5 项代表进展' in timeline_page.text and '492 条收录记录' in timeline_page.text
+        assert '同组 2 条记录' in timeline_page.text
+        assert 'Trump visits Detroit' in timeline_page.text
+        stories_page = client.get(page + '&dimension=stories')
+        assert stories_page.status_code == 200
+        assert '选择故事线' in stories_page.text and '140 条记录（共 492 条）' in stories_page.text
+        from re import search
+        match = search(r'<option value="(auto-[^"]+)">[^<]*(?:关税|贸易)[^<]*</option>', stories_page.text)
+        assert match
+        selected = client.get(page + '&dimension=stories&group=' + match[1])
+        assert selected.status_code == 200 and '返回故事线列表' in selected.text
+        assert 'Detroit' not in selected.text
+        people = client.get(page + '&dimension=people')
+        assert people.status_code == 200 and '按交往人物' in people.text
+        assert 'Jane Miller' not in people.text  # headline only, no pinned source

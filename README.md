@@ -1,4 +1,4 @@
-# news2douyin 0.73.0 · 事件雷达和研究工作台
+# news2douyin 0.74.0 · 事件雷达和研究工作台
 
 「事件雷达 → 世界态势 → 全球态势简报」可按日整理重要进展和地区概览，支持 Markdown 导出。[全球态势简报](docs/WORLD-BRIEF.md)
 
@@ -85,7 +85,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.73.0/news2douyin-0.73.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.74.0/news2douyin-0.74.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

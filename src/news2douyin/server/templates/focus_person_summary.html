@@ -1,26 +1,90 @@
+{% set focus_path = '/focus/' ~ (w.key|urlencode) %}
+{% set window = '?view=person&period=' ~ person_period ~ '&date_basis=' ~ date_basis %}
+{% set switch = window ~ '&anchor=' ~ person_summary.anchor %}
+{% set filters = window ~ '&dimension=' ~ person_dimension ~ '&story=' ~ person_story %}
+{% set current = filters ~ '&anchor=' ~ person_summary.anchor %}
+{% set back = focus_path ~ current ~ ('&group=' ~ (person_group|urlencode) if person_group else '') %}
 <section class="card">
   <h2>人物进展</h2>
+  <nav class="focus-view-tabs" aria-label="人物进展维度">
+    {% for key, label in [('time', '按时间'), ('people', '按交往人物'), ('stories', '按故事线')] %}
+    <a href="{{ switch }}&amp;dimension={{ key }}"{% if person_dimension==key %} aria-current="page"{% endif %}>{{ label }}</a>
+    {% endfor %}
+  </nav>
   <form class="row" method="get">
     <input type="hidden" name="view" value="person">
+    <input type="hidden" name="dimension" value="{{ person_dimension }}">
     <label>日期 <input type="date" name="anchor" value="{{ person_summary.anchor }}" required></label>
     <label>时间粒度 <select name="period"><option value="day"{% if person_period=='day' %} selected{% endif %}>按日</option><option value="week"{% if person_period=='week' %} selected{% endif %}>按周</option></select></label>
     <label>日期依据 <select name="date_basis"><option value="observed">观测日</option><option value="occurred"{% if date_basis=='occurred' %} selected{% endif %}>已核实发生日</option></select></label>
-    <label>故事线 <select name="story"><option value="0">全部</option>{% if person_profile %}{% for line in person_profile.stories %}<option value="{{ loop.index }}"{% if person_story==loop.index %} selected{% endif %}>{{ line.title }}</option>{% endfor %}{% endif %}</select></label>
+    {% if person_dimension != 'people' and person_profile and person_profile.stories %}
+    <label>自定义故事线 <select name="story"><option value="0">全部</option>{% for line in person_profile.stories %}<option value="{{ loop.index }}"{% if person_story==loop.index %} selected{% endif %}>{{ line.title }}</option>{% endfor %}</select></label>
+    {% endif %}
     <button type="submit">查看</button>
   </form>
-  {% set filters = '?view=person&period=' ~ person_period ~ '&date_basis=' ~ date_basis ~ '&story=' ~ person_story %}
   <p><a href="{{ filters }}&amp;anchor={{ person_summary.previous }}">上一{% if person_period=='day' %}天{% else %}周{% endif %}</a>
   · {{ person_summary.start }}{% if person_summary.start != person_summary.end %} 至 {{ person_summary.end }}{% endif %}
   · <a href="{{ filters }}&amp;anchor={{ person_summary.next }}">下一{% if person_period=='day' %}天{% else %}周{% endif %}</a></p>
-  {% if person_summary.milestones %}
-  <h3>里程碑</h3>
-  <ul>{% for milestone in person_summary.milestones %}<li><time>{{ milestone.day }}</time> · {{ milestone.title }} · {{ '已发生' if milestone.occurred else '计划' }}</li>{% endfor %}</ul>
+  {% if person_dimension == 'time' %}
+    {% if person_summary.milestones %}
+    <h3>里程碑</h3>
+    <ul>{% for milestone in person_summary.milestones %}<li><time>{{ milestone.day }}</time> · {{ milestone.title }} · {{ '已发生' if milestone.occurred else '计划' }}</li>{% endfor %}</ul>
+    {% endif %}
+    {% for group in person_summary.groups %}
+      <h3><time datetime="{{ group.day }}">{{ group.day }}</time> · {{ group['items']|length }} 项代表进展 <small class="muted">／ {{ group.total }} 条收录记录</small></h3>
+      <ol>{% for item in group['items'] %}{% include '_person_progress_item.html' %}{% endfor %}</ol>
+      {% if group.total > group['items']|length %}<a href="?view=events&amp;day={{ group.day }}&amp;date_basis={{ date_basis }}">查看当天全部记录</a>{% endif %}
+    {% else %}<p>这段时间没有符合条件的事件。</p>{% endfor %}
+  {% else %}
+    {% set show_day = true %}
+    {% set groups = person_summary.stories if person_dimension == 'stories' else person_summary.people.groups|default([]) %}
+    {% if person_dimension == 'stories' %}
+      <p class="small muted">按事件内容归纳候选故事。选择一条，查看不同日期的进展。</p>
+    {% endif %}
+    {% if person_summary.sampled < person_summary.total %}
+      <p class="small muted">基于选定时段内优先检查的 {{ person_summary.sampled }} 条记录（共 {{ person_summary.total }} 条）。</p>
+    {% endif %}
+    {% if person_dimension == 'people' and person_summary.people.truncated %}
+      <p class="small muted">已核查 {{ person_summary.people.sampled_events }} 项事件的部分报道。缩小日期范围可检查其他材料。</p>
+    {% endif %}
+    {% if groups %}
+    <form class="row" method="get">
+      <input type="hidden" name="view" value="person">
+      <input type="hidden" name="dimension" value="{{ person_dimension }}">
+      <input type="hidden" name="anchor" value="{{ person_summary.anchor }}">
+      <input type="hidden" name="date_basis" value="{{ date_basis }}">
+      <input type="hidden" name="period" value="{{ person_period }}">
+      <input type="hidden" name="story" value="{{ person_story }}">
+      <label>{{ '选择故事线' if person_dimension == 'stories' else '选择交往人物' }}
+        <select name="group">
+          <option value="">查看列表</option>
+          {% for group in groups %}<option value="{{ group.key }}"{% if group.key == person_group %} selected{% endif %}>{{ group.title }}</option>{% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="ghost">打开</button>
+    </form>
+    {% endif %}
+    {% if person_group %}<p><a href="{{ current }}">返回{{ '故事线' if person_dimension=='stories' else '交往人物' }}列表</a></p>{% endif %}
+    {% set shown = namespace(found=false) %}
+    {% set displayed = groups|selectattr('key', 'equalto', person_group)|list if person_group else groups[:8] %}
+    {% for group in displayed %}
+      {% set shown.found = true %}
+      <section>
+        <h3><a href="{{ current }}&amp;group={{ group.key|urlencode }}">{{ group.title }}</a> <small class="muted">· {{ group.count if person_dimension=='people' else group.total }} 项进展</small></h3>
+        {% if person_dimension == 'stories' and person_group and group.terms %}
+          <p class="small muted">归纳依据 {{ group.terms|join('、') }}</p>
+        {% endif %}
+        <ol>{% for item in group['items'][:20 if person_group else 2] %}{% include '_person_progress_item.html' %}{% endfor %}</ol>
+        {% if person_group and group['items']|length > 20 %}<p class="small muted">当前显示 20 项，缩小时间范围可查看其余进展。</p>{% endif %}
+      </section>
+    {% endfor %}
+    {% if not person_group and groups|length > 8 %}<p class="small muted">此处展示前 8 组。其余可从上方选择。</p>{% endif %}
+    {% if not shown.found %}
+      {% if person_group %}<p>所选分组在这个时段没有可显示的进展。</p>
+      {% elif person_dimension == 'people' %}<p>{{ person_summary.people.empty_reason|default('这段时间暂无有出处的交往对象。') }}</p>
+      {% else %}<p>这段时间暂无可归纳的故事线，事件可在「按时间」查看。</p>{% endif %}
+    {% endif %}
   {% endif %}
-  {% for group in person_summary.groups %}
-    <h3><time>{{ group.day }}</time> · {{ group.total }} 条</h3>
-    <ol>{% for item in group['items'] %}<li><a href="/events/{{ item.key|urlencode }}?back={{ ('/focus/' ~ w.key ~ filters ~ '&anchor=' ~ person_summary.anchor)|urlencode }}">{{ item.title }}</a>{% if item.reason %} <small class="muted">{{ item.reason }}</small>{% endif %}</li>{% endfor %}</ol>
-    {% if group.total > 5 %}<a href="?view=events&amp;day={{ group.day }}&amp;date_basis={{ date_basis }}">查看当天全部事件</a>{% endif %}
-  {% else %}<p>这段时间没有符合条件的事件。</p>{% endfor %}
 </section>
 <details class="card">
   <summary>机构、任职人和故事线</summary>

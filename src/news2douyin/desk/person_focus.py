@@ -8,6 +8,7 @@ from sqlmodel import select
 
 from ..digest.calendar import BEIJING
 from ..storage.articles import lock_news
+from ..storage.models import EventState
 from ..tasks.control import TaskConflict
 from . import focus_filter, focus_jobs, intent, service
 from .focus_lifecycle import require_active
@@ -146,7 +147,15 @@ def save_profile(session, key, version, profile):
     return {'version': version + 1, 'expanded': len(grouped)}
 
 
-def timeline(session, key, anchor, period, basis, story, profile):
+# A week can examine at most 980 ranked records. Counts still cover the full
+# date window. Applying the display cap after grouping avoids wasting seats.
+SAMPLE_PER_DAY = 140
+HIGHLIGHTS_PER_DAY = 5
+
+
+def timeline(session, key, anchor, period, basis, story, profile, *, dimension='time', watch=None):
+    from .person_progress_groups import group_progress
+
     day = date.fromisoformat(anchor) if anchor else datetime.now(BEIJING).date()
     if not date(1900, 1, 1) <= day <= date(9998, 12, 31):
         raise ValueError('日期须在 1900 至 9998 年之间')
@@ -156,19 +165,35 @@ def timeline(session, key, anchor, period, basis, story, profile):
     query = service.focus_entry_query(session, key).where(stamp >= start.isoformat(), stamp < end.isoformat())
     stories = profile.stories if profile else []
     selected = stories[story - 1] if 0 < story <= len(stories) else None
-    if selected:
-        query = query.where(or_(*(RadarEntry.title.icontains(term, autoescape=True) for term in (value.strip() for value in selected.terms))))
+    if selected and dimension != 'people':
+        query = query.where(or_(*(RadarEntry.title.icontains(term.strip(), autoescape=True) for term in selected.terms)))
+    query = query.outerjoin(EventState, EventState.event_key == RadarEntry.key)
     cols = (stamp.label('day'), RadarEntry.key, RadarEntry.title, WatchEvent.relevance,
-            WatchEvent.reason, RadarEntry.seen)
-    ranking = query.with_only_columns(*cols, func.row_number().over(
-        partition_by=stamp, order_by=(WatchEvent.relevance.desc(), RadarEntry.seen.desc(), RadarEntry.key)).label('rank'),
+            WatchEvent.reason, RadarEntry.seen, EventState.merged_into.label('canonical_key'))
+    ranking = query.with_only_columns(*cols, func.row_number().over(partition_by=stamp, order_by=(
+        WatchEvent.relevance.desc(), RadarEntry.priority.desc(), RadarEntry.seen.desc(), RadarEntry.key)).label('rank'),
         func.count().over(partition_by=stamp).label('total')).subquery()
-    rows = session.execute(select(ranking).where(ranking.c.rank <= 5)
-                           .order_by(ranking.c.day.desc(), ranking.c.rank)).mappings()
+    rows = [dict(row) for row in session.execute(select(ranking).where(ranking.c.rank <= SAMPLE_PER_DAY)
+                                                .order_by(ranking.c.day.desc(), ranking.c.rank)).mappings()]
     groups = {}
     for row in rows:
-        group = groups.setdefault(row['day'], dict(day=row['day'], total=row['total'], items=[]))
-        group['items'].append(dict(row))
+        group = groups.setdefault(row['day'], dict(day=row['day'], total=row['total'], sampled=0, items=[]))
+        group['sampled'] += 1
+    progress = group_progress(rows)
+    if dimension == 'time':
+        for row in progress:
+            items = groups[row['day']]['items']
+            if len(items) < HIGHLIGHTS_PER_DAY:
+                items.append(row)
+    topics, people = [], {}
+    if dimension == 'stories':
+        from .person_story_groups import story_groups
+        topics = story_groups(progress)
+    elif dimension == 'people' and rows:
+        from .person_contacts import focus_contacts
+        people = focus_contacts(session, watch, start.isoformat(), (end - timedelta(days=1)).isoformat(),
+                                basis, rows, progress=progress)
     milestones = sorted((m for m in profile.milestones if start <= m.day < end), key=lambda m: m.day) if profile else []
     return dict(anchor=day, start=start, end=end - timedelta(days=1), groups=list(groups.values()),
+                stories=topics, people=people, sampled=len(rows), total=sum(group['total'] for group in groups.values()),
                 milestones=milestones, previous=start - timedelta(days=1), next=end)
