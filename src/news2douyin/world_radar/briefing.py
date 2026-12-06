@@ -171,12 +171,19 @@ def _edition_data(session, day):
     # Preserve a few dated transitions before rewarding marginal coverage.
     for item in sorted(verified, key=lambda i: -i['priority']):
         if item['stage'] in TRANSITIONS and all(x['story_id'] != item['story_id'] for x in chosen):
+            item['selection_reason'] = '发生日与当日一致，有可读出处；优先展示阶段变化：' + item['stage']
             chosen.append(item)
             if len(chosen) == 2:
                 break
     remaining = [i for i in verified if i not in chosen]
     while remaining and len(chosen) < MAIN:
         best = max(remaining, key=lambda row: _gain(row, chosen, vectors))
+        reasons = ['发生日明确，有可读出处']
+        if all(row['region'] != best['region'] for row in chosen):
+            reasons.append('补充' + best['region'] + '的覆盖')
+        if all(row['category'] != best['category'] for row in chosen):
+            reasons.append('补充' + best['category_name'] + '类别')
+        best['selection_reason'] = '；'.join(reasons)
         chosen.append(best)
         remaining.remove(best)
     overview = []
@@ -192,7 +199,8 @@ def _edition_data(session, day):
             Vector.occurred_on == Vector.first_day).group_by(Vector.story_id)).all())
         for card in chosen + overview:
             card['previous_actions'] = history.get(card['story_id'], 0)
-    return dict(highlights=chosen, overview=overview, leads=leads[:4], coverage=counts,
+    from ..geoeconomics.service import brief_changes
+    return dict(country_changes=brief_changes(session, day), highlights=chosen, overview=overview, leads=leads[:4], coverage=counts,
                 indexed=sum(c['total'] for c in counts), pool_size=len(items), embedding_count=len(vectors),
                 index_state=index_coverage(session)['state'],
                 bootstrap_complete=source_coverage(session)['bootstrap_complete'])
@@ -259,7 +267,7 @@ def prepare(engine, day, *, use_model):
 def publish(session, day, data, started, finished):
     """Caller owns the publication lock and commits the edition with the job."""
     saved = read(session, day)
-    if saved and saved['highlights'] and not data['indexed']:
+    if saved and (saved['highlights'] or saved.get('country_changes')) and not (data['indexed'] or data.get('country_changes')):
         return saved['revision']
     revision = saved['revision'] + 1 if saved else 1
     session.add(WorldBriefEdition(day=day, revision=revision, started_at=started.isoformat(),
@@ -279,6 +287,8 @@ def markdown(edition):
         for i in edition[key]:
             lines += ['### ' + _md(i['title']), '',
                       _md(' · '.join([i['region'], i['category_name'], i['occurred_on'] or '发生日期待核'])), '']
+            if i.get('selection_reason'):
+                lines += [_md(i['selection_reason']), '']
             if i['summary']:
                 lines += [_md(i['summary']), '']
             for src in i.get('quotes') or i['sources']:
@@ -288,6 +298,13 @@ def markdown(edition):
                     lines += ['- ' + _md_link(url, src['title'] or '原文') +
                               (' · “' + _md(excerpt, 700) + '”' if excerpt else '')]
             lines.append('')
+    if edition.get('country_changes'):
+        lines += ['## 国家关系变化', '']
+        for change in edition['country_changes']:
+            transition = change.get('previous', '首次观察') + ' → ' + change['stage']
+            url = _url(change.get('url'))
+            source = _md_link(url, change['title']) if url else _md(change['title'])
+            lines += ['- ' + _md(transition) + ' · ' + source, '']
     lines += ['## 索引覆盖', '', '| 地区 | 当天发生 | 向量就绪 | 日期待核 | 此前发生 | 未来日期 |',
               '| --- | ---: | ---: | ---: | ---: | ---: |']
     for c in edition['coverage']:

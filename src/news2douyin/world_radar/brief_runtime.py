@@ -125,7 +125,7 @@ def _finish(engine, day, token, started, finished, data):
         job = session.get(Job, day)
         if not job or job.lease != token or job.lease_until <= stamp:
             return
-        no_inputs = data is not None and not data['indexed'] and job.automatic
+        no_inputs = data is not None and not data['indexed'] and not data.get('country_changes') and job.automatic
         if (data is None or no_inputs) and job.attempts < ATTEMPTS:
             job.state = 'queued'
             job.error = '等待事件索引补齐。' if no_inputs else '生成暂未完成，后台将重试。'

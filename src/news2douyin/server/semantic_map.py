@@ -112,11 +112,11 @@ def register(app, engine, render):
         return daily.latest_published_day(session) or str(today - timedelta(days=1))
 
     @app.get(PAGE, response_class=HTMLResponse)
-    def semantic_page(day: SelectedDay = ''):
+    def semantic_page(day: SelectedDay = '', q: Annotated[str, Query(max_length=600)] = ''):
         today = datetime.now(BEIJING).date()
         with session_scope(engine) as session:
             day = selected(session, day, today)
-        return render('semantic_map.html', active='radar', selected_day=day, today=str(today),
+        return render('semantic_map.html', active='radar', selected_day=day, today=str(today), initial_query=q,
                       labels={'country': countries(), 'category': CATEGORIES})
 
     @app.get(API)

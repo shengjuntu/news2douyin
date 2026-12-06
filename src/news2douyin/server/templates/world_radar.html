@@ -7,16 +7,22 @@
 <div class="world-radar" id="world-radar">
   <div class="world-header">
     <h1>世界态势</h1>
-    <div class="world-switch" role="group" aria-label="地图视图">
-      <button type="button" data-world-view="events" aria-pressed="true">事件进展</button>
-      <button type="button" data-world-view="signals" aria-pressed="false">报道升温</button>
-      <button type="button" data-world-view="market" aria-pressed="false">商品研究线索</button>
-      <a id="world-brief-link" class="semantic-map-link" href="/radar/world/brief{% if world_filters.day != world_day %}?day={{ world_filters.day|default(world_day) }}{% endif %}">全球态势简报</a>
-      <a class="semantic-map-link" href="/radar/world/semantic">语义地图</a>
-    </div>
+    <nav class="world-switch" aria-label="分析工具"><a href="/radar/world/country-relations">国家关系</a><a class="semantic-map-link" href="/radar/world/semantic">语义地图</a></nav>
+  </div>
+  <section class="card" aria-labelledby="brief-heading">
+    <h2 id="brief-heading"><a href="/radar/world/brief">全球态势简报</a></h2>
+    {% if latest_brief %}
+      <p class="small muted">{{ latest_brief.day }} · 第 {{ latest_brief.revision }} 版 · 出刊 {{ latest_brief.published_at|local_ts('Asia/Shanghai') }} · 首次收录 {{ latest_brief.indexed }} 项</p>
+      <ul>{% for item in latest_brief.highlights %}<li><a href="{{ item.story_href }}">{{ item.title }}</a></li>{% endfor %}{% for change in latest_brief.country_changes %}<li><a href="/radar/world/country-relations?matter={{ change.matter }}&amp;day={{ latest_brief.day }}">{{ change.title }}</a> · {{ change.stage }}</li>{% endfor %}{% if not latest_brief.highlights and not latest_brief.country_changes %}<li>本期暂无具备发生日期与可读出处的重点。</li>{% endif %}</ul>
+      <a href="/radar/world/brief?day={{ latest_brief.day }}&amp;revision={{ latest_brief.revision }}">阅读本期与出处</a>
+    {% else %}<a href="/radar/world/brief">查看日期或生成首期简报</a>{% endif %}
+  </section>
+  <div class="world-switch" role="group" aria-label="地图视图">
+    <button type="button" data-world-view="signals" aria-pressed="{{ 'true' if world_filters.layer != 'events' else 'false' }}">报道升温</button>
+    <button type="button" data-world-view="events" aria-pressed="{{ 'true' if world_filters.layer == 'events' else 'false' }}">浏览全部进展</button>
   </div>
   <form id="world-filters" class="world-filters" action="/radar/world">
-    <input type="hidden" name="layer" value="events">
+    <input type="hidden" name="layer" value="{{ world_filters.layer|default('signals') }}">
     <label>截至日期<input type="date" name="day" value="{{ world_filters.day|default(world_day) }}" min="1979-01-01" max="{{ world_day }}" required></label>
     <label data-world-facet="window">观察窗口<select name="days"><option value="1">当天</option><option value="3" selected>近 3 天</option><option value="7">近 7 天</option></select></label>
     <label data-world-facet="category">类别<select name="category"><option value="">全部类别</option></select></label>
@@ -45,8 +51,8 @@
     </div>
     <section class="world-stream" aria-labelledby="world-list-heading">
       <div class="world-stream-head">
-        <h2 id="world-list-heading">事件进展</h2>
-        <p id="world-status" role="status" aria-live="polite">正在读取事件进展…</p>
+        <h2 id="world-list-heading">{{ '事件进展' if world_filters.layer == 'events' else '报道升温' }}</h2>
+        <p id="world-status" role="status" aria-live="polite">正在读取…</p>
       </div>
       <div id="world-list"></div>
       <nav id="world-pager" class="world-pagination" aria-label="议题翻页" hidden>
@@ -59,5 +65,5 @@
   <noscript><p>请启用 JavaScript 查看地图。也可直接打开<a href="/radar?source=local">已整理事件</a>或<a href="/radar/georisk">地缘报道详情</a>。</p></noscript>
 </div>
 <script type="application/json" id="world-bootstrap">{{ {'today':world_day,'filters':world_filters|default({}),'categories':world_categories|default({}),'countries':world_countries|default({})}|tojson }}</script>
-<script src="/research-assets/world-radar.js?v=0.67.0" defer></script>
+<script src="/research-assets/world-radar.js?v=0.75.0" defer></script>
 {% endblock %}

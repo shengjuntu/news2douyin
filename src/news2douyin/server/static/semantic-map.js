@@ -261,3 +261,8 @@ el('prev').onclick = () => navigate(offsetDay(day,-1));
 el('next').onclick = () => navigate(offsetDay(day,1));
 controls();
 daily.load();
+
+if (el('query').value.trim()) {
+  query = el('query').value.trim();
+  search();
+}

@@ -1,8 +1,10 @@
-# news2douyin 0.74.0 · 事件雷达和研究工作台
+# news2douyin 0.76.0 · 事件雷达和研究工作台
 
 「事件雷达 → 世界态势 → 全球态势简报」可按日整理重要进展和地区概览，支持 Markdown 导出。[全球态势简报](docs/WORLD-BRIEF.md)
 
-点击「事件雷达」进入[世界态势](docs/WORLD-RADAR.md)。用地图和列表看具体进展、地缘报道异常及商品研究线索。每日精选可从同一导航按天打开。[每日财经](docs/DAILY-FINANCE.md)提供国际经贸与国内财经两个视图，并可进入深度研究。
+点击「事件雷达」进入[世界态势](docs/WORLD-RADAR.md)。首页先看报道升温和最近已发布的全球态势简报。点议题可以浏览进展时间线或查相似事件。每日精选可从同一导航按天打开。[每日财经](docs/DAILY-FINANCE.md)提供国际经贸与国内财经两个视图，并可进入深度研究。
+
+在「事件雷达 → 世界态势 → 国家关系」查看中国对外货物贸易政策、各方机构行动和原文。支持按日回看和按伙伴筛选。[国家关系与历史回放](docs/COUNTRY-RELATIONS.md)
 
 从「事件雷达 → 世界态势 → 语义地图」用一句话找进展，点中后可以查看报道、相似事件，并往前后几天追踪。在当前选择上可以要求模型按原文作答，或显式发起 RunDesk 深入研究。[语义搜索与地图](docs/SEMANTIC-MAP.md)
 
@@ -85,7 +87,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.74.0/news2douyin-0.74.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.76.0/news2douyin-0.76.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

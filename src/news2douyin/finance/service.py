@@ -73,9 +73,6 @@ def _from_candidate(row):
 def build(engine, storage_root, day, cutoff, checkpoint):
     shortlist = Shortlist()
     stats = dict(cls=0, wallstreetcn=0, trade_matches=0, domestic_matches=0)
-    begin, stop = day_bounds_utc(day)
-    start, end = stamp(begin), stamp(min(stop, cutoff))
-
     def consider(item):
         if item and item['title']:
             matched = classify(item['title'], item['excerpt'], provider=item['provider'], country=item['country'])
@@ -84,46 +81,8 @@ def build(engine, storage_root, day, cutoff, checkpoint):
             if matched:
                 shortlist.add(item, matched)
 
-    coverage, observations = {}, []
-    if storage_root is not None:
-        try:
-            coverage, observations = AttentionLake(storage_root).first_observations(NEWSNOW, start, end)
-        except AttentionLakeBusy:
-            stats['newsnow_snapshot_busy'] = True
-    stats['newsnow_coverage'] = coverage
-    for observation in observations:
-        provider = observation['source_id']
-        stats[provider] += 1
-        consider(item_from(source=observation['key'], provider=provider, title=observation['title'],
-                           url=observation['url'], observed_at=observation['observed_at'],
-                           excerpt=observation['excerpt'], language='zh',
-                           reference={key: observation[key] for key in ('archive_ref', 'archive_sha256', 'content_key')}))
-
-    with Session(engine) as session:
-        documents = list(session.exec(select(FinanceDocument).where(FinanceDocument.edition_day == day.isoformat(),
-                           FinanceDocument.observed_at <= stamp(cutoff)).order_by(FinanceDocument.revision.desc(),
-                           FinanceDocument.observed_at.desc(), FinanceDocument.key)))
-        seen = set()
-        report_keys = []
-        for row in documents:
-            if row.identity in seen:
-                continue
-            seen.add(row.identity)
-            if row.feed == 'mofcom':
-                consider(document_payload(row))
-            elif row.feed in REPORTS:
-                report_keys.append(row.key)
-        for item in _newsnow(session, start, end, checkpoint, stats, [s for s in NEWSNOW if s not in coverage]):
-            consider(item)
-        for row in iter_official_day(session, day, cutoff=cutoff, stats=stats, checkpoint=checkpoint):
-            consider(_from_candidate(row))
-
-    # The lake reader holds only short-lived chunk connections. Its filter
-    # checks headlines before constructing candidates, including URL normalization.
-    if storage_root is not None:
-        for row in iter_gkg(storage_root, day, cutoff=cutoff, stats=stats, checkpoint=checkpoint,
-                            headline_filter=lambda title: bool(classify(title))):
-            consider(_from_candidate(row))
+    report_keys = visit_inputs(engine, storage_root, day, cutoff, checkpoint, stats, consider,
+                              lambda title: bool(classify(title)))
     cards, order = shortlist.finish()
     return dict(cards=cards, order=order, reports=report_keys, stats=stats)
 
@@ -173,3 +132,56 @@ def research_reference(session, key):
                 edition=item['edition_label'], source_revision=item['revision'], observed_at=item['observed_at'],
                 source_key=item['source'], source_domain=urlsplit(item['url']).hostname,
                 source_ref=item['ref'], requires_original_text=True)
+
+
+def visit_inputs(engine, storage_root, day, cutoff, checkpoint, stats, consider, headline_filter,
+                 *, by_observation=False):
+    """Visit observed material before ranking. Callers supply their own selection policy."""
+    begin, stop = day_bounds_utc(day)
+    start, end = stamp(begin), stamp(min(stop, cutoff))
+    coverage, observations = {}, []
+    if storage_root is not None:
+        try:
+            coverage, observations = AttentionLake(storage_root).first_observations(NEWSNOW, start, end)
+        except AttentionLakeBusy:
+            stats['newsnow_snapshot_busy'] = True
+    stats['newsnow_coverage'] = coverage
+    for observation in observations:
+        provider = observation['source_id']
+        stats[provider] += 1
+        consider(item_from(source=observation['key'], provider=provider, title=observation['title'],
+                           url=observation['url'], observed_at=observation['observed_at'],
+                           excerpt=observation['excerpt'], language='zh',
+                           reference={key: observation[key] for key in ('archive_ref', 'archive_sha256', 'content_key')}))
+
+    with Session(engine) as session:
+        documents = select(FinanceDocument).where(FinanceDocument.observed_at <= stamp(cutoff))
+        if by_observation:
+            documents = documents.where(FinanceDocument.feed == 'mofcom',
+                FinanceDocument.observed_at >= start, FinanceDocument.observed_at < stamp(stop))
+        else:
+            documents = documents.where(FinanceDocument.edition_day == day.isoformat())
+        documents = documents.order_by(FinanceDocument.revision.desc(),
+                                      FinanceDocument.observed_at.desc(), FinanceDocument.key)
+        seen = set()
+        report_keys = []
+        for row in session.exec(documents):
+            if not by_observation and row.identity in seen:
+                continue
+            seen.add(row.identity)
+            if row.feed == 'mofcom':
+                consider(document_payload(row))
+            elif row.feed in REPORTS:
+                report_keys.append(row.key)
+        for item in _newsnow(session, start, end, checkpoint, stats, [s for s in NEWSNOW if s not in coverage]):
+            consider(item)
+        for row in iter_official_day(session, day, cutoff=cutoff, stats=stats, checkpoint=checkpoint):
+            consider(_from_candidate(row))
+
+    # The lake reader holds only short-lived chunk connections. Its filter
+    # checks headlines before constructing candidates, including URL normalization.
+    if storage_root is not None:
+        for row in iter_gkg(storage_root, day, cutoff=cutoff, stats=stats, checkpoint=checkpoint,
+                            headline_filter=headline_filter):
+            consider(_from_candidate(row))
+    return report_keys

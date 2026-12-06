@@ -75,7 +75,7 @@ def _signals(session, worker, filters, now):
                       'analysis_status': analysis_status(worker, data),
                       'path': '/radar/georisk?' + urlencode(dict(
                           scope=scope, category=category, end_day=filters['day'], day=filters['day'], days=SIGNAL_DAYS)),
-                      'points': data['items']})
+                      'points': data['items'], 'baseline_window': data['baseline_window']})
     state = items[0]['analysis_status'] if items else 'unchecked'
     return dict(enabled=risk_config.enabled(), state=state, category=category,
                 category_options=options, items=items)
@@ -117,10 +117,16 @@ def register(app, engine, render):
 
     @app.get(PATH, response_class=HTMLResponse)
     def world_page(day: Day = '', days: int = DEFAULT_DAYS, country: Country = '',
-                   category: Kind = '', signal: Kind = '', layer: Layer = 'events'):
+                   category: Kind = '', signal: Kind = '', layer: Layer = 'signals'):
         now = datetime.now(timezone.utc)
         filters = _filters(now, day, days, category, country, signal, layer)
-        response = render('world_radar.html', active='radar', world_day=now.astimezone(BEIJING).date().isoformat(),
+        from ..world_radar import briefing
+        if filters['layer'] == 'market':
+            filters['layer'] = 'signals'
+        with session_scope(engine) as session:
+            latest = briefing.latest_day(session, now.astimezone(BEIJING).date().isoformat())
+            edition = briefing.read(session, latest) if latest else None
+        response = render('world_radar.html', latest_brief=edition, active='radar', world_day=now.astimezone(BEIJING).date().isoformat(),
                           world_filters=filters, world_categories=CATEGORIES, world_countries=countries())
         response.set_cookie('n2d_desk', 'radar', max_age=31536000, httponly=True, samesite='lax')
         return response

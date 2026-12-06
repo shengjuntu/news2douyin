@@ -170,7 +170,8 @@ def register_desk(app,engine,render):
     def focus(request:Request,key:str='',seed:str='',order:str='recent',branch:str='',offset:int=Query(0,ge=0),
               unread:bool=False,resume:str=Query('',max_length=256),
               lead_offset:int=Query(0,ge=0,le=100000),video_day:str=Query('',max_length=10),
-              video_key:str=Query('',max_length=160),hotspot:str=Query('',max_length=128),risk:str=Query('',max_length=76),
+              video_key:str=Query('',max_length=160),policy:str=Query('',pattern=r'^(?:[a-f0-9]{40})?$'),
+              policy_day:str=Query('',max_length=10),hotspot:str=Query('',max_length=128),risk:str=Query('',max_length=76),
               day:str=Query('',max_length=10),
               date_basis:Literal['observed','occurred']='observed',
               view:Literal['events','leads','archive','people','graph','person']='events',
@@ -190,6 +191,22 @@ def register_desk(app,engine,render):
         if lead_offset and 'view' not in request.query_params:
             view='leads'
         seed_text, seed_name, seed_terms = '', '', []
+        if policy:
+            if key or seed or risk or hotspot or video_day or video_key:
+                raise HTTPException(422, '政策事项只能用于新建焦点')
+            from ..geoeconomics.service import matter_history
+            from ..geoeconomics.registry import BY_KEY
+            from .semantic_map import _day
+            from ..digest.calendar import BEIJING
+            from datetime import datetime as policy_clock
+            today = policy_clock.now(BEIJING).date()
+            records = matter_history(s, policy, _day(policy_day or str(today), today))
+            if not records:
+                raise HTTPException(404,'政策事项不存在')
+            action, doc = records[0]
+            seed_name = action.issue[:80]
+            seed_text = f'跟踪「{action.issue}」的正式决定、执行和有关贸易伙伴的回应。起始证据：{doc.url}'
+            seed_terms = [BY_KEY[action.agency].name]
         if risk:
             if key or seed or hotspot or video_day or video_key:
                 raise HTTPException(422, '风险线索只能用于新建焦点')
@@ -316,7 +333,7 @@ def register_desk(app,engine,render):
             timeline=moments,excluded=excluded,paging=paging,focus_view=view,day=day,date_basis=date_basis,people=people_data,
             seed_title=seed_event.event_title if seed_event else '',seed_text=seed_text,
             seed_name=seed_name,seed_terms=seed_terms,
-            draft_scope=f'hotspot/{hotspot}' if hotspot else f'risk/{risk}' if risk else f'{video_day}/{video_key}' if video_key else seed,
+            draft_scope=f'policy/{policy}' if policy else f'hotspot/{hotspot}' if hotspot else f'risk/{risk}' if risk else f'{video_day}/{video_key}' if video_key else seed,
             focus_script_version=focus_script_version,focus_style_version=focus_style_version,**graph,**context(request,s))
         response.headers['Cache-Control'] = 'private, no-cache'
         if new_token:

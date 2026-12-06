@@ -10,6 +10,9 @@
       {% else %}<span class="small muted">发生日期待核</span>{% endif %}
     </div>
     <h3><a href="{{ card.story_href }}">{{ card.title }}</a></h3>
+    {% if card.readable and card.occurred_on %}
+      <p class="small muted">入选依据 · {{ card.selection_reason or '发生日期明确，已关联可读出处' }} · <a href="{{ card.story_href }}">此前进展</a></p>
+    {% endif %}
     {% if card.summary %}<p>{{ card.summary }}</p>{% endif %}
     {% if card.previous_actions %}<p class="small muted">此前七天同议题另有 {{ card.previous_actions }} 项当日发生且收录的进展</p>{% endif %}
     <details {% if not card.summary %}open{% endif %}>
@@ -60,6 +63,7 @@
       <p class="small muted">{{ {'fallback':'模型摘要不可用，已展示来源摘录。','partial':'部分条目可读中文摘要，其余展示来源摘录。','unconfigured':'常规模型尚未配置，已展示来源摘录。'}[edition.summary_state] }}</p>
     {% endif %}
     <h2>今日重点</h2>
+    <details><summary>本期怎样选出</summary><p>从本日首次收录的进展中按国家、类别取样，核对发生日和可读出处。优先阶段变化，兼顾地区和类别覆盖，有向量时降低相似项权重。中文摘要按需根据已选出处生成。</p></details>
     <div class="brief-grid">{% for card in edition.highlights %}{{ item(card) }}
     {% else %}<p>暂无发生日期明确且具备可读原文的重点进展。</p>{% endfor %}</div>
     {% if edition.overview %}
@@ -70,6 +74,7 @@
       <details><summary>待核线索 · {{ edition.leads|length }} 项</summary>
       {% for card in edition.leads %}{{ item(card) }}{% endfor %}</details>
     {% endif %}
+    {% if edition.country_changes %}<h2>国家关系变化</h2><ul>{% for change in edition.country_changes %}<li>{{ change.previous|default('首次观察') }} → {{ change.stage }} · <a href="/radar/world/country-relations?matter={{ change.matter }}&amp;day={{ day }}">{{ change.title }}</a></li>{% endfor %}</ul>{% endif %}
     <h2>观察覆盖</h2>
     <p>首次收录 {{ edition.indexed }} 项 · 筛选池 {{ edition.pool_size }} 项 · 其中向量可用 {{ edition.embedding_count }} 项
     {% if edition.index_state!='scanned' or not edition.bootstrap_complete %} · 索引覆盖尚不完整{% endif %}</p>

@@ -10,7 +10,7 @@
   <form id="sem-search" class="sem-search">
     <label for="sem-query">想了解什么事件？</label>
     <div class="sem-input-line">
-      <input type="search" id="sem-query" maxlength="600" required autocomplete="off" placeholder="例如，哪些港口因罢工停运？">
+      <input type="search" id="sem-query" value="{{ initial_query|default('') }}" maxlength="600" required autocomplete="off" placeholder="例如，哪些港口因罢工停运？">
       <button id="sem-mic" class="ghost" type="button" title="使用浏览器的语音识别，确认文字后再搜索" hidden>语音输入</button>
       <button id="sem-audio" class="ghost" type="button" hidden>上传语音</button>
       <input id="sem-file" type="file" accept="audio/*,.ogg,.wav,.webm,.mp3,.m4a,.flac" hidden>
@@ -77,5 +77,5 @@
   </details>
   <noscript><p>请启用 JavaScript 浏览语义地图。</p></noscript>
 </section>
-<script type="module" src="/research-assets/semantic-map.js?v=0.64.0"></script>
+<script type="module" src="/research-assets/semantic-map.js?v=0.75.0"></script>
 {% endblock %}

@@ -331,6 +331,8 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
     register_georisk(app, engine, render)
     from .world_radar import register as register_world_radar
     register_world_radar(app, engine, render)
+    from .country_relations import register as register_country_relations
+    register_country_relations(app, engine, render)
     from .world_brief import register as register_world_brief
     register_world_brief(app, engine, render)
     from .semantic_map import register as register_semantic_map

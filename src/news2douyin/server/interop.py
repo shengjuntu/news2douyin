@@ -154,7 +154,7 @@ class MarketSeries(BaseModel):
     items: list[MarketBar]
 
 
-def trade_view_get(base, key, path, params=None):
+def trade_view_get(base, key, path, params=None, *, raw=False):
     try:
         with requests.Session() as client:
             client.trust_env = False
@@ -173,6 +173,8 @@ def trade_view_get(base, key, path, params=None):
                     if len(body) > MAX_MARKET_BYTES:
                         raise HTTPException(502, 'TradeView 行情响应超出大小限制')
         data = json.loads(body)
+        if raw and isinstance(data, dict):
+            return data
         if not isinstance(data, dict) or data.get('ok') is not True or not isinstance(data.get('data'), dict):
             raise ValueError('Invalid TradeView envelope')
         return data['data']

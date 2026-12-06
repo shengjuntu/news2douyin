@@ -25,7 +25,7 @@
       {% endfor %}
     </details>
     {% endif %}
-    <div class="world-actions"><a href="/radar/world/relations?progress={{ row.key|urlencode }}&amp;back={{ ('/radar/world/stories/' ~ story.id ~ '?page=' ~ page ~ '&back=' ~ back|urlencode)|urlencode }}">进展关系</a>
+    <div class="world-actions"><a href="/radar/world/semantic?day={{ ((row.observed_at|local_ts('Asia/Shanghai'))[:10] if row.observed_at else row.occurred_on)|urlencode }}&amp;q={{ row.title|urlencode }}">查相似事件</a><a href="/radar/world/relations?progress={{ row.key|urlencode }}&amp;back={{ ('/radar/world/stories/' ~ story.id ~ '?page=' ~ page ~ '&back=' ~ back|urlencode)|urlencode }}">进展关系</a>
     {% if row.relation_count %}<span class="badge">{{ row.relation_count }} 条</span>{% endif %}
     {% if row.research_path %}<a class="world-research" href="{{ row.research_path }}">研究市场影响</a>{% endif %}</div>
   </article>

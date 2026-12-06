@@ -6,7 +6,7 @@
   const tabs = Array.from(document.querySelectorAll('[data-world-view]'));
   const panel = select('world-list');
   const status = select('world-status');
-  const headings = { events: '有新进展的议题', signals: '报道升温', market: '商品研究线索' };
+  const headings = { events: '有新进展的议题', signals: '报道升温' };
   const riskStates = {
     unchecked: '未核对归档', pending: '待分析', missing: '缺归档', partial: '覆盖不足',
     live: '盘中累计', complete: '已结算', disabled: '汇总未启用', error: '暂不可读取',
@@ -95,7 +95,7 @@
     }
     const pageNumber = Number(values.page);
     storyPage = Number.isSafeInteger(pageNumber) && pageNumber > 0 && pageNumber <= 10000000 ? pageNumber : 1;
-    layer.value = Object.hasOwn(headings, values.layer) ? values.layer : 'events';
+    layer.value = Object.hasOwn(headings, values.layer) ? values.layer : 'signals';
   }
 
   function countryName(code) {
@@ -118,12 +118,12 @@
     return names[value] || (/^[a-z0-9_ -]+$/i.test(value) ? '' : value);
   }
 
-  function card(row, market) {
+  function card(row) {
     const item = element('article', '', 'world-event');
     item.dataset.worldEvent = row.key;
     item.tabIndex = -1;
     const categoryLabel = row.category_label || snapshot.categories?.[row.category];
-    const type = market ? '待核线索' : kindNames[row.source_kind] || '';
+    const type = kindNames[row.source_kind] || '';
     const labels = [categoryLabel, type, row.status === 'reviewed' ? '已核对' : '', safeFlag(row.stage, stageNames)];
     const label = [...new Set(labels.filter(Boolean))].join(' · ');
     if (label) item.append(element('p', label, 'world-event-meta'));
@@ -133,21 +133,6 @@
     item.append(title, element('p', [positionLabel(row), timeLabel(row), geography].filter(Boolean).join(' · '), 'world-event-meta'));
 
     const actions = element('div', '', 'world-actions');
-    if (market) {
-      const lead = row.market || {};
-      const targets = (lead.products || []).map((product) => product.label).filter(Boolean).join('、');
-      item.append(element('p', [lead.channel, targets || lead.product_label || '相关商品待核'].filter(Boolean).join(' · ')));
-      if (lead.rationale) item.append(element('p', lead.rationale));
-      if (lead.next_check) item.append(element('p', /^核对/.test(lead.next_check)
-        ? '优先' + lead.next_check : '优先核对 ' + lead.next_check, 'world-event-meta'));
-      if (lead.indicators?.length) item.append(element('p', '建议观察 ' + lead.indicators.join('、'), 'world-event-meta'));
-      const research = link('研究市场影响', row.research_path);
-      if (research) {
-        research.className = 'world-research';
-        actions.append(research);
-      }
-    }
-
     if (row.excerpt) {
       const excerpt = element('details', '', 'world-excerpt');
       excerpt.append(element('summary', '证据摘录'), element('p', row.excerpt));
@@ -258,6 +243,7 @@
     if (typeof row.doc_count === 'number') counts.push(row.doc_count + ' 篇去重报道');
     if (typeof row.coverage === 'number') counts.push('批次覆盖 ' + (row.coverage * 100).toFixed(0) + '%');
     if (typeof row.score === 'number') counts.push('日指数 ' + row.score.toFixed(2));
+    if (row.baseline_days) counts.push('此前 ' + row.baseline_window + ' 天中有 ' + row.baseline_days + ' 天可比');
     if (Number.isFinite(row.zscore)) counts.push('较基线 ' + row.zscore.toFixed(2) + ' 个标准差');
     if (counts.length) item.append(element('p', counts.join(' · '), 'world-event-meta'));
     const chart = sparkline(row.points);
@@ -388,7 +374,7 @@
           || Math.abs(row.latitude) > 90 || Math.abs(row.longitude) > 180) continue;
       const [x, y] = project([row.longitude, row.latitude]);
       if (x < 0 || x > 604 || y < 0 || y > 260) continue;
-      const pin = svg('g', { transform: 'translate(' + x + ',' + y + ')', class: 'world-map-point' + (mode === 'market' ? ' is-market' : '') });
+      const pin = svg('g', { transform: 'translate(' + x + ',' + y + ')', class: 'world-map-point' });
       pin.dataset.worldPoint = row.key;
       const title = svg('title', {});
       title.textContent = row.title + (row.geography_basis === 'gdelt_action_geo' ? ' · GDELT 自动定位' : '');
@@ -441,7 +427,7 @@
         status.textContent = snapshot.events.stories.length + ' 个议题 · ' + status.textContent;
         if (snapshot.preview) status.textContent = '窗口样本 · ' + status.textContent + ' · ' + indexStatus(snapshot.coverage);
         for (const story of snapshot.events.stories) panel.append(storyCard(story, byKey));
-      } else for (const row of rows) panel.append(mode === 'signals' ? signalCard(row) : card(row, mode === 'market'));
+      } else for (const row of rows) panel.append(mode === 'signals' ? signalCard(row) : card(row));
       if (snapshot.time_basis === 'current_records' && day.value < bootstrap.today) status.textContent += ' · 按日期回看现存资料';
       if (!rows.length) panel.append(element('p', '当前筛选范围暂无可显示记录。', 'world-empty'));
     }
@@ -459,8 +445,6 @@
   }
 
   async function load() {
-    select('world-brief-link').href = '/radar/world/brief' +
-      (day.value === bootstrap.today ? '' : '?' + new URLSearchParams({ day: day.value }));
     request?.abort();
     request = new AbortController();
     const pending = request;
