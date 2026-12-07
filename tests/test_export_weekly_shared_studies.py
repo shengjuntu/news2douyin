@@ -1,6 +1,39 @@
 from datetime import datetime
+from urllib.parse import parse_qs, urlsplit
 
 from test_export_weekly import PAGE, clock, desk, postgres_url  # noqa: F401
+
+
+def test_manually_requested_statistic_enters_one_week_before_its_first_reading(desk, monkeypatch):
+    from news2douyin.trade_needs import service
+
+    app, client = desk
+    monkeypatch.setattr(service, '_stamp', lambda: '2023-08-31T03:00:00+00:00')
+    response = client.post('/workbench/trade-needs', data=dict(
+        title='核实对日稻米出口', note='等待贸易统计',
+        source_url='https://example.org/policy', market='jp', hs='1006',
+        classification='H6', month='2023-08', flow='X'), follow_redirects=False)
+    assert response.status_code == 303
+    matter, = parse_qs(urlsplit(response.headers['location']).query)['matter']
+
+    def generate_and_download(week, at):
+        assert client.post(PAGE + '/generate', data={'week': week}, follow_redirects=False).status_code == 303
+        assert app.state.export_weekly_worker.step(clock(at))
+        params = dict(week=week, revision=1, evidence=True)
+        response = client.get(PAGE + '/download', params=params)
+        assert response.status_code == 200
+        return response
+
+    week = '2023-08-28'
+    frozen = generate_and_download(week, '2023-09-04T03:00')
+    pending, = frozen.json()['studies']
+    assert pending['matter']['id'] == matter
+    assert pending['observations'] == []
+    assert pending['evidence'][0]['url'] == 'https://example.org/policy'
+    assert any('202308 · UN Comtrade · 出口金额（USD）' in gap for gap in pending['gaps'])
+    following = generate_and_download('2023-09-04', '2023-09-11T03:00')
+    assert 'studies' not in following.json()
+    assert client.get(PAGE + '/download', params=dict(week=week, revision=1, evidence=True)).content == frozen.content
 
 
 def packet(value, cutoff):

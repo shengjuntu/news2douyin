@@ -38,6 +38,61 @@ def archive(app, client, monkeypatch, caption='商务部2025年测试公告', te
         return row.latest_version_id, data
 
 
+def test_attachment_reparse_uses_archived_bytes_and_preserves_failed_version(tmp_path, monkeypatch):
+    from datetime import timedelta
+    from news2douyin.policy_sources import service
+    from news2douyin.trade_discovery import ingress
+
+    app, client = app_client(tmp_path, monkeypatch)
+    worker = app.state.policy_source_worker
+    attachment = 'https://www.mofcom.gov.cn/attach/test.pdf'
+    raw = b'%PDF-fixture for controlled text extraction'
+    text = '出口许可证的适用商品包括下列物项。'
+    monkeypatch.setattr(fetch, 'read_notice', lambda *_: fetch.Capture(
+        NOTICE, '商务部公告', TEXT, 'text/html', TEXT.encode(),
+        attachments=(fetch.Entry(attachment, '出口商品目录'),)))
+    monkeypatch.setattr(fetch, '_fetch', lambda *_args, **_kwargs: (attachment, 'application/pdf', raw))
+    monkeypatch.setattr(fetch, '_pdf', lambda data: ('', '待安装 PDF 解析组件'))
+    service.queue_notice(app.state.engine, NOTICE)
+    assert worker.step(NOW) and worker.step(NOW)
+    with Session(app.state.engine) as session:
+        doc = session.exec(select(PolicySourceDocument).where(PolicySourceDocument.kind == 'attachment')).one()
+        doc_id, first_id = doc.key, doc.latest_version_id
+        assert [item.kind for item in map(ingress.snapshot, ingress.after(session))] == ['policy_notice']
+    route = PAGE + '/versions/' + first_id
+    assert '用归档原件重新解析' in client.get(route).text
+    def no_network(*args, **kwargs):
+        raise AssertionError('local repair attempted a network request')
+
+    def extract(data):
+        assert data == raw
+        return text, ''
+
+    monkeypatch.setattr(fetch, '_fetch', no_network)
+    monkeypatch.setattr(fetch, '_pdf', extract)
+    def retry():
+        return client.post(route+'/reparse', follow_redirects=False)
+    assert retry().status_code == retry().status_code == 303
+    assert '已排队解析归档原件' in client.get(route).text
+    assert worker.step(NOW + timedelta(days=1))
+    assert not worker.step(NOW + timedelta(days=1))
+    with Session(app.state.engine) as session:
+        new, old = service.list_versions(session, doc_id, brief=False)
+        assert old['id'] == first_id and not old['body'] and old['extraction_error']
+        assert old['fetched_at'] < new['fetched_at']
+        assert new['sha256'] == old['sha256'] == sha256(raw).hexdigest()
+        assert new['revision'] == 2 and new['body'] == text
+        assert new['parent_version_id'] == old['parent_version_id']
+        created = [item for item in map(ingress.snapshot, ingress.after(session)) if item.kind == 'policy_attachment']
+        assert len(created) == 1 and created[0].version == new['id']
+        assert created[0].observed_at == '2025-11-04T10:00:00Z'
+    assert retry().headers['location'] == PAGE+'/versions/'+new['id']+'#text-heading'
+    assert not worker.step()
+    assert text in client.get(PAGE+'/versions/'+new['id']).text
+    assert '查看附件最新版本' in client.get(route).text
+    assert client.get(route+'/download').content == raw
+
+
 def test_policy_archive_bound_files_reviews_and_stable_matter(tmp_path, monkeypatch):
     app, client = app_client(tmp_path, monkeypatch)
     sources = client.get(PAGE)

@@ -7,6 +7,7 @@ from news2douyin.desk.models import Watch
 from news2douyin.policy_sources.models import PolicySourceDocument, PolicySourceVersion
 from news2douyin.storage.db import create_schema, make_engine
 from news2douyin.trade_needs import service as needs
+from news2douyin.trade_observations import MonthlyQuery
 from news2douyin.trade_review import service
 
 from test_postgres_integration import postgres_url  # noqa: F401
@@ -78,3 +79,62 @@ def test_archive_revision_at_cutoff_is_only_available_after_it(database, monkeyp
         assert [row['version'] for row in boundary['evidence']] == [old]
         assert [row['version'] for row in latest['evidence']] == [correction]
         assert boundary['snapshot_id'] != latest['snapshot_id']
+
+
+def test_weekly_registration_and_edit_follow_exclusive_evidence_cutoff(database, monkeypatch):
+    start = '2026-05-31T16:00:00+00:00'
+    end = '2026-06-07T16:00:00+00:00'
+    following = '2026-06-14T16:00:00+00:00'
+    last = '2026-06-21T16:00:00+00:00'
+    with Session(database) as session:
+        monkeypatch.setattr(needs, '_stamp', lambda: start)
+        needs.save_matter(session, 'matter:example', '登记原题', source_url='https://example.org/original')
+        session.commit()
+        monkeypatch.setattr(needs, '_stamp', lambda: end)
+        needs.save_matter(session, 'matter:example', '修正题目', source_url='https://example.org/correction')
+        session.commit()
+        before, = service.packets_for_week(session, start, end)
+        after, = service.packets_for_week(session, end, following)
+        assert (before['matter']['title'], before['evidence'][0]['url']) == ('登记原题', 'https://example.org/original')
+        assert (after['matter']['title'], after['evidence'][0]['url']) == ('修正题目', 'https://example.org/correction')
+        assert service._instant(after['evidence'][0]['observed_at']) == service._instant(end)
+        assert after['snapshot_id'] != before['snapshot_id']
+        monkeypatch.setattr(needs, '_stamp', lambda: following)
+        needs.save_matter(session, 'matter:example', '修正题目', source_url='https://example.org/correction')
+        session.commit()
+        assert not service.packets_for_week(session, following, last)
+
+
+def test_weekly_pending_demand_is_cited_once_and_backfill_does_not_compete(database, monkeypatch):
+    from news2douyin.export_weekly import edition
+    from news2douyin.trade_review.models import TradeMatterFocus
+
+    first = '2026-05-20T00:00:00+00:00'
+    start = '2026-05-31T16:00:00+00:00'
+    end = '2026-06-07T16:00:00+00:00'
+    next_end = '2026-06-14T16:00:00+00:00'
+    rice = MonthlyQuery('trade_value', 156, 392, 'X', 'H6', '1006', '202605')
+    with Session(database) as session:
+        monkeypatch.setattr(needs, '_stamp', lambda: first)
+        needs.save_matter(session, 'matter:rice', '稻米', source_url='https://example.org/rice')
+        needs.save_matter(session, 'matter:linked', '仅关联焦点')
+        session.add(Watch(key='focus-t', name='测试焦点', kind='事件', scope='贸易'))
+        session.commit()
+        monkeypatch.setattr(needs, '_stamp', lambda: start)
+        needs.replace_subscriptions(session, 'manual:rice', 'matter:rice', [rice])
+        session.commit()
+        monkeypatch.setattr(needs, '_stamp', lambda: '2026-06-05T10:00:00+00:00')
+        needs.save_matter(session, 'weekly:migrated', '历史周报迁入')
+        needs.replace_subscriptions(session, 'weekly:old-watch', 'weekly:migrated', [rice])
+        session.add(TradeMatterFocus(matter_id='matter:linked', focus_id='focus-t', active=True,
+                                     linked_at=needs._stamp(), updated_at=needs._stamp()))
+        session.commit()
+        frozen = edition.compose(session, '2026-06-01', lambda: None)
+        assert [row['matter']['id'] for row in frozen['studies']] == ['matter:rice', 'matter:linked']
+        assert not frozen['studies'][0]['observations']
+        assert '202605 · UN Comtrade · 出口金额（USD） · H6 / HS 1006' in edition.markdown(frozen, 1)
+        assert service.packets_for_week(session, start, end, limit=1) == frozen['studies'][:1]
+        monkeypatch.setattr(needs, '_stamp', lambda: end)
+        needs.replace_subscriptions(session, 'manual:rice', 'matter:rice', [rice])
+        session.commit()
+        assert not service.packets_for_week(session, end, next_end)

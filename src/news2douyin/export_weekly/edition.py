@@ -18,7 +18,8 @@ from ..trade_discovery.legacy import CHANNELS, CHINA, RULES, is_indirect, label_
 from ..world_radar.models import WorldProgress, WorldStorySource
 from .models import ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition
 from .needs import weekly_matter
-from .trade import amount_label, amount_value, coverage_reason, format_amount, market_label, months, waiting_status
+from .trade import (amount_label, amount_value, checked_reading, coverage_reason, format_amount,
+                    market_label, months, pending_scope_reading, scope_error, waiting_status)
 
 def monday(day):
     return day - timedelta(days=day.weekday())
@@ -171,19 +172,25 @@ def compose(session, week, checkpoint):
     for w, selection in known:
         checkpoint()
         info = watch_info(w, selection)
+        problem = scope_error(w, selection)
+        if problem:
+            if not w.stopped or w.stopped >= stamp(end):
+                pending = pending_scope_reading(w, selection, problem)
+                waiting.append(dict(**info, baseline=pending['baseline'], target=pending['target'], checked=''))
+            continue
         readings = session.exec(select(ExportReading).where(ExportReading.watch == w.key,
             ExportReading.observed < stamp(end)).order_by(ExportReading.version.desc()).limit(2)).all()
-        current = loads(readings[0].payload, {}) if readings else {}
+        current = checked_reading(loads(readings[0].payload, {}), selection) if readings else {}
         if amount_value(current.get('target')) is None and (not w.stopped or w.stopped >= stamp(end)):
             pending = dict(**info, baseline=current.get('baseline'), checked=readings[0].observed if readings else '')
             if current.get('target', {}).get('coverage_detail'):
                 pending['target'] = current['target']
             waiting.append(pending)
-        prior = loads(readings[1].payload, {}) if len(readings)>1 else {}
+        prior = checked_reading(loads(readings[1].payload, {}), selection) if len(readings)>1 else {}
         has_data = any(amount_value(snapshot.get(k)) is not None for snapshot in (current, prior) for k in ('baseline', 'target'))
         if readings and readings[0].observed >= stamp(start) and (has_data or current.get('share') or prior.get('share')):
             updates.append(dict(**info, data=current, version=readings[0].version, observed=readings[0].observed,
-                prior=loads(readings[1].payload, {}) if len(readings)>1 else None))
+                prior=prior or None))
     scans = session.exec(select(func.count()).select_from(PolicyScan).where(PolicyScan.day >= week,
         PolicyScan.day <= last, PolicyScan.state == 'ready')).one()
     issue = dict(week=week, end=last, items=items, updates=updates, waiting=waiting, policy_days=scans)

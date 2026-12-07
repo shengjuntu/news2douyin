@@ -101,6 +101,8 @@ class PolicySourceWorker:
                     payload = fetch.index(source)
                 elif job.kind == 'notice':
                     payload = fetch.read_notice(source,job.url)
+                elif job.kind == 'reparse':
+                    payload = service.parse_archived(self.engine,self.root,job.key)
                 else:
                     payload = fetch.read_attachment(source,job.url,job.creation_title)
             except (ValueError,UnicodeError,OSError) as exc:
@@ -122,22 +124,28 @@ class PolicySourceWorker:
             current = session.get(PolicySourceJob,job.key)
             current.updated_at = service.at(now)
             if not error:
+                current.state,current.error,current.retry_at='ready','',0
                 if job.kind=='index':
                     service.commit_index(session,job,payload,source,now)
+                elif job.kind=='reparse':
+                    doc = session.get(PolicySourceDocument,job.document_id)
+                    if doc and doc.latest_version_id == job.key:
+                        service.commit_capture(session,job,payload,self.root,source,now)
+                        if doc.latest_version_id == job.key:
+                            current.error = payload.extraction_error
                 else:
                     service.commit_capture(session,job,payload,self.root,source,now)
-                current.state,current.error,current.retry_at='ready','',0
             elif interrupted:
                 current.state,current.retry_at = 'queued',0
             else:
                 current.attempts+=1
-                current.state = 'failed' if current.attempts>=MAX_ATTEMPTS else 'retry'
+                current.state = 'failed' if job.kind=='reparse' or current.attempts>=MAX_ATTEMPTS else 'retry'
                 current.error,current.retry_at = error,now.timestamp() + min(3600,120*2**(current.attempts-1))
                 if job.kind=='index':
                     state = session.get(PolicySourceRun,source.key) or PolicySourceRun(source_key=source.key)
                     state.checked_at,state.error=service.at(now),error
                     session.add(state)
-                else:
+                elif job.kind!='reparse':
                     doc = session.get(PolicySourceDocument,job.document_id)
                     if doc:
                         doc.state= 'ready' if doc.latest_version_id else current.state

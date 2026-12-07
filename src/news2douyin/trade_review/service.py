@@ -17,7 +17,8 @@ from ..storage.articles import lock_news
 from ..trade_discovery import ingress
 from ..trade_discovery.ingress_models import DiscoveryInput
 from ..trade_discovery.models import TradeDiscoveryCandidate, TradeDiscoveryDecision
-from ..trade_needs.models import TradeResearchMatter
+from ..trade_needs.models import TradeDataNeed, TradeResearchMatter, TradeSubscriptionPeriod
+from ..trade_observations import CUSTOMS_SCOPE_PENDING, customs_scope_pending
 from . import observations
 from .models import TradeMatterFocus, TradeMatterHeader, TradeReviewPacket
 
@@ -209,6 +210,33 @@ def _official(session, matter_id, url, cutoff, notice_ids, evidence):
     return relations
 
 
+def _open_at(period, cutoff):
+    boundary = _stamp(cutoff)
+    return and_(period.started_at < boundary,
+                period.ended_at.is_(None) | (period.ended_at >= boundary))
+
+
+def _pending_readings(session, matter_id, cutoff, readings):
+    period = TradeSubscriptionPeriod
+    stmt = (select(TradeDataNeed.query).join(period, period.need_id == TradeDataNeed.key)
+            .where(period.matter_id == matter_id, ~period.owner.startswith('weekly:'), _open_at(period, cutoff))
+            .group_by(TradeDataNeed.key, TradeDataNeed.query)
+            .order_by(func.max(period.started_at).desc(), TradeDataNeed.key))
+    if readings:
+        stmt = stmt.where(TradeDataNeed.key.not_in([point['need_id'] for point in readings]))
+    queries = [json.loads(row) for row in session.exec(stmt.limit(4))]
+    gaps = []
+    for q in queries[:3]:
+        metric = '进口份额' if q['metric'] == 'import_share' else {'X': '出口金额', 'M': '进口金额'}[q['flow_code']]
+        source = '中国海关' if q['source'] == 'gacc' else 'UN Comtrade'
+        currency = q.get('currency') or ('USD' if q['metric'] == 'trade_value' else '%')
+        gaps.append(f"已登记观测，本版暂无读数 · {q['period']} · {source} · {metric}（{currency}） · "
+                    f"{q['classification_code']} / HS {q['cmd_code']} · 报告方 {q['reporter_code']} / 伙伴 {q['partner_code']}。")
+    if len(queries) > 3:
+        gaps.append('另有待核观测，可在事项的数据需求中查看。')
+    return gaps
+
+
 def build_packet(session, matter_id, *, as_of=None):
     cutoff = _instant(as_of)
     matter = session.get(TradeResearchMatter, matter_id)
@@ -225,12 +253,26 @@ def build_packet(session, matter_id, *, as_of=None):
     url = _external(header.source_url if header else earliest.get('url', ''))
     relations = _official(session, matter_id, url, cutoff, notice_ids, evidence)
     if url and not any(item['url'] == url for item in evidence.values()):
+        registered = session.exec(select(func.min(TradeMatterHeader.known_at)).where(
+            TradeMatterHeader.matter_id == matter_id, TradeMatterHeader.source_url == url,
+            TradeMatterHeader.known_at < _stamp(cutoff))).one()
         evidence['matter-link'] = dict(id='matter-link', label='研究事项登记的来源', kind='registered_link',
-            url=url, quote='', observed_at=matter.created_at, version='', sha256='', source_path='')
-    readings = observations.latest(session, matter_id, as_of=cutoff)
+            url=url, quote='', observed_at=registered or matter.updated_at, version='', sha256='', source_path='')
+    readings = []
+    missing_scope = False
+    for reading in observations.latest(session, matter_id, as_of=cutoff):
+        point = reading['payload']
+        if customs_scope_pending(point['query']['source'], point['coverage'], point['evidence'], point['value']):
+            missing_scope = True
+        else:
+            readings.append(reading)
     compare = observations.comparisons(readings)
     gaps = list(dict.fromkeys(gap for proposal in hypotheses for gap in proposal['gaps']))
-    if not any(point['payload'].get('value') is not None for point in readings):
+    if missing_scope:
+        gaps.append(CUSTOMS_SCOPE_PENDING)
+    pending = _pending_readings(session, matter_id, cutoff, readings)
+    gaps.extend(pending)
+    if not pending and not any(point['payload'].get('value') is not None for point in readings):
         gaps.append('尚无可引用的贸易观测值，请核对商品、市场、覆盖和统计月份。')
     payload = dict(packet_version=PACKET_VERSION, as_of=_stamp(cutoff),
         matter=dict(id=matter.key, title=title, source_url=url, note=note, created_at=matter.created_at),
@@ -269,9 +311,16 @@ def weekly_packet(session, matter_id, week, revision):
 def _in_week(session, stmt, time_field, start, end, limit):
     # V3/V4 store either ISO UTC offsets or "Z"; canonicalize the boundary
     # check before using records to declare them known in a week.
-    rows = session.exec(stmt.where(time_field >= _key_time(start),
-                    time_field < _key_time(end + timedelta(seconds=1)))
-                    .order_by(time_field.desc()).limit(limit))
+    if not (start.microsecond or end.microsecond):
+        ident = stmt.selected_columns[0]
+        last = func.max(time_field)
+        rows = session.exec(stmt.with_only_columns(ident, last).where(
+            time_field >= _key_time(start), time_field < _key_time(end)).group_by(ident)
+            .order_by(last.desc(), ident).limit(limit))
+    else:
+        rows = session.exec(stmt.where(time_field >= _key_time(start),
+                        time_field < _key_time(end + timedelta(seconds=1)))
+                        .order_by(time_field.desc()).limit(limit))
     return [(ident, instant) for ident, text in rows if (instant := moment(text)) and start <= instant < end]
 
 
@@ -280,20 +329,38 @@ def packets_for_week(session, start, end, *, limit=8):
     row_cap = limit * 25
     changed = {}
 
-    def offer(matter_id, instant):
+    def offer(matter_id, instant, *, navigation=False):
+        priority = (not navigation, instant)
         previous = changed.get(matter_id)
-        if previous is None or previous < instant:
-            changed[matter_id] = instant
+        if previous is None or previous < priority:
+            changed[matter_id] = priority
+
+    # Weekly watch registrations are also created by a historical backfill.
+    # Their actual evidence changes enter independently below.
+    matter = TradeResearchMatter
+    header = TradeMatterHeader
+    period = TradeSubscriptionPeriod
+    editorial = (
+        (select(matter.key, matter.created_at).where(~matter.key.startswith('weekly:')), matter.created_at),
+        (select(matter.key, matter.updated_at).where(~matter.key.startswith('weekly:'),
+             ~select(header.matter_id).where(header.matter_id == matter.key).exists()), matter.updated_at),
+        (select(header.matter_id, header.known_at).where(~header.matter_id.startswith('weekly:')), header.known_at),
+        (select(period.matter_id, period.started_at).where(~period.owner.startswith('weekly:'),
+            _open_at(period, end)), period.started_at),
+    )
+    for stmt, at in editorial:
+        for matter_id, instant in _in_week(session, stmt, at, start, end, row_cap):
+            offer(matter_id, instant)
 
     decision = TradeDiscoveryDecision
     checked = select(TradeDiscoveryCandidate.matter_id, decision.at).join(decision,
         decision.candidate_id == TradeDiscoveryCandidate.key).where(decision.decision.in_(('accept','reopen')))
-    for matter, instant in _in_week(session, checked, decision.at, start, end, row_cap):
-        offer(matter, instant)
+    for matter_id, instant in _in_week(session, checked, decision.at, start, end, row_cap):
+        offer(matter_id, instant)
     association = TradeMatterFocus
     linked = select(association.matter_id, association.updated_at)
-    for matter, instant in _in_week(session, linked, association.updated_at, start, end, row_cap):
-        offer(matter, instant)
+    for matter_id, instant in _in_week(session, linked, association.updated_at, start, end, row_cap):
+        offer(matter_id, instant, navigation=True)
     for item in observations.changes(session, start, end, limit=row_cap):
         matter_id, value = item if isinstance(item, (tuple,list)) else (item,end)
         offer(matter_id, _instant(value))
@@ -301,7 +368,6 @@ def packets_for_week(session, start, end, *, limit=8):
     review = PolicyGoodsReview
     relation = PolicyGoodsRelation
     notices = PolicySourceDocument
-    matter = TradeResearchMatter
     policy = (select(matter.key, review.reviewed_at).join(notices, notices.url == matter.source_url)
         .join(relation, relation.notice_id == notices.notice_id).join(review, review.relation_id == relation.id)
         .where(matter.key.startswith('policy:'), notices.kind == 'notice'))
@@ -313,7 +379,9 @@ def packets_for_week(session, start, end, *, limit=8):
     for matter_id, instant in _in_week(session, revisions, PolicySourceVersion.fetched_at, start, end, row_cap):
         offer(matter_id, instant)
     result = []
-    for matter_id in sorted(changed, key=lambda ident: (changed[ident], ident), reverse=True)[:limit]:
+    for matter_id in sorted(changed, key=lambda ident: (changed[ident], ident), reverse=True):
+        if len(result) >= limit:
+            break
         packet = build_packet(session, matter_id, as_of=end)
         if packet:
             result.append(packet)

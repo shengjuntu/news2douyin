@@ -1,11 +1,18 @@
 """Turn shared observations into the weekly snapshot's presentation fields."""
 from datetime import date, timedelta
 from functools import lru_cache
+from importlib.resources import files
+import json
 
 from fastapi import HTTPException
+from sqlalchemy import literal, or_
+from sqlmodel import select
 
 from ..server.countries import directory_context
-from ..trade_observations import CUSTOMS, SOURCE, MonthlyQuery, TradeObservations, areas, valid_commodity
+from ..trade_needs.models import TradeSubscriptionPeriod
+from .models import ExportWatch, ExportWatchSource
+from ..trade_observations import (CUSTOMS, CUSTOMS_SCOPE_PENDING, SOURCE, MonthlyQuery, TradeObservations,
+                                  areas, customs_scope_pending, month_bounds, valid_commodity)
 
 
 AMOUNT_SERIES = {
@@ -22,6 +29,24 @@ def amount_label(source, currency):
 
 def amount_value(point):
     return point.get('amount', point.get('usd')) if point else None
+
+
+def checked_reading(reading, selection):
+    """Project a stored watch reading for current use, preserving the archived edition."""
+    if not selection or not reading:
+        return reading
+    result = dict(reading)
+    for name in ('baseline', 'target'):
+        point = reading.get(name)
+        if not point:
+            continue
+        coverage = point.get('coverage_detail') or {}
+        if customs_scope_pending(selection.source, coverage, point.get('evidence') or {}, amount_value(point)):
+            result[name] = dict(period=point['period'], amount=None, currency=selection.currency,
+                                coverage='scope_mismatch', coverage_detail=dict(
+                                    publication=coverage.get('publication', 'unknown'), local='unknown',
+                                    record='unknown', reason=CUSTOMS_SCOPE_PENDING))
+    return result
 
 
 def format_amount(point):
@@ -55,6 +80,57 @@ def months(effective):
     return (first - timedelta(days=1)).strftime('%Y%m'), after.strftime('%Y%m')
 
 
+@lru_cache(maxsize=1)
+def _customs_destinations():
+    data = files('news2douyin.server').joinpath('data/gacc-destinations-v1.json')
+    catalog = json.loads(data.read_text(encoding='utf-8'))
+    if (catalog['source'], catalog['role']) != (CUSTOMS, 'export_destination'):
+        raise ValueError('中国海关出口目的地代码表的来源或角色不符')
+    return catalog['editions']
+
+
+def customs_destination(market, period, supplied=None):
+    month_bounds(period)
+    matches = [edition['destinations'][market] for edition in _customs_destinations()
+               if edition['from'] <= period and (not edition['to'] or period <= edition['to'])
+               and market in edition['destinations']]
+    if len(matches) != 1:
+        raise ValueError(f'{market_label(market)}在 {period} 缺少唯一已核的海关出口目的地代码')
+    code = matches[0]
+    if supplied is not None and supplied != code:
+        raise ValueError(f'登记的海关代码 {supplied or "（空）"} 与{market_label(market)}不符，应为 {code}，请重新登记观察')
+    return code
+
+
+def resolve_customs_partner(market, effective, supplied=None):
+    before, target = months(effective)
+    code = customs_destination(market, target, supplied)
+    if customs_destination(market, before) != code:
+        raise ValueError('基线月与目标月的海关目的地编码不同，需分期核对')
+    return code
+
+
+def scope_error(watch, selection):
+    if selection is None:
+        return ''
+    try:
+        if getattr(selection, 'source', CUSTOMS) != CUSTOMS:
+            raise ValueError('观察的金额来源需要重新核对')
+        resolve_customs_partner(watch.market, watch.effective, selection.partner_code or '')
+    except ValueError as exc:
+        return str(exc)
+    return ''
+
+
+def invalid_watch_keys(session, matter_id=None):
+    rows = select(ExportWatch, ExportWatchSource).join(
+        ExportWatchSource, ExportWatchSource.watch == ExportWatch.key)
+    if matter_id is not None:
+        owners = select(TradeSubscriptionPeriod.owner).where(TradeSubscriptionPeriod.matter_id == matter_id)
+        rows = rows.where(or_(ExportWatch.matter == matter_id, (literal('weekly:') + ExportWatch.key).in_(owners)))
+    return {watch.key for watch, selection in session.exec(rows) if scope_error(watch, selection)}
+
+
 def metadata(observation):
     return {key: observation[key] for key in ('contract_version','query','evidence','path','params')} | {
         'coverage_detail': observation['coverage']}
@@ -69,12 +145,19 @@ def pending_amount(period, selection, coverage, reason=''):
     return dict(point, amount=None, currency=selection.currency)
 
 
+def pending_scope_reading(watch, selection, reason):
+    baseline, target = months(watch.effective)
+    return dict(baseline=pending_amount(baseline, selection, 'scope_mismatch', reason),
+                target=pending_amount(target, selection, 'scope_mismatch', reason), share=None)
+
+
 def value_query(watch, period, selection):
     if not selection:
         return MonthlyQuery.from_regions('trade_value', 'cn', watch.market, 'X', watch.classification, watch.hs, period)
     if not valid_commodity(CUSTOMS, watch.classification, watch.hs, period):
         return None
-    return MonthlyQuery('trade_value', 156, int(selection.partner_code), 'X', watch.classification, watch.hs,
+    partner = customs_destination(watch.market, period, selection.partner_code)
+    return MonthlyQuery('trade_value', 156, int(partner), 'X', watch.classification, watch.hs,
                         period, CUSTOMS, selection.currency)
 
 
@@ -104,7 +187,7 @@ def share_query(watch, period, selection):
 
 def need_queries(watch, selection):
     """Compile the same observations as the worker, without a network call."""
-    if watch.market not in markets():
+    if watch.market not in markets() or scope_error(watch, selection):
         return ()
     try:
         baseline, target = months(watch.effective)
@@ -139,6 +222,9 @@ def trade_share(client, watch, period, selection):
 def read(watch, today, selection=None):
     if watch.market not in markets():
         raise ValueError('此观察的目的市场需要重新登记并核对统计口径')
+    problem = scope_error(watch, selection)
+    if problem:
+        return pending_scope_reading(watch, selection, problem)
     client = TradeObservations()
     baseline, target = months(watch.effective)
     last_closed = (today.replace(day=1) - timedelta(days=1)).strftime('%Y%m')

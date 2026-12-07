@@ -8,13 +8,14 @@ import json
 from math import isfinite
 
 from fastapi import HTTPException
-from sqlalchemy import func, literal, union_all
+from sqlalchemy import case, func, literal, or_, union_all
 from sqlmodel import Session, select
 
+from ..export_weekly import trade
 from ..export_weekly.models import ExportReading, ExportWatch
 from ..storage.articles import lock_news
-from ..trade_needs.models import TradeDataNeed, TradeResearchMatter, TradeSubscription
-from ..trade_needs.service import need_key
+from ..trade_needs.models import TradeDataNeed, TradeResearchMatter, TradeSubscription, TradeSubscriptionPeriod
+from ..trade_needs.service import LOCK_NAME, need_key
 from ..trade_observations import MonthlyQuery, TradeObservations, validate_monthly
 from .observation_models import TradeObservationVersion
 
@@ -70,19 +71,9 @@ def _native_snapshot(row):
                 fingerprint=row.fingerprint, origin='ledger', payload=json.loads(row.payload))
 
 
-def _associated(matter_id, *, active=False, as_of=None):
-    stmt = select(TradeSubscription.need_id).where(TradeSubscription.matter_id == matter_id)
-    if active:
-        stmt = stmt.where(TradeSubscription.active.is_(True))
-    if as_of is not None:
-        stmt = stmt.where(TradeSubscription.created_at < _instant(as_of).isoformat())
-    return stmt
-
-
 def _active_requests(matter_id):
-    if matter_id is not None:
-        return _associated(matter_id, active=True)
-    return select(TradeSubscription.need_id).where(TradeSubscription.active.is_(True))
+    stmt = select(TradeSubscription.need_id).where(TradeSubscription.active.is_(True))
+    return stmt.where(TradeSubscription.matter_id == matter_id) if matter_id is not None else stmt
 
 
 def requests(session, matter_id, *, need_id='', limit=120):
@@ -95,7 +86,7 @@ def requests(session, matter_id, *, need_id='', limit=120):
 
 def record(session, matter_id, need_id, response, *, observed_at):
     """Append one change to a shared request; the caller owns the write transaction."""
-    lock_news(session, f'trade-observation/{need_id}')
+    lock_news(session, LOCK_NAME)
     pending = requests(session, matter_id, need_id=need_id, limit=1)
     if not pending:
         raise LookupError('研究事项没有这项有效的统计需求')
@@ -178,18 +169,52 @@ def _read_remote(engine, matter_id, pending, client_factory, clock, before_recor
     return report
 
 
-def _week_watch_keys(session, matter_id, as_of):
-    stmt = select(TradeSubscription.owner).where(TradeSubscription.matter_id == matter_id,
-                                                 TradeSubscription.owner.startswith('weekly:'))
-    if as_of is not None:
-        stmt = stmt.where(TradeSubscription.created_at < _instant(as_of).isoformat())
-    registered = {owner.removeprefix('weekly:') for owner in session.exec(stmt)}
-    # Shared watches may already carry the canonical research-matter key in the writer.
-    direct_watches = select(ExportWatch.key).where(ExportWatch.matter == matter_id)
-    if as_of is not None:
-        direct_watches = direct_watches.where(ExportWatch.created < _old_bound(as_of))
-    direct = set(session.exec(direct_watches))
-    return registered | direct
+def _periods(invalid_watches, matter_id=None):
+    period = TradeSubscriptionPeriod
+    stmt = select(period.owner, period.need_id, period.matter_id, period.started_at, period.ended_at)
+    if matter_id is not None:
+        stmt = stmt.where(period.matter_id == matter_id)
+    if invalid_watches:
+        stmt = stmt.where(period.owner.not_in(['weekly:' + key for key in invalid_watches]))
+    return stmt.subquery()
+
+
+def _legacy_stamp(column):
+    # ExportWatch and ExportReading use UTC seconds ending in Z. All interval
+    # comparisons use UTC microseconds with +00:00, including at day boundaries.
+    return func.substr(column, 1, 19) + literal('.000000+00:00')
+
+
+def _watch_links(periods, invalid_watches, matter_id=None):
+    links = select(periods.c.matter_id, func.substr(periods.c.owner, 8).label('watch_id'),
+                   periods.c.need_id, periods.c.started_at, periods.c.ended_at).where(
+                       periods.c.owner.startswith('weekly:'))
+    # Directly linked watches can predate the subscription registry. Their
+    # legacy access ends when explicit ownership begins, including reassignment.
+    watch, matter, sub = ExportWatch, TradeResearchMatter, TradeSubscription
+    enrolled_at = case((func.substr(sub.created_at, 20, 1) == '.', sub.created_at),
+                       else_=_legacy_stamp(sub.created_at))
+    entries = (select(sub.owner, func.min(enrolled_at).label('first'))
+               .where(sub.owner.startswith('weekly:')).group_by(sub.owner).subquery())
+    created = case((func.substr(matter.created_at, 20, 1) == '.', matter.created_at),
+                   else_=_legacy_stamp(matter.created_at))
+    opened = _legacy_stamp(watch.created)
+    start = case((opened > created, opened), else_=created)
+    stopped = case((watch.stopped != '', _legacy_stamp(watch.stopped)), else_=None)
+    end = case((stopped.is_(None), entries.c.first), (entries.c.first < stopped, entries.c.first), else_=stopped)
+    direct = (select(matter.key, watch.key, literal(None), start, end)
+              .join(watch, watch.matter == matter.key)
+              .outerjoin(entries, entries.c.owner == literal('weekly:') + watch.key)
+              .where(_before_close(start, end)))
+    if matter_id is not None:
+        direct = direct.where(matter.key == matter_id)
+    if invalid_watches:
+        direct = direct.where(watch.key.not_in(invalid_watches))
+    return union_all(links, direct).subquery()
+
+
+def _before_close(clock, ended_at):
+    return or_(ended_at.is_(None), clock < ended_at)
 
 
 def _weekly_payload(point, name):
@@ -214,22 +239,22 @@ def _weekly_payload(point, name):
         return None
 
 
-def _weekly_snapshots(session, matter_id, as_of, limit):
-    watch_keys = _week_watch_keys(session, matter_id, as_of)
-    if not watch_keys:
-        return []
-    numbered = (select(ExportReading.watch, ExportReading.version,
-                      func.row_number().over(partition_by=ExportReading.watch,
-                      order_by=(ExportReading.observed.desc(), ExportReading.version.desc())).label('rank'))
-                .where(ExportReading.watch.in_(watch_keys)))
+def _weekly_snapshots(session, links, as_of, limit):
+    clock = _legacy_stamp(ExportReading.observed)
+    numbered = (select(ExportReading.watch, ExportReading.version, links.c.need_id,
+                       func.row_number().over(partition_by=(ExportReading.watch, links.c.need_id),
+                           order_by=(ExportReading.observed.desc(), ExportReading.version.desc())).label('rank'))
+                .join(links, links.c.watch_id == ExportReading.watch)
+                .where(_before_close(clock, links.c.ended_at)))
     if as_of is not None:
-        numbered = numbered.where(ExportReading.observed < _old_bound(as_of))
+        numbered = numbered.where(ExportReading.observed < _old_bound(as_of), links.c.started_at < _stamp(as_of))
     ranked = numbered.subquery()
-    stmt = (select(ExportReading).join(ranked, (ranked.c.watch == ExportReading.watch)
+    stmt = (select(ExportReading, ranked.c.need_id).join(ranked, (ranked.c.watch == ExportReading.watch)
                                                   & (ranked.c.version == ExportReading.version))
-            .where(ranked.c.rank == 1).order_by(ExportReading.observed.desc(), ExportReading.watch).limit(limit))
+            .where(ranked.c.rank == 1).order_by(ExportReading.observed.desc(), ExportReading.watch, ranked.c.need_id)
+            .limit(limit * 4))
     result = []
-    for row in session.exec(stmt):
+    for row, allowed_need in session.exec(stmt):
         reading = json.loads(row.payload)
         for name in ('baseline', 'target', 'share', 'share_pending'):
             if name == 'share_pending' and reading.get('share'):
@@ -240,6 +265,8 @@ def _weekly_snapshots(session, matter_id, as_of, limit):
                     key = need_key(payload['query'])
                 except ValueError:
                     continue
+                if allowed_need is not None and key != allowed_need:
+                    continue
                 result.append(dict(need_id=key, version=row.version,
                                    observed_at=_stamp(row.observed), origin='weekly', watch_id=row.watch,
                                    fingerprint=_signature(payload), payload=payload))
@@ -248,10 +275,18 @@ def _weekly_snapshots(session, matter_id, as_of, limit):
 
 def latest(session, matter_id, *, as_of=None, limit=120):
     """Latest known vintage of each associated statistical cell at an exclusive cutoff."""
+    invalid = trade.invalid_watch_keys(session, matter_id)
+    periods = _periods(invalid, matter_id)
+    # Opening a subscription also grants the latest already-held vintage. The
+    # exclusive close caps that grant permanently until the next subscription.
+    has_access = select(periods.c.need_id).where(periods.c.need_id == TradeObservationVersion.need_id,
+                       _before_close(TradeObservationVersion.observed_at, periods.c.ended_at))
+    if as_of is not None:
+        has_access = has_access.where(periods.c.started_at < _stamp(as_of))
     numbered = (select(TradeObservationVersion.need_id, TradeObservationVersion.version,
                       func.row_number().over(partition_by=TradeObservationVersion.need_id,
                       order_by=TradeObservationVersion.version.desc()).label('rank'))
-                .where(TradeObservationVersion.need_id.in_(_associated(matter_id, as_of=as_of))))
+                .where(has_access.exists()))
     if as_of is not None:
         numbered = numbered.where(TradeObservationVersion.observed_at < _stamp(as_of))
     ranked = numbered.subquery()
@@ -260,7 +295,7 @@ def latest(session, matter_id, *, as_of=None, limit=120):
             .where(ranked.c.rank == 1)
             .order_by(TradeObservationVersion.observed_at.desc(), TradeObservationVersion.need_id).limit(limit))
     points = [_native_snapshot(row) for row in session.exec(stmt)]
-    points.extend(_weekly_snapshots(session, matter_id, as_of, limit))
+    points.extend(_weekly_snapshots(session, _watch_links(periods, invalid, matter_id), as_of, limit))
     points.sort(key=lambda point: (point['observed_at'], point['origin'] == 'ledger',
                                   point['version'], point['need_id'], point.get('watch_id', '')), reverse=True)
     unique = {}
@@ -275,26 +310,25 @@ def changes(session, start, end, limit=40):
     """Find matters given a new observation or access to an existing vintage."""
     lower, upper = _stamp(start), _stamp(end)
     old_lower, old_upper = _old_bound(start), _old_bound(end)
-    link_lower, link_upper = _instant(start).isoformat(), _instant(end).isoformat()
-    native = (select(TradeSubscription.matter_id.label('matter_id'), TradeObservationVersion.observed_at.label('clock'))
-              .join(TradeObservationVersion, TradeObservationVersion.need_id == TradeSubscription.need_id)
-              .where(TradeSubscription.created_at < link_upper,
-                     TradeObservationVersion.observed_at >= lower, TradeObservationVersion.observed_at < upper))
-    weekly = (select(TradeSubscription.matter_id, ExportReading.observed)
-              .join(ExportReading, TradeSubscription.owner == literal('weekly:') + ExportReading.watch)
-              .where(TradeSubscription.created_at < link_upper, ExportReading.observed >= old_lower,
-                     ExportReading.observed < old_upper))
-    shared = (select(TradeResearchMatter.key, ExportReading.observed)
-              .join(ExportWatch, ExportWatch.matter == TradeResearchMatter.key)
-              .join(ExportReading, ExportReading.watch == ExportWatch.key)
-              .where(TradeResearchMatter.created_at < link_upper, ExportReading.observed >= old_lower,
-                     ExportReading.observed < old_upper))
-    acquired = (select(TradeObservationVersion.need_id)
-                .where(TradeObservationVersion.need_id == TradeSubscription.need_id,
-                       TradeObservationVersion.observed_at < upper).exists())
-    new_link = select(TradeSubscription.matter_id, TradeSubscription.created_at).where(
-        TradeSubscription.created_at >= link_lower, TradeSubscription.created_at < link_upper, acquired)
-    observations = union_all(native, weekly, shared, new_link).subquery()
+    invalid = trade.invalid_watch_keys(session)
+    periods = _periods(invalid)
+    point = TradeObservationVersion
+    native = (select(periods.c.matter_id, point.observed_at.label('clock'))
+              .join(point, point.need_id == periods.c.need_id)
+              .where(point.observed_at >= lower, point.observed_at < upper,
+                     periods.c.started_at <= point.observed_at, _before_close(point.observed_at, periods.c.ended_at)))
+    # Rejoining after a pause makes the current shared vintage visible again.
+    acquired = select(point.need_id).where(point.need_id == periods.c.need_id,
+                                          point.observed_at < periods.c.started_at).exists()
+    new_link = select(periods.c.matter_id, periods.c.started_at).where(
+        periods.c.started_at >= lower, periods.c.started_at < upper, ~periods.c.owner.startswith('weekly:'),
+        _before_close(periods.c.started_at, periods.c.ended_at), acquired)
+    links = _watch_links(periods, invalid)
+    clock = _legacy_stamp(ExportReading.observed)
+    weekly = (select(links.c.matter_id, clock).join(ExportReading, ExportReading.watch == links.c.watch_id)
+              .where(ExportReading.observed >= old_lower, ExportReading.observed < old_upper,
+                     links.c.started_at <= clock, _before_close(clock, links.c.ended_at)))
+    observations = union_all(native, weekly, new_link).subquery()
     last_change = func.max(observations.c.clock)
     stmt = (select(observations.c.matter_id, last_change).group_by(observations.c.matter_id)
             .order_by(last_change.desc(), observations.c.matter_id).limit(limit))

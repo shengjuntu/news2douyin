@@ -189,9 +189,11 @@ def init_db(engine, *, phase_callback=None) -> None:
                 raise RuntimeError('SQLite migration is incomplete; resume and verify migration before starting the service')
     with phase('database.schema'):
         create_schema(engine)
+    from ..export_weekly.needs import reconcile_customs_scopes
     from ..trade_needs.service import initialize as init_trade_needs
     with phase('database.trade_needs'):
         init_trade_needs(engine)
+        reconcile_customs_scopes(engine)
     from .index_safety import ensure_safe_text_indexes
     with phase('database.text_index_safety'):
         ensure_safe_text_indexes(engine)

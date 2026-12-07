@@ -11,6 +11,7 @@ from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlmodel import select
 
 from ..storage.articles import lock_news
+from ..policy_sources.fetch import attachment_text_quality
 from .contracts import Evidence, source_matter
 from .ingress_models import DiscoveryInput
 from .legacy import label_for
@@ -109,7 +110,7 @@ def _observed(value):
 
 def policy_evidence(document, row):
     attachment = document.kind == 'attachment'
-    if attachment and (not row.body or row.extraction_error):
+    if attachment and not attachment_text_quality(row.body, row.extraction_error):
         return None
     provider = {'mofcom': 'mofcom', 'gacc': 'gacc_official' if row.origin == 'official'
                 else 'gacc_republication'}.get(document.source_key, document.source_key)

@@ -16,7 +16,7 @@ from ..research import service as research
 from ..storage.utils import dumps
 from ..storage.articles import lock_news
 from ..storage.utils import loads
-from ..trade_observations import CUSTOMS, SOURCE, valid_commodity
+from ..trade_observations import CUSTOMS, CUSTOMS_SCOPE_PENDING, SOURCE, valid_commodity
 from .product_pages import trade_view_public_url
 from .research import call, same_origin
 
@@ -72,7 +72,19 @@ def register(app, engine, render):
                 ExportReading.watch.in_(keys)).group_by(ExportReading.watch).subquery()
             live = {r.watch: loads(r.payload,{}) for r in s.exec(select(ExportReading).join(last_version,
                 (ExportReading.watch == last_version.c.watch) & (ExportReading.version == last_version.c.n)))}
-            return render('export_weekly.html', active='workbench', path=PAGE, week=week, last=last, latest=current,
+            status_overrides = {}
+            for watch in watches[:100]:
+                selection = selections.get(watch.key)
+                problem = trade.scope_error(watch, selection)
+                if problem:
+                    status_overrides[watch.key] = '须重新登记出口目的市场'
+                    live[watch.key] = trade.pending_scope_reading(watch, selection, problem)
+                elif watch.key in live:
+                    live[watch.key] = trade.checked_reading(live[watch.key], selection)
+                    if any(trade.coverage_reason(live[watch.key].get(field) or {}) == CUSTOMS_SCOPE_PENDING
+                           for field in ('baseline', 'target')):
+                        status_overrides[watch.key] = '待复核海关原表汇总范围'
+            return render('export_weekly.html', status_overrides=status_overrides, active='workbench', path=PAGE, week=week, last=last, latest=current,
                 trade_public=trade_view_public_url(), job=s.get(ExportWeekJob,week), issue=loads(row.payload,{}) if row else None,
                 live=live, reviewed=row.reviewed if row else '', revision=row.revision if row else 0, published=row.published if row else '', markets=trade.markets(),
                 watches=watches[:100], has_more=len(watches)>100, selections=selections,
@@ -131,8 +143,10 @@ def register(app, engine, render):
             raise HTTPException(422, '请核对金额来源的税号、分类版本和目标月份。中国年度税目须对应目标月年份')
         settings = None
         if source == CUSTOMS:
-            if not gacc_partner_code or int(gacc_partner_code) == 0:
-                raise HTTPException(422, '请按海关导出条件填写三位伙伴代码')
+            try:
+                gacc_partner_code = trade.resolve_customs_partner(market, effective.isoformat(), gacc_partner_code or None)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from None
             if any((share_hs, share_classification, share_basis)) and (
                     not share_basis.strip() or not valid_commodity(SOURCE, share_classification, share_hs, target)):
                 raise HTTPException(422, '请填写已核对的份额 HS 编码、版本及映射依据')

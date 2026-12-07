@@ -10,6 +10,7 @@ from sqlmodel import Session
 from ..policy_goods import service as goods
 from ..policy_goods.candidates import RELATION_TYPES
 from ..policy_sources import service as sources
+from ..policy_sources.models import PolicySourceJob
 from ..storage.articles import lock_news
 from ..trade_needs import service as trade_needs
 from ..trade_needs.models import TradeResearchMatter
@@ -142,6 +143,8 @@ def register(app, engine, storage_root, render):
         with Session(engine) as session:
             item = _evidence(session, version_id)
             versions = sources.list_versions(session, item['document_id'])
+            job = session.get(PolicySourceJob, version_id) if item['kind'] == 'attachment' else None
+            reparse = dict(state=job.state, error=job.error) if job else None
             parent = _historical_notice_version(item)
             attachments = sources.list_artifacts(session, parent)
             notice_id = item.get('notice_id') or item['document_id']
@@ -158,6 +161,7 @@ def register(app, engine, storage_root, render):
         public = trade_view_public_url()
         return render('policy_evidence_version.html', active='workbench', path=PAGE, item=item, versions=versions,
                       attachments=attachments, rows=rows[offset:offset + RELATION_PAGE], confirmed=confirmed, parent=parent,
+                      reparse=reparse,
                       relation_types=RELATION_TYPES, code=code,
                       previous=urlencode({'code': code, 'offset': max(0, offset - RELATION_PAGE)}) if offset else '',
                       following=urlencode({'code': code, 'offset': offset + RELATION_PAGE})
@@ -165,6 +169,18 @@ def register(app, engine, storage_root, render):
                       statuses=RELATION_STATUS, verification=VERIFICATION, audit=audit, selected=selected,
                       can_verify=can_verify, catalogue=public + '/hs-catalog/' if public else '',
                       body=(item.get('body') or '')[:24000], truncated=len(item.get('body') or '') > 24000)
+
+    @app.post(PAGE + '/versions/{version_id}/reparse')
+    def reparse(request: Request, version_id: ArchiveKey):
+        same_origin(request)
+        try:
+            current = sources.queue_reparse(engine, version_id)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from None
+        except ValueError as exc:
+            raise _failure(exc, '请选择归档附件') from None
+        app.state.policy_source_worker.wake()
+        return RedirectResponse(f'{PAGE}/versions/{current}#text-heading', 303)
 
     @app.get(PAGE + '/versions/{version_id}/download')
     def download(version_id: ArchiveKey):

@@ -11,11 +11,11 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from ..digest.calendar import BEIJING
-from ..export_weekly.trade import AMOUNT_SERIES, CURRENCY_LABELS, markets
+from ..export_weekly.trade import AMOUNT_SERIES, CURRENCY_LABELS, customs_destination, markets
 from ..storage.utils import loads
 from ..trade_needs import service
 from ..trade_needs.models import TradeDataNeed, TradeResearchMatter, TradeSubscription
-from ..trade_observations import CUSTOMS, MonthlyQuery, validate_monthly
+from ..trade_observations import CUSTOMS, CUSTOMS_SCOPE_PENDING, MonthlyQuery, validate_monthly
 from .interop import trade_view_get, trade_view_settings
 from .product_pages import trade_view_public_url
 from .research import same_origin
@@ -52,6 +52,10 @@ def build_query(series, market, native_partner, metric, flow, classification, hs
     month = month.replace('-', '')
     source, currency = series.split('/')
     if source == CUSTOMS:
+        if market:
+            if flow != 'X':
+                raise ValueError('海关进口观察请清空目的市场，按原表填写原生伙伴码')
+            native_partner = customs_destination(market, month, native_partner or None)
         if not native_partner:
             raise ValueError('请填中国海关原表中的三位伙伴代码')
         return MonthlyQuery(metric, 156, int(native_partner), flow, classification, hs, month, source, currency)
@@ -95,10 +99,14 @@ def remote_status(need_id, expected_query):
             reading_data = validate_monthly(observation, MonthlyQuery(**expected_query))
         except (TypeError, ValueError):
             return {'label': 'TradeView 返回的观测口径不匹配'}
+        if reading_data['coverage'].get('reason') == CUSTOMS_SCOPE_PENDING:
+            state, reason = 'inapplicable', CUSTOMS_SCOPE_PENDING
         if reading_data['value'] is not None:
             unit = CURRENCY_LABELS.get(reading_data['unit'], '%')
             reading = f"{reading_data['value']:,.2f} {unit}"
             files = [item['file_id'] for item in reading_data['evidence']['files'][:8]]
+    elif expected_query.get('source') == CUSTOMS and state in ('ready', 'no_record'):
+        state, reason = 'inapplicable', CUSTOMS_SCOPE_PENDING
     return {'label': STATES[state], 'reason': reason if isinstance(reason, str) else '',
             'checked_at': display_check_time(result.get('checked_at')), 'reading': reading, 'files': files,
             'task_id': result.get('task_id') if type(result.get('task_id')) is int else None}

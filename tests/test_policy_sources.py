@@ -113,3 +113,38 @@ def test_worker_archives_versioned_notice_separately_from_attachment(tmp_path, m
         assert versions[0]['sha256'] == versions[2]['sha256']
         assert versions[0]['id'] != versions[2]['id']
         assert service.read_artifact(tmp_path, first)[0].read_bytes() == original
+
+
+def test_reacquiring_same_attachment_promotes_only_readable_improvements(tmp_path):
+    from dataclasses import replace
+    from datetime import timedelta
+    from news2douyin.policy_sources.models import PolicySourceVersion
+    from news2douyin.trade_discovery import ingress
+
+    engine = make_engine(f'sqlite:///{tmp_path}/attachment.db')
+    create_schema(engine)
+    source = SOURCES['mofcom']
+    raw = b'original'
+    failed = fetch.Capture(ATTACHMENT, '出口公告附件', '', 'text/plain', raw, extraction_error='解析失败')
+    partial = replace(failed, body='部分可读', extraction_error=fetch.TRUNCATED_TEXT)
+    complete = replace(failed, body='完整正文', extraction_error='')
+    with Session(engine) as session:
+        job = service._queue(session, source, 'attachment', ATTACHMENT, FROM_CLOCK)
+        session.flush()
+        service.commit_capture(session, job, failed, tmp_path, source, FROM_CLOCK)
+        session.flush()
+        first, = service.list_versions(session, job.document_id)
+        # 0.83.0 used only the file fingerprint for all parsed states.
+        session.get(PolicySourceVersion, first['id']).semantic_hash = first['sha256']
+        for days, capture in enumerate((partial, partial, complete, failed, partial, complete), 1):
+            service.commit_capture(session, job, capture, tmp_path, source, FROM_CLOCK + timedelta(days=days))
+            session.flush()
+        session.commit()
+        versions = service.list_versions(session, job.document_id, brief=False)
+        assert [entry['body'] for entry in versions] == ['完整正文', '部分可读', '']
+        assert versions[-1]['id'] == first['id']
+        assert len({entry['sha256'] for entry in versions}) == 1
+        entries = [ingress.snapshot(row) for row in ingress.after(session)]
+        assert [entry.version for entry in entries] == [versions[1]['id'], versions[0]['id']]
+        assert entries[0].body == '部分可读'
+    engine.dispose()

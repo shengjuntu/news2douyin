@@ -187,7 +187,7 @@ class WeeklyWorker:
             else:
                 old = s.exec(select(ExportReading).where(ExportReading.watch == row.key)
                              .order_by(ExportReading.version.desc()).limit(1)).first()
-                previous = loads(old.payload, {}) if old else {}
+                previous = trade.checked_reading(loads(old.payload, {}), selection) if old else {}
                 # Optional detail outages must not invalidate previously verified figures.
                 # Carry a quantity only for the same file, value and denominator scope.
                 for name in ('baseline','target'):

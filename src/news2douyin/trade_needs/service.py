@@ -7,13 +7,13 @@ import re
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from sqlalchemy import text
+from sqlalchemy import insert, text, update
 from sqlmodel import Session, select
 
 from ..storage.articles import lock_news
 from ..trade_observations import MonthlyQuery
 from ..trade_review.models import TradeMatterHeader
-from .models import TradeDataNeed, TradeNeedChange, TradeNeedStream, TradeResearchMatter, TradeSubscription
+from .models import TradeDataNeed, TradeNeedChange, TradeNeedStream, TradeResearchMatter, TradeSubscription, TradeSubscriptionPeriod
 
 
 LOCK_NAME = 'trade-needs:registry'
@@ -113,6 +113,16 @@ def save_matter(session: Session, key: str, title: str, *, source_url='', note='
     return matter
 
 
+def _period_stamp(value):
+    return datetime.fromisoformat(value.replace('Z', '+00:00')).astimezone(timezone.utc).isoformat(timespec='microseconds')
+
+
+def _end_period(session, owner, need_id, ended):
+    period = TradeSubscriptionPeriod
+    session.execute(update(period).where(period.owner == owner, period.need_id == need_id,
+                                         period.ended_at.is_(None)).values(ended_at=ended))
+
+
 def replace_subscriptions(session: Session, owner: str, matter: str | None, queries):
     """Reconcile one owner's subscriptions without disturbing other owners."""
     _identifier(owner)
@@ -133,12 +143,18 @@ def replace_subscriptions(session: Session, owner: str, matter: str | None, quer
     changes = {key for key, row in previous.items() if row.active != (key in desired)}
     changes.update(desired.keys() - previous.keys())
     now = _stamp()
+    boundary = _period_stamp(now)
     for key, payload in sorted(desired.items()):
         need = session.get(TradeDataNeed, key)
         if need is None:
             session.add(TradeDataNeed(key=key, query=payload, created_at=now, updated_at=now))
             session.flush()
         row = previous.get(key)
+        if row is None or not row.active or row.matter_id != matter:
+            if row is not None and row.active:
+                _end_period(session, owner, key, boundary)
+            session.add(TradeSubscriptionPeriod(owner=owner, need_id=key, matter_id=matter,
+                                                started_at=boundary))
         if row is None:
             session.add(TradeSubscription(owner=owner, need_id=key, matter_id=matter,
                                           created_at=now, updated_at=now))
@@ -146,6 +162,7 @@ def replace_subscriptions(session: Session, owner: str, matter: str | None, quer
             row.active, row.matter_id, row.updated_at = True, matter, now
     for key, row in previous.items():
         if key not in desired and row.active:
+            _end_period(session, owner, key, boundary)
             row.active, row.updated_at = False, now
     session.flush()
 
@@ -166,11 +183,28 @@ def replace_subscriptions(session: Session, owner: str, matter: str | None, quer
 def initialize(engine):
     # Initialization is idempotent across processes. The observed stream identity
     # belongs to the database and persists across service restarts.
-    with engine.begin() as connection:
-        connection.execute(text(
+    with Session(engine) as session:
+        _lock(session)
+        session.execute(text(
             'INSERT INTO tradeneedstream (name, stream_id) VALUES (:name, :stream_id) '
             'ON CONFLICT (name) DO NOTHING'
         ), {'name': _STREAM_NAME, 'stream_id': uuid4().hex})
+        # The old ledger kept only the most recent transition for each owner/need.
+        # An already closed subscription proves access immediately before closure,
+        # not continuous membership back to creation. Preserve its final vintage
+        # without attributing this matter's earlier history to unknown owners.
+        old, period = TradeSubscription, TradeSubscriptionPeriod
+        recorded = select(period.id).where(period.owner == old.owner, period.need_id == old.need_id).exists()
+        rows = session.exec(select(old.owner, old.need_id, old.matter_id, old.active, old.updated_at)
+                            .where(~recorded).order_by(old.owner, old.need_id).execution_options(yield_per=500))
+        for batch in rows.partitions(500):
+            values = []
+            for owner, need, matter, active, changed_at in batch:
+                boundary = _period_stamp(changed_at)
+                values.append(dict(owner=owner, need_id=need, matter_id=matter,
+                                   started_at=boundary, ended_at=None if active else boundary))
+            session.execute(insert(period.__table__), values)
+        session.commit()
 
 
 def read_changes(session: Session, cursor: int, limit: int):

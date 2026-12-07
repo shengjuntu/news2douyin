@@ -14,6 +14,7 @@ from .server import interop
 
 SOURCE = 'un_comtrade'
 CUSTOMS = 'gacc'
+CUSTOMS_SCOPE_PENDING = '海关原表汇总范围待复核，请通过 TradeView 5.25.1 或兼容版本重新读取。'
 VERSION = 1
 CAPABILITIES = '/api/v1/research-trade/capabilities'
 MONTHLY = '/api/v1/research-trade/monthly'
@@ -89,6 +90,12 @@ def valid_commodity(source, classification, code, period):
     return re.fullmatch(r'H[0-6]', classification) is not None and re.fullmatch(r'(?:[0-9]{2}){1,3}', code) is not None
 
 
+def customs_scope_pending(source, coverage, evidence, value=None):
+    """Old customs peers could label a subset as the aggregate for this query."""
+    return (source == CUSTOMS and (value is not None or coverage.get('local') == 'verified')
+            and evidence.get('scope_check') != 'customs-aggregate-v1')
+
+
 def number(value):
     try:
         return type(value) in (int, float) and isfinite(value) and value >= 0
@@ -145,6 +152,9 @@ def validate_monthly(response, query):
         raise ValueError('TradeView 返回的来源版本无效')
     if value is not None and (not evidence['files'] or not evidence.get('revision')):
         raise ValueError('TradeView 返回的统计值没有归档依据')
+    if customs_scope_pending(query.source, coverage, evidence, value):
+        value = quantity = None
+        coverage = dict(coverage, local='unknown', record='unknown', reason=CUSTOMS_SCOPE_PENDING)
     return dict(contract_version=VERSION, query=identifier, coverage=coverage, value=value, unit=expected_unit,
                 quantity=quantity, components=components, evidence=evidence, path=MONTHLY, params=identifier)
 

@@ -86,6 +86,30 @@ def queue_scan(engine, source_key):
         return key
 
 
+def queue_reparse(engine, version_id):
+    with Session(engine) as session:
+        lock_news(session, QUEUE_LOCK)
+        row = session.get(PolicySourceVersion, version_id)
+        doc = session.get(PolicySourceDocument, row.document_id) if row else None
+        if doc is None:
+            raise LookupError('附件版本不存在')
+        if doc.kind != 'attachment':
+            raise ValueError('请选择已归档的附件')
+        if row.key != doc.latest_version_id or fetch.attachment_text_quality(row.body, row.extraction_error) == 2:
+            return doc.latest_version_id
+        # A local job is keyed by the immutable version whose bytes the editor selected.
+        job = session.get(PolicySourceJob, row.key)
+        if job is None or job.state not in ('queued', 'running'):
+            stamp = at(now_utc())
+            if job is None:
+                job = PolicySourceJob(key=row.key, source_key=doc.source_key, kind='reparse',
+                                      url=row.url, document_id=doc.key, priority=0, created_at=stamp)
+            job.state, job.updated_at, job.retry_at, job.attempts, job.error = 'queued', stamp, 0, 0, ''
+            session.add(job)
+            session.commit()
+        return version_id
+
+
 def _doc_data(doc):
     return dict(id=doc.key,source_key=doc.source_key,kind=doc.kind,url=doc.url,title=doc.title,
                 latest_version_id=doc.latest_version_id,updated_at=doc.updated_at,state=doc.state,error=doc.error,
@@ -180,12 +204,29 @@ def save_artifact(root, data):
 
 def read_artifact(root, version):
     path = _artifact_path(root,version.get('sha256'))
+    _verified_bytes(path, version)
+    return path, version['filename']
+
+
+def _verified_bytes(path, version):
     try:
-        if path.stat().st_size != version['size_bytes'] or sha256(path.read_bytes()).hexdigest()!=version['sha256']:
+        if path.stat().st_size != version['size_bytes']:
             raise ValueError('原始政策资料完整性校验失败')
+        data = path.read_bytes()
     except OSError:
         raise FileNotFoundError('原始政策资料暂不可用') from None
-    return path, version['filename']
+    if sha256(data).hexdigest() != version['sha256']:
+        raise ValueError('原始政策资料完整性校验失败')
+    return data
+
+
+def parse_archived(engine, root, version_id):
+    with Session(engine) as session:
+        item = get_evidence(session, version_id)
+    if not item or item['kind'] != 'attachment':
+        raise ValueError('附件归档版本不存在')
+    data = _verified_bytes(_artifact_path(root, item['sha256']), item)
+    return fetch.parse_attachment(item['url'], item['filename'], item['title'], item['mime'], data)
 
 
 def commit_index(session, job, entries, source, now):
@@ -199,7 +240,7 @@ def commit_index(session, job, entries, source, now):
 
 def fingerprint(capture, digest, kind):
     if kind != 'notice':
-        return digest
+        return ident('attachment', digest, capture.body, capture.extraction_error)
     return ident(capture.title,capture.body,capture.published_at,capture.issued_on,
                  capture.effective_on,capture.notice_number,capture.origin,
                  [(entry.url,entry.title) for entry in capture.attachments])
@@ -211,25 +252,29 @@ def commit_capture(session, job, capture, root, source, now):
         raise ValueError('原始公告记录缺失')
     previous = session.get(PolicySourceVersion,doc.latest_version_id) if doc.latest_version_id else None
     digest = sha256(capture.data).hexdigest()
-    semantic_hash = fingerprint(capture,digest,job.kind)
+    semantic_hash = fingerprint(capture,digest,doc.kind)
     evidence = None
-    if previous and previous.semantic_hash==semantic_hash:
+    unchanged = previous is not None and previous.semantic_hash == semantic_hash
+    if doc.kind == 'attachment' and previous and previous.sha256 == digest:
+        unchanged = (fetch.attachment_text_quality(capture.body, capture.extraction_error)
+                     <= fetch.attachment_text_quality(previous.body, previous.extraction_error))
+    if unchanged:
         row = previous
         if row.sha256 == digest and not _artifact_path(root,digest).exists():
             save_artifact(root,capture.data)
     else:
         version_key = ident(doc.key,semantic_hash,previous.key if previous else '')
         save_artifact(root,capture.data)
-        name = (source.attachment_name(capture.url) if job.kind=='attachment'
+        name = (source.attachment_name(capture.url) if doc.kind=='attachment'
                 else 'official-notice.json' if capture.origin=='official_republication' else 'official-notice.html')
         policy_key = ''
-        if job.kind=='notice':
+        if doc.kind=='notice':
             policy_key = archive_notice(session,dict(title=capture.title,excerpt=capture.body,
                 observed_at=at(now),published=capture.published_at,url=capture.url,
                 provider=('mofcom' if source.key=='mofcom' else 'gacc_official'
                           if capture.origin=='official' else 'gacc_republication')))
         base_notice = (session.get(PolicySourceVersion,doc.parent_version_id)
-                       if job.kind=='attachment' and doc.parent_version_id else None)
+                       if doc.kind=='attachment' and doc.parent_version_id else None)
         row = PolicySourceVersion(key=version_key,document_id=doc.key,revision=(previous.revision+1 if previous else 1),
             semantic_hash=semantic_hash,sha256=digest,url=capture.url,title=capture.title,body=capture.body,mime=capture.mime,filename=name,
             size_bytes=len(capture.data),published_at=capture.published_at,issued_on=capture.issued_on,
@@ -239,7 +284,8 @@ def commit_capture(session, job, capture, root, source, now):
         session.add(row)
         doc.latest_version_id, doc.title, doc.updated_at = row.key,row.title,at(now)
         evidence = policy_evidence(doc, row)
-    doc.state,doc.error = 'ready',''
+    if job.kind != 'reparse':
+        doc.state,doc.error = 'ready',''
     for item in capture.attachments:
         _queue(session,source,'attachment',item.url,now,title=item.title,parent=row.key,notice=doc.notice_id)
     if evidence:

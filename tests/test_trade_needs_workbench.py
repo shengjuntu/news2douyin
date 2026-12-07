@@ -119,3 +119,23 @@ def test_weekly_backfill_keeps_original_watch_and_cross_year_scope(desk):
     with Session(app.state.engine) as session:
         assert not session.get(TradeDataNeed, key).active
         assert not session.get(ExportWatch, 'legacy-weekly').active
+
+
+def test_old_customs_status_requires_aggregate_before_showing_ready(desk, monkeypatch):
+    app, client = desk
+    matter = _register(client, amount_series='gacc/CNY')
+    with Session(app.state.engine) as session:
+        row, = session.exec(select(TradeDataNeed)).all()
+        key, query = row.key, loads(row.query)
+    proof = {'provider': 'gacc', 'revision': 'r1', 'files': [{'file_id': 3, 'task_id': 4}]}
+    observation = dict(contract_version=1, query=query, value=12345, unit='CNY', evidence=proof,
+                       coverage=dict(local='verified', publication='published', record='present'))
+    monkeypatch.setattr(trade_needs, 'trade_view_settings', lambda: ('https://tv.test', 'key'))
+    monkeypatch.setattr(trade_needs, 'trade_view_get', lambda *a, **kw: dict(
+        contract_version=1, need_id=key, state='ready', observation=observation))
+    params = dict(matter=matter, need=key)
+    old = client.get(trade_needs.PAGE, params=params).text
+    assert '汇总范围待复核' in old and '12,345' not in old and '数据可用' not in old
+    proof['scope_check'] = 'customs-aggregate-v1'
+    ready = client.get(trade_needs.PAGE, params=params).text
+    assert '12,345.00 元人民币' in ready and '数据可用' in ready

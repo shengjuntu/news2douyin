@@ -103,10 +103,10 @@
       <label>统计月份 <input name="month" type="month" required></label>
     </div>
     <div class="row">
-      <label>贸易伙伴（Comtrade）
+      <label>贸易伙伴／出口目的市场
         <select name="market"><option value="">选择国家或地区</option>{% for tag,m in markets.items() %}<option value="{{ tag }}">{{ m[0] }}</option>{% endfor %}</select>
       </label>
-      <label>海关原生伙伴码 <input name="gacc_partner_code" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" placeholder="例如 502"></label>
+      <label>海关原生伙伴码（按代码登记时填写） <input name="gacc_partner_code" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" placeholder="例如 502"></label>
     </div>
     <div class="row">
       <label>商品编码 <input name="hs" inputmode="numeric" pattern="([0-9]{2}){1,4}" maxlength="8" required></label>

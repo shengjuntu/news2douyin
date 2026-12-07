@@ -44,8 +44,26 @@ def observation(query, *, value=0, local='verified', record='present', publicati
                 record=record, reason=None), value=value, unit='percent' if share else query.get('currency', 'USD'),
                 quantity={'value': 42, 'unit':'kg'} if not share and value is not None else None,
                 components={'partner_usd': 20, 'world_usd': 100} if share and value is not None else None,
-                evidence=dict(provider='UN Comtrade', files=[dict(file_id=8, task_id=6, sha256='a'*64)],
+                evidence=dict(provider=query['source'], files=[dict(file_id=8, task_id=6, sha256='a'*64)],
+                              **({'scope_check': 'customs-aggregate-v1'} if query['source'] == 'gacc' else {}),
                               published_at='2024-02-05T00:00:00Z', revision='observed-r2'))
+
+
+def test_older_customs_peer_keeps_a_subset_out_of_a_new_report(peer):
+    peer.customs = True
+    def uncertified(params):
+        result = observation(params, value=100)
+        result['evidence'].pop('scope_check')
+        return result
+    peer.observe = uncertified
+    q = trade.MonthlyQuery('trade_value', 156, 502, 'X', 'H6', '0406', '202402', 'gacc', 'CNY')
+    result = trade.TradeObservations().monthly(q)
+    assert result['value'] is None and result['quantity'] is None
+    assert result['coverage']['record'] == 'unknown' and '汇总范围待复核' in result['coverage']['reason']
+    raw = {'target': {'period': '202402', 'amount': 100, 'currency': 'CNY', 'qty': 10}}
+    view = weekly.checked_reading(raw, SimpleNamespace(source='gacc', currency='CNY'))
+    assert view['target']['amount'] is None and 'qty' not in view['target']
+    assert raw['target']['amount'] == 100
 
 
 def test_both_trade_paths_use_same_versioned_import_share_and_archive_proof(peer):

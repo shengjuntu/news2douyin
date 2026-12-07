@@ -17,7 +17,7 @@
 </div>
 <dl class="policy-provenance">
   <div><dt>编号</dt><dd>{{ item.id }}</dd></div>
-  <div><dt>归档时间</dt><dd>{{ item.fetched_at|local_ts('Asia/Shanghai') }}</dd></div>
+  <div><dt>版本归档时间</dt><dd>{{ item.fetched_at|local_ts('Asia/Shanghai') }}</dd></div>
   {% if item.published_at %}<div><dt>发布日期</dt><dd>{{ item.published_at if item.published_at|length == 10 else item.published_at|local_ts('Asia/Shanghai') }}</dd></div>{% endif %}
   {% if item.issued_on %}<div><dt>发文日期</dt><dd>{{ item.issued_on }}</dd></div>{% endif %}
   {% if item.effective_on %}<div><dt>生效日期</dt><dd>{{ item.effective_on }}</dd></div>{% endif %}
@@ -55,7 +55,23 @@
 {% endif %}
 <section class="policy-section" aria-labelledby="text-heading">
   <h2 id="text-heading">归档原文</h2>
+  {% if item.kind == 'attachment' and versions %}
+    {% if versions[0].id != item.id %}
+      <a href="{{ path }}/versions/{{ versions[0].id }}#text-heading">查看附件最新版本</a>
+    {% elif not body or item.extraction_error %}
+      {% if reparse and reparse.state in ('queued', 'running') %}
+      <p role="status">{{ '正在解析归档原件' if reparse.state=='running' else '已排队解析归档原件' }} · <a href="{{ path }}/versions/{{ item.id }}#text-heading">刷新</a></p>
+      {% else %}
+      <form method="post" action="{{ path }}/versions/{{ item.id }}/reparse" class="inline">
+        <button type="submit" class="ghost">用归档原件重新解析</button>
+      </form>
+      {% if reparse and reparse.error %}<p role="status">{{ reparse.error }}</p>
+      {% elif reparse and reparse.state=='ready' %}<p role="status">本次解析未取得更完整的正文。</p>{% endif %}
+      {% endif %}
+    {% endif %}
+  {% endif %}
   {% if body %}<pre class="policy-body">{{ body }}</pre>
+  {% if item.kind=='attachment' and item.extraction_error %}<p class="muted small">{{ item.extraction_error }}</p>{% endif %}
   {% if truncated %}<p class="muted small">页面只展示前 24,000 个字符，可下载原件查看全文。</p>{% endif %}
   {% elif item.extraction_error %}<p class="muted">{{ item.extraction_error }}。可下载原件核对。</p>
   {% else %}<p class="muted">此版本暂无可检索文本。</p>{% endif %}

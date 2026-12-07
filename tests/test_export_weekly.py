@@ -152,7 +152,8 @@ def test_customs_watch_freezes_currency_and_original_reference_in_weekly_edition
                     payload=json.dumps({'items': [{'key': form['item'], 'title': '测试出口政策',
                                                    'url': 'https://wire.test/policy', 'tokens': ['policy-reference']}]})))
         session.commit()
-    assert client.post(PAGE+'/watch', data=form).status_code == 422
+    assert client.post(PAGE+'/watch', data={**form, 'market': 'jp', 'gacc_partner_code': '502'}).status_code == 422
+    assert client.post(PAGE+'/watch', data=form, follow_redirects=False).status_code == 303
     assert client.post(PAGE+'/watch', data={**form, 'gacc_partner_code': '502'}, follow_redirects=False).status_code == 303
     monkeypatch.setattr(page, 'datetime', datetime)
     with Session(app.state.engine) as session:
@@ -162,9 +163,11 @@ def test_customs_watch_freezes_currency_and_original_reference_in_weekly_edition
     def mocked_read(watch, day, selection):
         assert (selection.currency, selection.partner_code) == ('CNY', '502')
         return {
-            'baseline': {'period': '202306', 'amount': 150, 'currency': 'CNY'},
+            'baseline': {'period': '202306', 'amount': 150, 'currency': 'CNY',
+                         'evidence': {'scope_check': 'customs-aggregate-v1'}},
             'target': {'period': '202308', 'amount': 0, 'currency': 'CNY', 'qty': 10, 'unit': 'kg',
-                       'evidence': {'revision': 'sheet-3', 'files': [{'file_id': 3, 'filename': '海关表.xlsx',
+                       'evidence': {'revision': 'sheet-3', 'scope_check': 'customs-aggregate-v1',
+                                    'files': [{'file_id': 3, 'filename': '海关表.xlsx',
                             'sheet': '进出口', 'source_row': 9, 'sha256': 'a' * 64}]}},
             'share': None,
         }

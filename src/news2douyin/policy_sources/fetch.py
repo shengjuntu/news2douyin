@@ -16,6 +16,7 @@ from .registry import MIRROR_DETAIL, MIRROR_HOST, MIRROR_LIST, mirror_query
 
 
 MAX_TEXT = 120_000
+TRUNCATED_TEXT = '可提取正文超出展示上限，完整附件已保存'
 INDEX_LIMIT = 18
 ATTACHMENT_LIMIT = 8
 _DATE = r'(20[0-9]{2})\s*[-年/]\s*(\d{1,2})\s*[-月/]\s*(\d{1,2})日?'
@@ -46,6 +47,13 @@ class Capture:
     origin: str = 'official'
     attachments: tuple[Entry, ...] = ()
     extraction_error: str = ''
+
+
+def attachment_text_quality(body, warning):
+    """Rank results for the same bytes: unreadable, usable excerpt, full text."""
+    if not body or not body.strip() or warning and warning != TRUNCATED_TEXT:
+        return 0
+    return 1 if warning else 2
 
 
 def compact(value):
@@ -284,7 +292,7 @@ def _pdf(data):
                 parts.append(line)
                 used += len(line)
                 if used >= MAX_TEXT:
-                    return '\n\n'.join(parts)[:MAX_TEXT], '可提取正文超出展示上限，完整附件已保存'
+                    return '\n\n'.join(parts)[:MAX_TEXT], TRUNCATED_TEXT
     except Exception:
         return '', '已归档。PDF 文本提取失败，等待人工核对'
     if not parts:
@@ -334,12 +342,15 @@ def _office(data, extension):
             body = '\n'.join(lines)
     except (BadZipFile, ValueError, KeyError, IndexError, RuntimeError, ElementTree.ParseError):
         return '', '已归档。Office 文档暂无可核对的文本'
-    return body[:MAX_TEXT], '可提取正文超出展示上限，完整附件已保存' if len(body) > MAX_TEXT else ''
+    return body[:MAX_TEXT], TRUNCATED_TEXT if len(body) > MAX_TEXT else ''
 
 
 def read_attachment(source, url, title):
     final, mime, data = _fetch(source, url, 'attachment', timeout=18)
-    name = source.attachment_name(final)
+    return parse_attachment(final, source.attachment_name(final), title, mime, data)
+
+
+def parse_attachment(url, name, title, mime, data):
     extension = PurePosixPath(name).suffix.lower()
     if not data or ((b'<html' in data[:1600].lower() or b'<!doctype html' in data[:1600].lower()) and extension != '.html'):
         raise ValueError('附件链接返回了网页，未取得原文件')
@@ -350,7 +361,7 @@ def read_attachment(source, url, title):
         body, warning = _office(data, extension)
     elif extension in {'.txt','.csv'}:
         body = decode(mime, data)
-        warning = '可提取正文超出展示上限，完整附件已保存' if len(body) > MAX_TEXT else ''
+        warning = TRUNCATED_TEXT if len(body) > MAX_TEXT else ''
     else:
         body, warning = '', '已归档。该附件格式需下载后人工核对'
-    return Capture(final,title or name,body[:MAX_TEXT],mime[:120],data,extraction_error=warning)
+    return Capture(url,title or name,body[:MAX_TEXT],mime[:120],data,extraction_error=warning)
