@@ -39,11 +39,19 @@
       {% if definition or w.question or w.scope %}<p class="focus-description">{{ definition.description if definition else w.question or w.scope }}</p>{% endif %}
       <div class="focus-head-actions">
         <a class="action-link" href="/workbench/new?watch={{ w.key }}">形成选题</a>
+        <a href="/workbench/trade-research?focus={{ w.key|urlencode }}">贸易研究事项</a>
         <button id="focus-open-filter" type="button" aria-controls="focus-filter-settings" class="ghost">编辑过滤图</button>
         
         <button id="focus-delete" type="button" class="ghost focus-delete">删除焦点</button>
       </div>
     </header>
+    {% if trade_matters %}
+    <section class="desk-row" aria-label="关联贸易研究事项">
+      {% for item in trade_matters %}
+      <a href="/workbench/trade-research?matter={{ item.key|urlencode }}">{{ item.title }}</a>
+      {% endfor %}
+    </section>
+    {% endif %}
     <nav class="focus-view-tabs" aria-label="焦点内容">
       <a href="/focus/{{ w.key|urlencode }}"{% if view=='events' %} aria-current="page"{% endif %}>事件</a>
       {% if w.kind == '人物' %}<a href="?view=person"{% if view=='person' %} aria-current="page"{% endif %}>人物进展</a>{% endif %}

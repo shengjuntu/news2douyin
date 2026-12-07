@@ -1,6 +1,8 @@
-# news2douyin 0.82.0 · 事件雷达和研究工作台
+# news2douyin 0.83.0 · 事件雷达和研究工作台
 
 「研究工作台 → 中国出口周报」每周一生成上个完整周的 Markdown 草稿。可核对事件与数据、建立持续复查或发起深度研究。[中国出口周报与升级](docs/EXPORT-WEEKLY.md)
+
+「研究工作台 → 贸易研究事项」集中查看已经登记的研究问题、原文、待核证据和贸易观测。事项可人工关联到焦点；周报和 RunDesk 草稿可打开各自引用的证据版本。[研究事项与观测复核](docs/TRADE-REVIEW.md)
 
 在「研究工作台 → 出口线索发现」核对可能直接影响中国出口的政策，以及第三国贸易变化带来的替代线索。可以回查证据、查看待补口径，并在人工确认后建立贸易研究事项。[出口线索发现与配置](docs/TRADE-DISCOVERY.md)
 
@@ -93,7 +95,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.82.0/news2douyin-0.82.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.83.0/news2douyin-0.83.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

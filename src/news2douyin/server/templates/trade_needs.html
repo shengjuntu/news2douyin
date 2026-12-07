@@ -32,6 +32,7 @@
 
 <section class="card">
   <h2>{{ matter.title if matter else '活跃需求' }}</h2>
+  {% if matter %}<p><a href="/workbench/trade-research?matter={{ matter.key|urlencode }}">查看贸易研究事项</a></p>{% endif %}
   {% if matter and matter.note %}<p>{{ matter.note }}</p>{% endif %}
   {% if matter and matter.source_url %}<p><a href="{{ matter.source_url }}" target="_blank" rel="noopener">研究事项来源</a></p>{% endif %}
   {% if entries %}

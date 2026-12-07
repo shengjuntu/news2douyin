@@ -1,5 +1,6 @@
 """HTML workbench, frozen Markdown and evidence bundles for weekly export research."""
 from datetime import date, datetime, timedelta, timezone
+from urllib.parse import urlencode
 
 from fastapi import Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
@@ -47,6 +48,10 @@ def find_item(issue, key):
     raise HTTPException(404, '本期对应版本中没有这个事项')
 
 
+def study_url(matter, week, revision):
+    return '/workbench/trade-research?' + urlencode({'matter': matter, 'week': week, 'revision': revision})
+
+
 def register(app, engine, render):
     @app.get(PAGE)
     def page(week: str = Query('', max_length=10), revision: int = Query(0,ge=0)):
@@ -73,7 +78,8 @@ def register(app, engine, render):
                 watches=watches[:100], has_more=len(watches)>100, selections=selections,
                 format_amount=trade.format_amount, amount_value=trade.amount_value,
                 amount_series=trade.AMOUNT_SERIES, amount_label=trade.amount_label, source_label=edition.source_label,
-                market_label=trade.market_label, coverage_reason=trade.coverage_reason, waiting_status=trade.waiting_status)
+                market_label=trade.market_label, coverage_reason=trade.coverage_reason, waiting_status=trade.waiting_status,
+                study_url=study_url, study_summary=edition.study_summary)
 
     @app.post(PAGE+'/generate')
     def generate(request: Request, week: str = Form(max_length=10)):
@@ -196,6 +202,12 @@ def register(app, engine, render):
             _, issue = frozen(s, selected(week), revision)
         choices = [*issue['items'], *issue['updates']]
         it = next((x for x in choices if x['key']==item), None)
+        matter = it.get('study', item) if it else item
+        packet = next((study for study in issue.get('studies', ()) if study['matter']['id'] == matter), None)
+        if packet:
+            from ..trade_review.handoff import open_case
+            case = call(open_case, engine, app.state.research, packet)
+            return RedirectResponse('/research/'+case['case_id'], 303)
         if not it:
             raise HTTPException(404,'未找到本期研究事项')
         key = 'export_'+identity(week, str(revision), item)

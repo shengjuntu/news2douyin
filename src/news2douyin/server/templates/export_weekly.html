@@ -13,6 +13,7 @@
 {% if job %}<span role="status">{{ {'queued':'已排队','running':'生成中','retry':'待重试','error':'生成失败','ready':'已完成'}.get(job.state,'') }} {{ job.error }}</span>{% if job.state in ['queued','retry','running'] %}<a href="?week={{ week }}">刷新状态</a>{% endif %}{% endif %}</form>
 {% macro fields(key) %}<input type="hidden" name="week" value="{{ week }}"><input type="hidden" name="revision" value="{{ revision }}"><input type="hidden" name="item" value="{{ key }}">{% endmacro %}
 {% macro research(key) %}<form method="post" action="{{ path }}/research">{{ fields(key) }}<button class="ghost">建立深度研究课题</button></form>{% endmacro %}
+{% macro study_link(matter) %}<a href="{{ study_url(matter, week, revision) }}">打开本版研究事项</a>{% endmacro %}
 {% macro archive(point) %}
 {% if point.currency and point.evidence %}
 {% for file in point.evidence.files %}
@@ -24,7 +25,7 @@
 {% if issue %}<h2>本周新变化</h2>
 {% for it in issue['items'] %}<article class="card"><p class="small muted">{{ it.day }} · {{ it.stage }} · {{ '机构行动' if it.kind=='policy' else '报道线索，出口关联待核' }}</p>
 <h3><a href="{{ it.url }}" target="_blank" rel="noopener">{{ it.title }}</a></h3>{% if it.excerpt and it.excerpt != it.title %}<p>{{ it.excerpt }}</p>{% endif %}
-<p>{{ it.channel }} · {{ it.question }}</p><details><summary>跟踪出口数据</summary>{% if trade_public %}<a href="{{ trade_public }}/hs-catalog/" target="_blank" rel="noopener">查 HS 商品目录</a>{% endif %}<form class="desk-form" action="{{ path }}/watch" method="post">{{ fields(it.key) }}
+<p>{{ it.channel }} · {{ it.question }}</p>{% if it.study %}{{ study_link(it.study) }}{% endif %}<details><summary>跟踪出口数据</summary>{% if trade_public %}<a href="{{ trade_public }}/hs-catalog/" target="_blank" rel="noopener">查 HS 商品目录</a>{% endif %}<form class="desk-form" action="{{ path }}/watch" method="post">{{ fields(it.key) }}
 <div class="row"><label>出口目的市场 <select name="market" required><option value="">选择</option>{% for code,pair in markets.items() %}<option value="{{ code }}">{{ pair[0] }}{% if pair[1] %} · {{ pair[1] }}{% endif %}</option>{% endfor %}</select></label>
 <label>HS 商品编码 <input name="hs" maxlength="8" pattern="([0-9]{2}){1,4}" required></label>
 <label>商品编码版本 <input name="classification" list="weekly-hs-revisions" value="H6" maxlength="8" pattern="H[0-6]|CNHS[0-9]{4}" required></label>
@@ -44,8 +45,31 @@
 {% for point in [it.data.baseline,it.data.target] %}<p>{{ point.period }} 中国出口 {{ format_amount(point) }}{% if point.qty is defined and point.qty is not none %} · {{ point.qty }} {{ point.unit }}{% endif %}{% if point.currency and amount_value(point) is none and coverage_reason(point) %} · {{ coverage_reason(point) }}{% endif %}</p>{{ archive(point) }}{% endfor %}
 {% if it.prior and amount_value(it.prior.target) != amount_value(it.data.target) %}<p>目标月上次核对 {{ format_amount(it.prior.target) }}</p>{% endif %}
 {% if it.data.share %}<p>该市场进口中来自中国的份额 {{ '%.2f'|format(it.data.share.percent) }}%{% if source_label(it) %} · UN Comtrade · {{ it.data.share.query.classification_code }} / HS {{ it.data.share.query.cmd_code }}{% endif %}</p>{% elif it.data.share_pending and coverage_reason(it.data.share_pending) %}<p>进口份额 · {{ coverage_reason(it.data.share_pending) }}</p>{% endif %}
-<p>待验证 · {{ it.mechanism }}</p><a href="{{ it.url }}">事件出处</a> {{ research(it.key) }}</article>{% else %}<p>本周尚无新的贸易观测。</p>{% endfor %}
+<p>待验证 · {{ it.mechanism }}</p><a href="{{ it.url }}">事件出处</a>
+{% if it.study %}{{ study_link(it.study) }}{% endif %} {{ research(it.key) }}</article>{% else %}
+{% if issue.studies and (issue.studies|selectattr('observations')|list) %}<p><a href="#weekly-studies">查看本周研究观测</a></p>
+{% else %}<p>本周尚无新的贸易观测。</p>{% endif %}{% endfor %}
 <h2>接下来等什么</h2>{% for it in issue.waiting %}<p>{{ it.title }} · {{ it.market }} · {{ it.classification }} / HS {{ it.hs }}{% if source_label(it) %} · {{ source_label(it) }}{% endif %} · 等 {{ it.target_period }} 的完整数据{% if it.target %} · {{ coverage_reason(it.target) or waiting_status(it.target) }}{% endif %}</p>{% else %}<p>暂无已登记且等待目标月份的观察。</p>{% endfor %}
+{% if issue.studies %}
+<section aria-labelledby="weekly-studies">
+<h2 id="weekly-studies">研究事项复核</h2>
+{% for study in issue.studies %}
+{% set summary = study_summary(study) %}
+<article class="card">
+<h3><a href="{{ study_url(study.matter.id, week, revision) }}">{{ study.matter.title }}</a></h3>
+<p class="small muted">证据截至 {{ study.as_of|local_ts('Asia/Shanghai') }}</p>
+{% for hypothesis in study.hypotheses %}<p>{{ hypothesis.title }} · {{ hypothesis.reason }}</p>{% endfor %}
+{% for line in summary.readings %}<p>{{ line }}</p>{% endfor %}
+{% if summary.comparisons %}<ul>{% for line in summary.comparisons %}<li>{{ line }}</li>{% endfor %}</ul>{% endif %}
+{% if study.comparisons.note %}<p>{{ study.comparisons.note }}</p>{% endif %}
+{% if study.gaps %}
+<details><summary>尚待核对</summary><ul>{% for gap in study.gaps %}<li>{{ gap }}</li>{% endfor %}</ul></details>
+{% endif %}
+{{ study_link(study.matter.id) }} {{ research(study.matter.id) }}
+</article>
+{% endfor %}
+</section>
+{% endif %}
 <p class="small muted">国家关系已扫描 {{ issue.policy_days }}/7 天。贸易统计以实际核对日期计入周报。</p>{% endif %}
 <details id="checks" open><summary>复查清单（当前）</summary>{% for w in watches %}<article><strong>{{ w.title }}</strong> · {{ market_label(w.market) }} · {{ w.classification }} / HS {{ w.hs }}
 {% if w.key in selections %}{% set source=selections[w.key] %} · {{ amount_label(source.source, source.currency) }} · 海关伙伴 {{ source.partner_code }}{% endif %}

@@ -17,6 +17,7 @@ from ..storage.utils import loads
 from ..trade_discovery.legacy import CHANNELS, CHINA, RULES, is_indirect, label_for
 from ..world_radar.models import WorldProgress, WorldStorySource
 from .models import ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition
+from .needs import weekly_matter
 from .trade import amount_label, amount_value, coverage_reason, format_amount, market_label, months, waiting_status
 
 def monday(day):
@@ -157,6 +158,8 @@ def watch_info(w, selection=None):
 
 
 def compose(session, week, checkpoint):
+    from ..trade_review.service import packets_for_week
+
     start, end = bounds(week)
     items = discover(session, week, checkpoint)
     last = (date.fromisoformat(week) + timedelta(days=6)).isoformat()
@@ -183,11 +186,73 @@ def compose(session, week, checkpoint):
                 prior=loads(readings[1].payload, {}) if len(readings)>1 else None))
     scans = session.exec(select(func.count()).select_from(PolicyScan).where(PolicyScan.day >= week,
         PolicyScan.day <= last, PolicyScan.state == 'ready')).one()
-    return dict(week=week, end=last, items=items, updates=updates, waiting=waiting, policy_days=scans)
+    issue = dict(week=week, end=last, items=items, updates=updates, waiting=waiting, policy_days=scans)
+    checkpoint()
+    studies = packets_for_week(session, start, end)
+    if studies:
+        issue['studies'] = studies
+        available = {packet['matter']['id'] for packet in studies}
+        matches = {}
+        for watch, _ in known:
+            matter = watch.matter if watch.matter in available else weekly_matter(watch)
+            if matter in available:
+                matches[watch.key] = matter
+                matches[watch.matter] = matter
+        for row in (*items, *updates, *waiting):
+            matter = row['key'] if row['key'] in available else matches.get(row['key'])
+            if matter:
+                row['study'] = matter
+    return issue
 
 
 def source_label(row):
     return amount_label(row.get('amount_source'), row.get('amount_currency'))
+
+
+def study_summary(packet):
+    units = {'USD': '美元', 'CNY': '元人民币', 'percent': '%'}
+    metrics = {'trade_value': '贸易金额', 'import_share': '进口份额'}
+
+    def scope(query):
+        source = amount_label(query.get('source'), query.get('currency')) or query.get('source', '')
+        return (f"{source} · {query['classification_code']} / HS {query['cmd_code']} · "
+                f"{'出口' if query['flow_code'] == 'X' else '进口'} · "
+                f"报告方 {query['reporter_code']} / 伙伴 {query['partner_code']}")
+
+    readings, descriptions = [], []
+    for snapshot in packet.get('observations', [])[:6]:
+        payload = snapshot['payload']
+        query = payload['query']
+        value = payload.get('value')
+        amount = (f"{value:,.2f} {units[payload['unit']]}" if value is not None
+                  else payload.get('coverage', {}).get('reason') or '待核统计')
+        quantity = payload.get('quantity')
+        if quantity is not None:
+            amount += f" · 数量 {quantity['value']:,.2f} {quantity['unit']}"
+        readings.append(f"{query['period']} · {metrics[query['metric']]} {amount} · "
+                        f"{scope(query)} · 版本 {snapshot['version']} · 核对 {snapshot['observed_at']}")
+    comparisons = packet.get('comparisons', {})
+    shown = set()
+    for group, label in (('yoy', '同比'), ('season', '同季'), ('markets', '可比市场'), ('period_delta', '两期对照')):
+        for result in comparisons.get(group, [])[:3]:
+            pair = tuple(tuple((item['need_id'], item['version']) for item in result.get(key, ()))
+                         for key in ('current_refs', 'baseline_refs'))
+            if group == 'period_delta' and pair in shown:
+                continue
+            shown.add(pair)
+            unit = units[result['unit']]
+            difference_unit = '个百分点' if result['unit'] == 'percent' else unit
+            peer = (f"（{result['market_code']} / {result['baseline_market_code']}）"
+                    if group == 'markets' else '')
+            relative = result.get('relative_pct')
+            relative_text = f" · 相对差 {relative:+,.2f}%" if relative is not None else ''
+            quantity = result.get('quantity_comparison')
+            quantity_text = f" · 数量差 {quantity['difference']:+,.2f} {quantity['unit']}" if quantity else ''
+            descriptions.append(f"{label}{peer} · {result['period']} {result['current']:,.2f} {unit}，"
+                                f"{result['baseline_period']} {result['baseline']:,.2f} {unit} · "
+                                f"差值 {result['difference']:+,.2f} {difference_unit}{relative_text}{quantity_text} · "
+                                f"{scope(result['query'])}")
+    return dict(readings=readings, comparisons=descriptions)
 
 
 def markdown(issue, revision, *, reviewed=''):
@@ -240,7 +305,8 @@ def markdown(issue, revision, *, reviewed=''):
         if row['prior'] and amount_value(row['prior']['target']) != amount_value(data['target']):
             lines.append('  上一观测版本的目标月金额：'+format_amount(row['prior']['target'])+'。')
     if not issue['updates']:
-        lines.append('本周尚无新的贸易观测。')
+        lines.append('事项的贸易观测见下方复核。' if any(packet['observations'] for packet in issue.get('studies', ()))
+                     else '本周尚无新的贸易观测。')
     lines += ['', '## 接下来等什么', '']
     for row in issue['waiting']:
         lines.append('- '+_md_link(row['url'],row['title'])+
@@ -251,5 +317,25 @@ def markdown(issue, revision, *, reviewed=''):
             lines.append('  '+_md(coverage_reason(row['target']) or waiting_status(row['target'])))
     if not issue['waiting']:
         lines.append('暂无已登记且等待目标月份的观察。')
+    if issue.get('studies'):
+        lines += ['', '## 研究事项复核', '']
+        for packet in issue['studies']:
+            matter = packet['matter']
+            lines += [f"### {_md(matter['title'])}", '',
+                      f"事项 {_md(matter['id'])} · 证据包 {_md(packet['snapshot_id'])} · 截至 {_md(packet['as_of'])}"]
+            for hypothesis in packet['hypotheses']:
+                lines.append(f"- 研究假设 · {_md(hypothesis['title'])} · {_md(hypothesis['reason'])}")
+            for reference in packet['evidence'][:2]:
+                link = _url(reference.get('url'))
+                label = reference['label']
+                origin = _md_link(link, label) if link else _md(label)
+                quote = f" · {_md(reference['quote'], 180)}" if reference['quote'] else ''
+                lines.append(f"- 依据 · {origin}{quote}")
+            summary = study_summary(packet)
+            lines.extend('- '+_md(value) for value in summary['readings'] + summary['comparisons'])
+            for note in dict.fromkeys([packet.get('comparisons', {}).get('note'), *packet['gaps']]):
+                if note:
+                    lines.append('- '+_md(note))
+            lines.append('')
     lines += ['', f"国家关系已扫描 {issue['policy_days']}/7 天。统计按核对日期进入相应周次。基线取生效前一个月，目标取首个完整实施月。"]
     return '\n'.join(lines)+'\n'

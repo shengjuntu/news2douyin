@@ -12,6 +12,7 @@ from sqlmodel import Session, select
 
 from ..storage.articles import lock_news
 from ..trade_observations import MonthlyQuery
+from ..trade_review.models import TradeMatterHeader
 from .models import TradeDataNeed, TradeNeedChange, TradeNeedStream, TradeResearchMatter, TradeSubscription
 
 
@@ -81,6 +82,14 @@ def need_key(query):
     return sha256(_json(normalize_query(query)).encode()).hexdigest()
 
 
+def _remember_header(session, matter):
+    stamp = datetime.fromisoformat(matter.updated_at.replace('Z','+00:00')).astimezone(timezone.utc)
+    known_at = stamp.isoformat(timespec='microseconds')
+    if session.get(TradeMatterHeader, (matter.key, known_at)) is None:
+        session.add(TradeMatterHeader(matter_id=matter.key, known_at=known_at,
+                                      title=matter.title, source_url=matter.source_url, note=matter.note))
+
+
 def save_matter(session: Session, key: str, title: str, *, source_url='', note=''):
     """Save the independent research matter without generating feed changes."""
     _identifier(key)
@@ -94,8 +103,12 @@ def save_matter(session: Session, key: str, title: str, *, source_url='', note='
         matter = TradeResearchMatter(key=key, title=title, source_url=source_url, note=note,
                                      created_at=now, updated_at=now)
         session.add(matter)
+        session.flush()
+        _remember_header(session, matter)
     elif (matter.title, matter.source_url, matter.note) != (title, source_url, note):
+        _remember_header(session, matter)
         matter.title, matter.source_url, matter.note, matter.updated_at = title, source_url, note, _stamp()
+        _remember_header(session, matter)
     session.flush()
     return matter
 

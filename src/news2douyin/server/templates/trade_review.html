@@ -1,0 +1,226 @@
+{% extends 'base.html' %}
+{% block title %}{{ packet.matter.title }} · 贸易研究事项{% endblock %}
+{% macro reading(value) %}{% if value is number %}{{ '{:,.2f}'.format(value) }}{% else %}—{% endif %}{% endmacro %}
+{% macro citations(refs) %}{% for ref in refs|default([]) %}
+  <a href="#observation-{{ ref.need_id }}-{{ ref.version }}">观测 v{{ ref.version }}</a>
+{% endfor %}{% endmacro %}
+{% macro comparison_table(label, rows) %}
+  {% if rows %}
+  <h3>{{ label }}</h3>
+  <div class="table-scroll"><table>
+    <thead><tr><th>指标</th><th>观察期</th><th>参照</th><th>差值</th><th>相对变化</th></tr></thead>
+    <tbody>
+      {% for row in rows %}
+      <tr>
+        <td>{{ '贸易金额' if row.metric == 'trade_value' else '目的市场从中国进口的份额' if row.metric == 'import_share' else row.metric }}{% if row.unit %} · {{ unit_label(row.unit) }}{% endif %}
+          {% if row.query %}<br>{{ row.query.classification_code }}/{{ row.query.cmd_code }}{% endif %}
+        </td>
+        <td>{{ row.period }}{% if row.market_code is defined %} · 市场 {{ row.market_code }}{% endif %} <strong>{{ reading(row.current) }}</strong> {{ citations(row.current_refs) }}</td>
+        <td>{{ row.baseline_period }}{% if row.baseline_market_code is defined %} · 市场 {{ row.baseline_market_code }}{% endif %} <strong>{{ reading(row.baseline) }}</strong> {{ citations(row.baseline_refs) }}</td>
+        <td>{{ reading(row.difference) }}{% if row.difference is number and row.unit == 'percent' %} 个百分点{% endif %}</td>
+        <td>{{ reading(row.relative_pct) }}{% if row.relative_pct is number %}%{% endif %}</td>
+      </tr>
+      {% if row.quantity_comparison %}
+      {% set quantity = row.quantity_comparison %}
+      <tr>
+        <td>贸易数量 · {{ quantity.unit }}</td>
+        <td>{{ reading(quantity.current) }}</td>
+        <td>{{ reading(quantity.baseline) }}</td>
+        <td>{{ reading(quantity.difference) }}</td>
+        <td>{{ reading(quantity.relative_pct) }}{% if quantity.relative_pct is number %}%{% endif %}</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% endif %}
+{% endmacro %}
+{% block content %}
+{% set matter = packet.matter %}
+{% set publication = {'published':'已发布','unknown':'发布状态待核','pending':'待发布'} %}
+{% set coverage = {'verified':'已核覆盖','missing':'本地缺失','partial':'覆盖不全','unknown':'覆盖待核'} %}
+{% set record = {'present':'有记录','absent':'无对应记录','unknown':'记录待核','suppressed':'未披露'} %}
+<header class="radar-heading">
+  <div><a href="{{ path }}">贸易研究事项</a><h1>{{ matter.title }}</h1></div>
+  <nav class="row" aria-label="研究事项入口">
+    {% if frozen %}<a href="{{ link(matter=selected_matter) }}">返回最新证据</a>{% endif %}
+    <a href="/workbench/trade-needs?matter={{ selected_matter|urlencode }}">管理贸易数据需求</a>
+    <a href="{{ download_url }}">下载证据 JSON</a>
+  </nav>
+</header>
+<div class="row">
+  {% if selector.week %}<strong>{{ selector.week }} 周报 · v{{ selector.revision }} 引用</strong>{% elif frozen %}<strong>历史证据</strong>{% endif %}
+  <span>截至 {{ packet.as_of|local_ts('Asia/Shanghai') }} 北京时间</span>
+  <code title="证据指纹">{{ packet.snapshot_id[:12] }}</code>
+</div>
+{% if matter.note %}<p>{{ matter.note }}</p>{% endif %}
+{% if matter.source_url and safe_source(matter.source_url) %}
+<p><a href="{{ safe_source(matter.source_url) }}" target="_blank" rel="noopener noreferrer">研究事项出处</a></p>
+{% endif %}
+<details class="card">
+  <summary>按时间查看证据</summary>
+  <form class="row" method="get" action="{{ path }}">
+    <input type="hidden" name="matter" value="{{ selected_matter }}">
+    <label>北京时间 <input name="beijing_time" type="datetime-local" required></label>
+    <button type="submit" class="ghost">查看</button>
+  </form>
+</details>
+
+<section class="card" aria-labelledby="trade-hypotheses-title">
+  <h2 id="trade-hypotheses-title">待核研究假设</h2>
+  {% for hypothesis in packet.hypotheses %}
+    <article>
+      <h3>{{ hypothesis.title }}</h3>
+      <p class="small muted">{{ mechanisms.get(hypothesis.mechanism, hypothesis.mechanism) }}
+        {% if hypothesis.model_version %} · {{ hypothesis.model_version }}{% endif %}
+        {% if hypothesis.reviewed_at %} · 登记 {{ hypothesis.reviewed_at|local_ts('Asia/Shanghai') }}{% endif %}</p>
+      {% if hypothesis.reason %}<p>{{ hypothesis.reason }}</p>{% endif %}
+      {% if hypothesis.review_note %}<p>审核记录 · {{ hypothesis.review_note }}</p>{% endif %}
+      {% if hypothesis.actor or hypothesis.product or hypothesis.markets %}
+      <p>
+        {% if hypothesis.actor %}<span>行动方 {{ region_label(hypothesis.actor) }}</span>{% endif %}
+        {% if hypothesis.product %}<span>商品线索 {{ hypothesis.product }}</span>{% endif %}
+        {% if hypothesis.markets %}<span>待核市场 {% for market in hypothesis.markets %}{{ '、' if not loop.first else '' }}{{ region_label(market) }}{% endfor %}</span>{% endif %}
+      </p>
+      {% endif %}
+      {% if hypothesis.evidence_id %}<a href="#trade-evidence-{{ hypothesis.evidence_id }}">核对命中证据</a>{% endif %}
+      {% if hypothesis.gaps %}<ul>{% for gap in hypothesis.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+    </article>
+  {% else %}<p class="muted">在这个截止时间暂无已登记的假设。</p>{% endfor %}
+</section>
+
+<section class="card" aria-labelledby="trade-evidence-title">
+  <h2 id="trade-evidence-title">证据与出处</h2>
+  {% for item in packet.evidence %}
+  <article id="trade-evidence-{{ item.id }}">
+    <h3>{{ item.label }}</h3>
+    {% if item.quote %}<blockquote>{{ item.quote }}</blockquote>{% endif %}
+    <p class="small muted">
+      {% if item.observed_at %}收录 {{ item.observed_at|local_ts('Asia/Shanghai') }}{% endif %}
+      {% if item.version %} · 版本 {{ item.version }}{% endif %}
+      {% if item.sha256 %} · <code title="{{ item.sha256 }}">{{ item.sha256[:12] }}</code>{% endif %}
+    </p>
+    <div class="row">
+      {% if item.source_path %}<a href="{{ item.source_path }}">打开归档证据</a>{% endif %}
+      {% if item.url and safe_source(item.url) %}<a href="{{ safe_source(item.url) }}" target="_blank" rel="noopener noreferrer">查看原文</a>{% endif %}
+    </div>
+  </article>
+  {% else %}<p class="muted">该版本暂无可列证据。</p>{% endfor %}
+  {% if packet.gaps %}<h3>仍需核对</h3><ul>{% for gap in packet.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+  {% if packet.relations %}
+  <h3>已核商品关系</h3>
+  <div class="table-scroll"><table>
+    <thead><tr><th>商品</th><th>税目</th><th>审核依据</th></tr></thead>
+    <tbody>{% for relation in packet.relations %}
+      <tr>
+        <td>{{ relation.concept }}</td>
+        <td>{% if relation.code %}{{ relation.taxonomy }} / {{ relation.code }}{% else %}按政策原文核对{% endif %}</td>
+        <td><a href="#trade-evidence-{{ relation.evidence_id }}">证据与原文</a> · 审核版本 {{ relation.version }}
+          {% if relation.catalogue_url and safe_source(relation.catalogue_url) %}
+          · <a href="{{ safe_source(relation.catalogue_url) }}" target="_blank" rel="noopener noreferrer">目录依据</a>
+          {% endif %}</td>
+      </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% endif %}
+</section>
+
+<section class="card" id="trade-observations" aria-labelledby="trade-observations-title">
+  <div class="row">
+    <h2 id="trade-observations-title">贸易观测</h2>
+    {% if not frozen and requests %}
+    <form class="row" method="post" action="{{ path }}/refresh">
+      <input type="hidden" name="matter" value="{{ selected_matter }}">
+      <label>登记的需求
+        <select name="need_id">
+          <option value="">近期需求（最多 12 项）</option>
+          {% for item in requests %}
+          <option value="{{ item.need_id }}">{{ item.query.period }} · {{ item.query.classification_code }}/{{ item.query.cmd_code }} · {{ item.query.reporter_code }}/{{ item.query.partner_code }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <button type="submit" class="ghost">刷新贸易观测</button>
+    </form>
+    {% endif %}
+  </div>
+  {% if checked is not none %}
+  <p role="status">已核对 {{ checked }} 项需求，新增 {{ created }} 个观测版本。{% if failed %} 有 {{ failed }} 项暂未核对，请查看贸易数据需求中的补数状态。{% endif %}</p>
+  {% endif %}
+  {% if packet.observations %}
+  <div class="table-scroll"><table>
+    <thead><tr><th>月份与口径</th><th>数值</th><th>覆盖</th><th>版本与出处</th></tr></thead>
+    <tbody>
+      {% for item in packet.observations %}
+      {% set observation = item.payload %}
+      {% set q = observation.query %}
+      <tr id="observation-{{ item.need_id }}-{{ item.version }}">
+        <td>{{ q.period[:4] }}-{{ q.period[4:] }} · {{ q.classification_code }}/{{ q.cmd_code }}<br>{{ q.reporter_code }} / {{ q.partner_code }} · {{ '出口' if q.flow_code == 'X' else '进口' }}</td>
+        <td>{{ reading(observation.value) }}{% if observation.value is number %} {{ unit_label(observation.unit) }}{% endif %}
+          {% if observation.quantity and observation.quantity.value is number %}<br>{{ reading(observation.quantity.value) }} {{ observation.quantity.unit }}{% endif %}
+        </td>
+        <td>{{ publication.get(observation.coverage.publication, observation.coverage.publication) }}<br>
+          {{ coverage.get(observation.coverage.local, observation.coverage.local) }} · {{ record.get(observation.coverage.record, observation.coverage.record) }}
+          {% if observation.coverage.reason %}<br>{{ observation.coverage.reason }}{% endif %}
+        </td>
+        <td>{{ observation.evidence.provider }} · v{{ item.version }}
+          {% if item.observed_at %}<br>{{ item.observed_at|local_ts('Asia/Shanghai') }}{% endif %}
+          {% if observation.evidence.revision %}<br><code>{{ observation.evidence.revision }}</code>{% endif %}
+          {% if observation.evidence.files %}
+            <details><summary>原表凭证</summary><ul>{% for file in observation.evidence.files %}
+              <li>归档编号 {{ file.file_id }}{% if file.task_id %} · 任务 {{ file.task_id }}{% endif %}{% if file.sha256 %}<br><code>{{ file.sha256 }}</code>{% endif %}</li>
+            {% endfor %}</ul></details>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="muted">这个截止时间尚无已保存的贸易观测。</p>{% endif %}
+  <h2>描述性比较</h2>
+  <p>{{ packet.comparisons.note }}</p>
+  {{ comparison_table('近两期', packet.comparisons.period_delta) }}
+  {{ comparison_table('同比', packet.comparisons.yoy) }}
+  {{ comparison_table('同季', packet.comparisons.season) }}
+  {{ comparison_table('可比市场', packet.comparisons.markets) }}
+  {% if packet.comparisons.status == 'insufficient_data' %}<p class="muted">同口径观测补齐后，可查看近两期、同比、同季和同月市场对照。</p>{% endif %}
+</section>
+
+<section class="card" aria-labelledby="trade-use-title">
+  <h2 id="trade-use-title">研究入口</h2>
+  <div class="row">
+    <form method="post" action="{{ path }}/rundesk">
+      <input type="hidden" name="matter" value="{{ selected_matter }}">
+      {% for key,value in selector.items() %}{% if value %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endif %}{% endfor %}
+      <input type="hidden" name="receipt" value="{{ packet.snapshot_id }}">
+      <button type="submit" class="ghost">建立 RunDesk 深研草稿</button>
+    </form>
+  </div>
+  {% if cases %}<ul>{% for item in cases %}
+    <li><a href="/research/{{ item.case_id|urlencode }}">深研草稿 {{ item.case_id }}</a></li>
+  {% endfor %}</ul>{% endif %}
+  {% if focus_links %}<ul>{% for item in focus_links %}
+    <li class="row">
+      <a href="/focus/{{ item.id|urlencode }}">焦点「{{ item.name }}」</a>
+      {% if not frozen %}<form method="post" action="{{ path }}/focus">
+        <input type="hidden" name="matter" value="{{ selected_matter }}">
+        <input type="hidden" name="focus" value="{{ item.id }}">
+        <input type="hidden" name="action" value="unlink">
+        <button class="ghost">解除关联</button>
+      </form>{% endif %}
+    </li>
+  {% endfor %}</ul>{% endif %}
+  {% if not frozen %}
+  {% set linked_keys = focus_links|map(attribute='id')|list %}
+  {% if focus_choices|rejectattr('key','in',linked_keys)|list %}
+  <form class="row" method="post" action="{{ path }}/focus">
+    <input type="hidden" name="matter" value="{{ selected_matter }}">
+    <label>焦点 <select name="focus" required>
+      <option value="">选择焦点</option>
+      {% for item in focus_choices if item.key not in linked_keys %}<option value="{{ item.key }}">{{ item.name }}</option>{% endfor %}
+    </select></label>
+    <button type="submit" class="ghost">关联焦点</button>
+  </form>
+  {% else %}<p><a href="/focus">查看焦点</a></p>{% endif %}
+  {% endif %}
+</section>
+{% endblock %}

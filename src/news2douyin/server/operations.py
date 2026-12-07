@@ -5,7 +5,7 @@ import logging
 from threading import Lock
 from time import monotonic
 
-from sqlalchemy import func, text
+from sqlalchemy import func, or_, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select
 
@@ -42,6 +42,9 @@ from ..storage.models import RunRecord, TaskRecord, utc_now_iso
 from ..trade_discovery.models import TradeDiscoveryCursor, TradeDiscoveryReplay
 from ..trade_discovery.runtime import automatic_enabled as discovery_enabled
 from ..trade_discovery.service import RUNNING_REPLAY
+from ..trade_needs.models import TradeDataNeed
+from ..trade_review.runtime import PEER as TRADE_REVIEW_PEER, automatic_polling_enabled
+from ..trade_review.runtime_models import TradeReviewPeer, TradeReviewPoll
 from ..world_radar.index_worker import coverage as index_coverage
 from ..world_radar.models import WorldBriefEdition, WorldBriefJob
 
@@ -89,6 +92,7 @@ GROUPS = (
     )),
     ('research', '调查与研究', (
         ('trade_discovery_worker', '贸易研究发现', '/workbench/export-discovery'),
+        ('trade_observation_worker', '贸易观测复核', '/workbench/trade-research'),
         ('causal', '事件溯源', '/radar/causes'),
         ('research', 'RunDesk 研究', '/workbench'),
     )),
@@ -299,6 +303,18 @@ def _research(session, state, rows):
                      alarm=discovery['alarm'] or bool(_latest(session, TradeDiscoveryReplay.error,
                                       replay_scope, TradeDiscoveryReplay.state.in_(RUNNING_REPLAY))),
                      note=status.last_error or ('持续发现与重扫' if discovery_enabled() else '仅按需重扫'))
+    poll = rows['trade_observation_worker']
+    if automatic_polling_enabled():
+        peer = session.get(TradeReviewPeer, TRADE_REVIEW_PEER)
+        pending = (select(TradeDataNeed.key).outerjoin(TradeReviewPoll, TradeReviewPoll.need_id == TradeDataNeed.key)
+                   .where(TradeDataNeed.active.is_(True), or_(TradeReviewPoll.need_id.is_(None),
+                          TradeReviewPoll.need_revision != TradeDataNeed.updated_at,
+                          TradeReviewPoll.due_at <= datetime.now(timezone.utc).timestamp())))
+        poll.update(output=peer.last_success if peer else '', waiting=_queue(session, TradeDataNeed.key,
+                    TradeDataNeed.key.in_(pending)), note=state.trade_observation_worker.last_error or '检查已登记的观测需求',
+                    retry=_iso_epoch(peer.cooldown_until) if peer else '')
+    else:
+        poll.update(process='disabled', note='仅按需复核')
     rows['causal'].update(input=_latest(session, CausalInvestigation.updated_at),
                           waiting=_queue(session, CausalJob.node_key, CausalJob.state == 'pending'))
     activity = session.exec(select(ResearchActivity.created_at, ResearchActivity.kind)

@@ -34,7 +34,7 @@
     {% if selected.evidence.observed_at %}收录 {{ selected.evidence.observed_at | local_ts('Asia/Shanghai') }} · {% endif %}
     模型 {{ selected.model_version }} · 配置 {{ selected.config_revision }}
   </p>
-  {% if matter %}<p><a href="/workbench/trade-needs?matter={{ matter | urlencode }}">打开贸易研究事项</a></p>{% endif %}
+  {% if matter %}<p><a href="/workbench/trade-research?matter={{ matter | urlencode }}">打开贸易研究事项</a></p>{% endif %}
   {% if selected.state in states %}
   <form method="post" action="{{ path }}/{{ selected.id }}/decision" class="desk-form">
     <input type="hidden" name="expected_revision" value="{{ selected.revision }}">

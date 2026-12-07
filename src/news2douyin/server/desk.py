@@ -318,11 +318,13 @@ def register_desk(app,engine,render):
                 point_material.setdefault(point,[]).append(dict(key=event,title=title,reason=reason))
         if seed and not seed_event:raise HTTPException(404,'事件不存在')
         from ..desk.focus_jobs import definition as focus_definition, status as focus_status
+        from ..trade_review.service import matters_for_focus
         paging=urlencode(dict(view=view,order=order,branch=branch,day=day,date_basis=date_basis,unread=int(unread)))
         response = render('desk_focus.html',active='focus',w=w,data=w.model_dump() if w else {},watches=watches,
             trashed=trash_items(s),trash_open=request.query_params.get('trash')=='1',
             intent_definition=focus_definition(s,key) if w else None,
             tracking=focus_status(s,key) if w else {},
+            trade_matters=matters_for_focus(s,key,limit=6) if w else [],
             total=total,items=items,offset=offset,reading=reading,unread=unread,reviews=reviews,presets=PRESETS,seed=seed,
             leads=leads,lead_offset=lead_offset,more_leads=more_leads,lead_events=lead_events,admissions=admissions,
             changes=changes,point_material=point_material,content_tasks=related(s,watch=key) if archive else [],

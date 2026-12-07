@@ -142,6 +142,10 @@ def load_models() -> None:
     from ..trade_needs import models as trade_needs_models
     from ..trade_discovery import ingress_models as trade_discovery_ingress_models
     from ..trade_discovery import models as trade_discovery_models
+    from ..trade_review import models as trade_review_models
+    from ..trade_review import observation_models as trade_review_observation_models
+    from ..trade_review import handoff_models as trade_review_handoff_models
+    from ..trade_review import runtime_models as trade_review_runtime_models
     from ..geoeconomics import models as policy_models
     from ..policy_sources import models as policy_source_models
     from ..policy_goods import models as policy_goods_models

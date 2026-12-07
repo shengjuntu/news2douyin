@@ -319,10 +319,12 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
     from .export_discovery import register as register_export_discovery
     from .export_weekly import register as register_export_weekly
     from .trade_needs import register as register_trade_needs
+    from .trade_review import register as register_trade_review
     from .policy_sources import register as register_policy_sources
     register_export_discovery(app, engine, render)
     register_export_weekly(app, engine, render)
     register_trade_needs(app, engine, render)
+    register_trade_review(app, engine, render)
     register_policy_sources(app, engine, storage_root, render)
     register_workbench(app,engine,storage_root,render)
     from .candidates import register as register_candidates

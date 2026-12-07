@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}贸易研究事项 · 研究工作台{% endblock %}
+{% block content %}
+<header class="radar-heading">
+  <div>
+    <a href="/workbench">研究工作台</a>
+    <h1>贸易研究事项</h1>
+    {% if watch %}<p><a href="/focus/{{ watch.key|urlencode }}">焦点「{{ watch.name }}」</a></p>{% endif %}
+  </div>
+  <nav class="row" aria-label="贸易研究入口">
+    <a href="/workbench/export-discovery">出口线索发现</a>
+    <a href="/workbench/export-weekly">中国出口周报</a>
+    <a href="/workbench/trade-needs">贸易数据需求</a>
+  </nav>
+</header>
+{% if watch %}
+<section class="card" aria-label="焦点所关联的贸易研究事项">
+  <h2>已关联到「{{ watch.name }}」</h2>
+  {% if linked %}<ul>{% for item in linked %}
+    <li><a href="{{ link(matter=item.key) }}">{{ item.title }}</a></li>
+  {% endfor %}</ul>{% else %}<p class="muted">此焦点暂无关联事项。</p>{% endif %}
+</section>
+{% endif %}
+<section class="card">
+  <h2>{{ '查找可关联的研究事项' if watch else '查找研究事项' }}</h2>
+  <form class="row" method="get" action="{{ path }}">
+    {% if watch %}<input type="hidden" name="focus" value="{{ watch.key }}">{% endif %}
+    <label>事项名称 <input name="q" value="{{ q }}" maxlength="120"></label>
+    <button type="submit" class="ghost">查找</button>
+  </form>
+  {% if matters %}
+  <ul>
+  {% set linked_keys = linked|map(attribute='key')|list %}
+  {% for item in matters %}
+    <li>
+      <a href="{{ link(matter=item.key) }}">{{ item.title }}</a>
+      {% if watch and item.key not in linked_keys %}
+      <form class="row" action="{{ path }}/focus" method="post" aria-label="将 {{ item.title }} 关联到焦点">
+        <input type="hidden" name="focus" value="{{ watch.key }}">
+        <input type="hidden" name="matter" value="{{ item.key }}">
+        <input type="hidden" name="return_to" value="focus">
+        <button type="submit" class="ghost">关联到此焦点</button>
+      </form>
+      {% endif %}
+    </li>
+  {% endfor %}
+  </ul>
+  {% else %}<p class="muted">没有找到研究事项。</p>{% endif %}
+  {% if previous or following %}<nav class="row" aria-label="事项分页">
+    {% if previous %}<a href="{{ previous }}">上一页</a>{% endif %}
+    {% if following %}<a href="{{ following }}">下一页</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% endblock %}
