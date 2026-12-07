@@ -56,3 +56,10 @@ class TradeExposure(SQLModel, table=True):
     share: float
     total_usd: float
     supplier_usd: float
+
+
+class TradeExposureEvidence(SQLModel, table=True):
+    """Archive new source references without rewriting historical observations."""
+
+    exposure: str = Field(primary_key=True, foreign_key='tradeexposure.key')
+    payload: str

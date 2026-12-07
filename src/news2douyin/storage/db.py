@@ -138,6 +138,7 @@ def load_models() -> None:
     from ..causal import models as causal_models
     from ..semantic import models as semantic_vector_models, daily_models as semantic_daily_models
     from ..world_radar import models as story_models
+    from ..export_weekly import models as export_week_models
     from ..geoeconomics import models as policy_models
     from ..world_radar import relation_models as world_relation_models
     from ..history_archive import models as history_archive_models

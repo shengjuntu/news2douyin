@@ -4,6 +4,6 @@ recursive-include docs *.md *.json *.png *.zip *.mp4 *.wav *.srt
 recursive-include configs *.yaml *.toml
 recursive-include tools *.py *.md *.txt *.cjs
 recursive-include tests *.py *.json
-recursive-include examples *.md *.mp4 *.srt
+recursive-include examples *.md *.mp4 *.srt *.jsonl
 recursive-include examples/topn_plugin *.py *.toml
 recursive-include deploy *.yaml Dockerfile

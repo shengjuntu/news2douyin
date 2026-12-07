@@ -316,6 +316,8 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
     from .attention import register as register_attention
     register_attention(app,engine)
     from .workbench import register as register_workbench
+    from .export_weekly import register as register_export_weekly
+    register_export_weekly(app, engine, render)
     register_workbench(app,engine,storage_root,render)
     from .candidates import register as register_candidates
     register_candidates(app,engine,storage_root,render)

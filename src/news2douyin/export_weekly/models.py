@@ -1,0 +1,48 @@
+"""Weekly editions, durable work, and the data vintages behind them."""
+from sqlalchemy import Index
+from sqlmodel import Field, SQLModel
+
+
+class ExportWeekJob(SQLModel, table=True):
+    week: str = Field(primary_key=True)
+    automatic: bool = False
+    state: str = 'queued'
+    due: float = 0
+    attempts: int = 0
+    error: str = ''
+
+
+class ExportWeekEdition(SQLModel, table=True):
+    week: str = Field(primary_key=True)
+    revision: int = Field(primary_key=True)
+    published: str
+    reviewed: str = ''
+    payload: str
+
+
+class ExportWatch(SQLModel, table=True):
+    __table_args__ = (Index('ix_exportwatch_due', 'active', 'due'),)
+    key: str = Field(primary_key=True)
+    matter: str = Field(index=True)
+    title: str
+    source: str
+    market: str
+    hs: str
+    classification: str
+    effective: str
+    mechanism: str
+    created: str
+    active: bool = True
+    stopped: str = ''
+    due: float = 0
+    checked: str = ''
+    status: str = '待查询'
+    failures: int = 0
+
+
+class ExportReading(SQLModel, table=True):
+    __table_args__ = (Index('ix_exportreading_observed', 'observed', 'watch'),)
+    watch: str = Field(primary_key=True, foreign_key='exportwatch.key')
+    version: int = Field(primary_key=True)
+    observed: str
+    payload: str

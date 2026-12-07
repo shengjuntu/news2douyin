@@ -6,9 +6,10 @@ from sqlmodel import Session, select
 
 from news2douyin.candidates.models import SourceReport
 from news2douyin.finance.models import FinanceDocument
-from news2douyin.geoeconomics import extract, runtime, service, trade
-from news2douyin.geoeconomics.models import PolicyAction, PolicyDocument, TradeExposure
+from news2douyin.geoeconomics import extract, runtime, service
+from news2douyin.geoeconomics.models import PolicyAction, PolicyDocument, TradeExposure, TradeExposureEvidence
 from news2douyin.server.app import create_app
+from news2douyin.trade_observations import REPORTERS, interop
 from news2douyin.world_radar import briefing
 from test_postgres_integration import postgres_url
 
@@ -67,20 +68,24 @@ def test_real_entry_points_and_time_cutoff(setup, monkeypatch):
     data = briefing.prepare(app.state.engine,'2023-07-02',use_model=False)
     assert any(x['matter']==matter for x in data['country_changes'])
     assert not any(x['actor']=='us' for x in data['country_changes'])
-    monkeypatch.setattr(trade,'trade_view_settings',lambda: ('http://trade.example','test'))
-    def facts(base,key,path,params,raw):
+    monkeypatch.setattr(interop,'trade_view_settings',lambda: ('http://trade.example','test'))
+    def facts(base,key,path,params,raw,include_headers=False):
+        if path == REPORTERS:
+            assert include_headers
+            return [], {}
         assert raw and path.endswith('/392') and params['partner_code']==156
         return dict(window={'current_from':'202307','current_to':'202307'},market={'reporter_code':392,
             'share_pct':35,'current_usd':100,'partner_current_usd':35},flow_code='M',currency='USD',
             cmd_code='2603',classification_code='H6',partner_code=156)
-    monkeypatch.setattr(trade,'trade_view_get',facts)
+    monkeypatch.setattr(interop,'trade_view_get',facts)
     form=dict(matter=matter,buyer='jp',supplier='cn',hs='2603',revision='H6',period='202307')
     assert client.post(root+'/exposure',data=form,follow_redirects=False).status_code==303
     assert client.post(root+'/exposure',data=form,follow_redirects=False).status_code==303
     assert '35.0%' in client.get(root+'?matter='+matter).text
     assert '35.0%' not in client.get(root+'?matter='+matter+'&day=2023-07-02').text
     with Session(app.state.engine) as s:
-        assert len(s.exec(select(TradeExposure)).all()) == 1
+        [exposure] = s.exec(select(TradeExposure)).all()
+        assert s.get(TradeExposureEvidence, exposure.key).payload
 
 
 def test_unknown_country_and_optional_model(monkeypatch):

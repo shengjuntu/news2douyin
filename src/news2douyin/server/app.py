@@ -123,6 +123,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.action_vectors.start()
         with startup.phase('workers.semantic_map'):
             app.state.semantic_map_worker.start()
+        with startup.phase('workers.export_weekly'):
+            app.state.export_weekly_worker.start()
         with startup.phase('workers.country_policy'):
             app.state.policy_worker.start()
         with startup.phase('workers.world_brief'):
@@ -134,6 +136,7 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             yield
         finally:
             app.state.finance_worker.stop()
+            app.state.export_weekly_worker.stop()
             app.state.policy_worker.stop()
             app.state.world_brief_worker.stop()
             app.state.semantic_map_worker.stop()
@@ -210,6 +213,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     app.state.semantic_map_worker = SemanticMapWorker(engine)
     from ..world_radar.brief_runtime import WorldBriefWorker
     app.state.world_brief_worker = WorldBriefWorker(engine)
+    from ..export_weekly.runtime import WeeklyWorker
+    app.state.export_weekly_worker = WeeklyWorker(engine)
     from ..geoeconomics.runtime import PolicyWorker
     app.state.policy_worker = PolicyWorker(engine, storage_root)
     from ..georisk.runtime import GeoriskWorker

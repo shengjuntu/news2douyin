@@ -11,7 +11,7 @@ from ..digest.calendar import BEIJING, day_bounds_utc
 from ..finance.service import stamp
 from ..geoeconomics import runtime, service, trade
 from ..geoeconomics.extract import DIMENSIONS, STAGES
-from ..geoeconomics.models import PolicyScan, PolicyDocument, TradeExposure
+from ..geoeconomics.models import PolicyScan, PolicyDocument, TradeExposure, TradeExposureEvidence
 from ..geoeconomics.registry import AGENCIES, BY_KEY, country_terms
 from ..storage.articles import lock_news
 from ..storage.db import session_scope
@@ -41,6 +41,8 @@ def register(app, engine, render):
             end = stamp(day_bounds_utc(date.fromisoformat(day))[1])
             exposures = session.exec(select(TradeExposure).where(TradeExposure.matter == matter,
                 TradeExposure.observed < end).order_by(TradeExposure.observed.desc()).limit(40)).all() if matter else []
+            evidence = {row.exposure: loads(row.payload,{}) for row in session.exec(select(TradeExposureEvidence).where(
+                TradeExposureEvidence.exposure.in_([row.key for row in exposures])))} if exposures else {}
             rows = service.states(session, day, partner, (page-1)*30, 31)
             reported = service.changes(session, day, official=False, partner=partner, limit=10)
             overview = service.partner_overview(session, day) if not (matter or partner) else []
@@ -51,7 +53,8 @@ def register(app, engine, render):
             href = lambda p: PAGE + '?' + urlencode(dict(day=day,partner=partner,page=p))
             return render('country_relations.html', active='radar', path=PAGE, day=day, today=str(today),
                 partner=partner, matter=matter, names=names, stages=STAGES, agencies=BY_KEY,
-                registry=AGENCIES, overview=overview, dimensions=DIMENSIONS, rows=rows[:30], reported=reported, history=history, exposures=exposures,
+                registry=AGENCIES, overview=overview, dimensions=DIMENSIONS, rows=rows[:30], reported=reported, history=history,
+                exposures=exposures, exposure_evidence=evidence, trade_regions=trade.regions(),
                 scan=scan, counts=counts, queue=dict(queue), next_url=href(page+1) if len(rows)>30 else '',
                 prev_url=href(page-1) if page>1 else '')
 
@@ -76,12 +79,14 @@ def register(app, engine, render):
         if period > today.strftime('%Y%m') or 'cn' not in (buyer,supplier):
             raise HTTPException(422, '请选择已到达的统计月份及与中国有关的贸易方向')
         try:
-            reading = trade.observation(matter, buyer, supplier, hs, revision, period)
+            reading, evidence = trade.observation(matter, buyer, supplier, hs, revision, period)
         except ValueError as exc:
             raise HTTPException(422,str(exc)) from None
         with session_scope(engine) as session:
             lock_news(session, 'policy-exposure/'+matter)
             if not session.get(TradeExposure, reading.key):
                 session.add(reading)
+                session.flush()
+                session.add(evidence)
                 session.commit()
         return RedirectResponse(PAGE+'?'+urlencode({'matter':matter}),303)

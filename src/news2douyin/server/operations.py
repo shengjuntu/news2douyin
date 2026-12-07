@@ -19,6 +19,7 @@ from ..digest.models import DailyDigestIssue
 from ..event_embeddings.models import EventEmbeddingJob
 from ..extraction.models import VersionReading
 from ..finance.models import FinanceEdition
+from ..export_weekly.models import ExportWeekJob, ExportWeekEdition, ExportWatch
 from ..georisk.models import GeoriskDay
 from ..history_archive.models import HistoryControl, HistoryGroup, HistoryJob, HistoryProviderCooldown
 from ..intake.feeds import FEEDS
@@ -75,6 +76,7 @@ GROUPS = (
     ('editions', '日报与态势', (
         ('digest_worker', '每日精选', '/admin/daily-radar'),
         ('finance_worker', '每日财经', '/radar/finance'),
+        ('export_weekly_worker', '中国出口周报', '/workbench/export-weekly'),
         ('georisk', '地缘风险日度汇总', '/radar/georisk'),
         ('semantic_map_worker', '每日语义地图', '/radar/world/semantic'),
         ('world_brief_worker', '世界简报', '/radar/world/brief'),
@@ -249,6 +251,17 @@ def _editions(session, state, rows):
     if brief:
         rows['world_brief_worker'].update(output=brief.published_at, note=f'{brief.day} · 第 {brief.revision} 版')
     rows['world_brief_worker']['waiting'] = _queue(session, WorldBriefJob.day, WorldBriefJob.state == 'queued')
+    report = session.exec(select(ExportWeekEdition.week, ExportWeekEdition.revision, ExportWeekEdition.published)
+        .order_by(ExportWeekEdition.week.desc(), ExportWeekEdition.revision.desc()).limit(1)).first()
+    weekly = rows['export_weekly_worker']
+    if report:
+        weekly.update(output=report.published, note=f'{report.week} · 第 {report.revision} 版')
+    weekly['waiting'] = _queue(session, ExportWeekJob.week, ExportWeekJob.state.in_(('queued','retry')))
+    outstanding = _queue(session, ExportWatch.key, ExportWatch.active.is_(True),
+                         ExportWatch.due <= datetime.now(timezone.utc).timestamp())
+    weekly['note'] = (weekly.get('note','') + f' · 到期复查 {outstanding} 项').strip(' ·')
+    weekly['alarm'] = (_queue(session, ExportWeekJob.week, ExportWeekJob.state == 'error') != '0' or
+                       _queue(session, ExportWatch.key, ExportWatch.active.is_(True), ExportWatch.failures > 0) != '0')
     cfg = state.georisk._config
     if cfg:
         risk = session.exec(select(GeoriskDay.day, GeoriskDay.available_batches, GeoriskDay.archived_batches,

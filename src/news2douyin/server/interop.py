@@ -154,7 +154,7 @@ class MarketSeries(BaseModel):
     items: list[MarketBar]
 
 
-def trade_view_get(base, key, path, params=None, *, raw=False):
+def trade_view_get(base, key, path, params=None, *, raw=False, include_headers=False):
     try:
         with requests.Session() as client:
             client.trust_env = False
@@ -165,19 +165,22 @@ def trade_view_get(base, key, path, params=None, *, raw=False):
                     raise HTTPException(404, 'TradeView 未找到该证券或接口')
                 if upstream.status_code in (400, 422):
                     raise HTTPException(422, 'TradeView 无法识别证券代码或日期范围')
+                if raw and upstream.status_code in (401, 403):
+                    raise HTTPException(upstream.status_code, 'TradeView 拒绝了服务密钥或此接口的读取权限')
                 if upstream.status_code != 200:
                     raise HTTPException(502, 'TradeView 未能提供行情')
+                headers = {name.lower(): value for name, value in upstream.headers.items()} if include_headers else {}
                 body = bytearray()
                 for chunk in upstream.iter_content(chunk_size=8192):
                     body.extend(chunk)
                     if len(body) > MAX_MARKET_BYTES:
                         raise HTTPException(502, 'TradeView 行情响应超出大小限制')
         data = json.loads(body)
-        if raw and isinstance(data, dict):
-            return data
+        if raw and (isinstance(data, dict) or (include_headers and isinstance(data, list))):
+            return (data, headers) if include_headers else data
         if not isinstance(data, dict) or data.get('ok') is not True or not isinstance(data.get('data'), dict):
             raise ValueError('Invalid TradeView envelope')
-        return data['data']
+        return (data['data'], headers) if include_headers else data['data']
     except requests.exceptions.Timeout:
         raise HTTPException(504, 'TradeView 行情查询超时') from None
     except (requests.RequestException, ValueError):

@@ -1,0 +1,4133 @@
+{
+  "version": "un-comtrade-areas/2026-12-07",
+  "sources": {
+    "reporter": {
+      "url": "https://comtradeapi.un.org/files/v1/app/reference/Reporters.json",
+      "sha256": "e4e1114a11f59580428ece93ab22f4a1c2522ff239860bc54d52c94ec4bcd34d"
+    },
+    "partner": {
+      "url": "https://comtradeapi.un.org/files/v1/app/reference/partnerAreas.json",
+      "sha256": "624c1b17fffb8bc74608c4caee4e80f5635bafb479bacf2b17bd7ad94d347a22"
+    }
+  },
+  "reporter": {
+    "ad": [
+      {
+        "code": 20,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Andorra"
+      }
+    ],
+    "ae": [
+      {
+        "code": 784,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "United Arab Emirates"
+      }
+    ],
+    "af": [
+      {
+        "code": 4,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Afghanistan"
+      }
+    ],
+    "ag": [
+      {
+        "code": 28,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Antigua and Barbuda"
+      }
+    ],
+    "ai": [
+      {
+        "code": 660,
+        "from": "1981-01-01",
+        "to": null,
+        "label": "Anguilla"
+      }
+    ],
+    "al": [
+      {
+        "code": 8,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Albania"
+      }
+    ],
+    "am": [
+      {
+        "code": 51,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Armenia"
+      }
+    ],
+    "an": [
+      {
+        "code": 532,
+        "from": "1900-01-01",
+        "to": "1985-12-31",
+        "label": "Netherlands Antilles and Aruba (...1985)"
+      },
+      {
+        "code": 530,
+        "from": "1986-01-01",
+        "to": "2010-10-31",
+        "label": "Netherlands Antilles (...2010)"
+      }
+    ],
+    "ao": [
+      {
+        "code": 24,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Angola"
+      }
+    ],
+    "ar": [
+      {
+        "code": 32,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Argentina"
+      }
+    ],
+    "at": [
+      {
+        "code": 40,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Austria"
+      }
+    ],
+    "au": [
+      {
+        "code": 36,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Australia"
+      }
+    ],
+    "aw": [
+      {
+        "code": 533,
+        "from": "1988-01-01",
+        "to": null,
+        "label": "Aruba"
+      }
+    ],
+    "az": [
+      {
+        "code": 31,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Azerbaijan"
+      }
+    ],
+    "ba": [
+      {
+        "code": 70,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Bosnia Herzegovina"
+      }
+    ],
+    "bb": [
+      {
+        "code": 52,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Barbados"
+      }
+    ],
+    "bd": [
+      {
+        "code": 50,
+        "from": "1972-01-01",
+        "to": null,
+        "label": "Bangladesh"
+      }
+    ],
+    "be": [
+      {
+        "code": 58,
+        "from": "1900-01-01",
+        "to": "1998-12-31",
+        "label": "Belgium-Luxembourg (...1998)"
+      },
+      {
+        "code": 56,
+        "from": "1999-01-01",
+        "to": null,
+        "label": "Belgium"
+      }
+    ],
+    "bf": [
+      {
+        "code": 854,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Burkina Faso"
+      }
+    ],
+    "bg": [
+      {
+        "code": 100,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bulgaria"
+      }
+    ],
+    "bh": [
+      {
+        "code": 48,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bahrain"
+      }
+    ],
+    "bi": [
+      {
+        "code": 108,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Burundi"
+      }
+    ],
+    "bj": [
+      {
+        "code": 204,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Benin"
+      }
+    ],
+    "bl": [
+      {
+        "code": 652,
+        "from": "2013-01-01",
+        "to": null,
+        "label": "Saint Barthélemy"
+      }
+    ],
+    "bm": [
+      {
+        "code": 60,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bermuda"
+      }
+    ],
+    "bn": [
+      {
+        "code": 96,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Brunei Darussalam"
+      }
+    ],
+    "bo": [
+      {
+        "code": 68,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bolivia (Plurinational State of)"
+      }
+    ],
+    "bq": [
+      {
+        "code": 535,
+        "from": "2010-11-01",
+        "to": null,
+        "label": "Bonaire"
+      }
+    ],
+    "br": [
+      {
+        "code": 76,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Brazil"
+      }
+    ],
+    "bs": [
+      {
+        "code": 44,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bahamas"
+      }
+    ],
+    "bt": [
+      {
+        "code": 64,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bhutan"
+      }
+    ],
+    "bw": [
+      {
+        "code": 72,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Botswana"
+      }
+    ],
+    "by": [
+      {
+        "code": 112,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Belarus"
+      }
+    ],
+    "bz": [
+      {
+        "code": 84,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Belize"
+      }
+    ],
+    "ca": [
+      {
+        "code": 124,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Canada"
+      }
+    ],
+    "cd": [
+      {
+        "code": 180,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dem. Rep. of the Congo"
+      }
+    ],
+    "cf": [
+      {
+        "code": 140,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Central African Rep."
+      }
+    ],
+    "cg": [
+      {
+        "code": 178,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Congo"
+      }
+    ],
+    "ch": [
+      {
+        "code": 757,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Switzerland"
+      }
+    ],
+    "ci": [
+      {
+        "code": 384,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Côte d'Ivoire"
+      }
+    ],
+    "ck": [
+      {
+        "code": 184,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cook Isds"
+      }
+    ],
+    "cl": [
+      {
+        "code": 152,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Chile"
+      }
+    ],
+    "cm": [
+      {
+        "code": 120,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cameroon"
+      }
+    ],
+    "cn": [
+      {
+        "code": 156,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "China"
+      }
+    ],
+    "co": [
+      {
+        "code": 170,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Colombia"
+      }
+    ],
+    "cr": [
+      {
+        "code": 188,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Costa Rica"
+      }
+    ],
+    "cs": [
+      {
+        "code": 200,
+        "from": "1900-01-01",
+        "to": "1992-12-31",
+        "label": "Czechoslovakia (...1992)"
+      },
+      {
+        "code": 891,
+        "from": "1992-01-01",
+        "to": "2006-05-31",
+        "label": "Serbia and Montenegro (...2005)"
+      }
+    ],
+    "cu": [
+      {
+        "code": 192,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cuba"
+      }
+    ],
+    "cv": [
+      {
+        "code": 132,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cabo Verde"
+      }
+    ],
+    "cw": [
+      {
+        "code": 531,
+        "from": "2010-11-01",
+        "to": null,
+        "label": "Curaçao"
+      }
+    ],
+    "cy": [
+      {
+        "code": 196,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cyprus"
+      }
+    ],
+    "cz": [
+      {
+        "code": 203,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Czechia"
+      }
+    ],
+    "dd": [
+      {
+        "code": 278,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Dem. Rep. of Germany (...1990)"
+      }
+    ],
+    "de": [
+      {
+        "code": 280,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Fed. Rep. of Germany (...1990)"
+      },
+      {
+        "code": 276,
+        "from": "1991-01-01",
+        "to": null,
+        "label": "Germany"
+      }
+    ],
+    "dj": [
+      {
+        "code": 262,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Djibouti"
+      }
+    ],
+    "dk": [
+      {
+        "code": 208,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Denmark"
+      }
+    ],
+    "dm": [
+      {
+        "code": 212,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dominica"
+      }
+    ],
+    "do": [
+      {
+        "code": 214,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dominican Rep."
+      }
+    ],
+    "dz": [
+      {
+        "code": 12,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Algeria"
+      }
+    ],
+    "ec": [
+      {
+        "code": 218,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Ecuador"
+      }
+    ],
+    "ee": [
+      {
+        "code": 233,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Estonia"
+      }
+    ],
+    "eg": [
+      {
+        "code": 818,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Egypt"
+      }
+    ],
+    "er": [
+      {
+        "code": 232,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Eritrea"
+      }
+    ],
+    "es": [
+      {
+        "code": 724,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Spain"
+      }
+    ],
+    "et": [
+      {
+        "code": 230,
+        "from": "1976-01-01",
+        "to": "1992-12-31",
+        "label": "Ethiopia (...1992)"
+      },
+      {
+        "code": 231,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Ethiopia"
+      }
+    ],
+    "fi": [
+      {
+        "code": 246,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Finland"
+      }
+    ],
+    "fj": [
+      {
+        "code": 242,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Fiji"
+      }
+    ],
+    "fk": [
+      {
+        "code": 238,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Falkland Isds (Malvinas)"
+      }
+    ],
+    "fm": [
+      {
+        "code": 583,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "FS Micronesia"
+      }
+    ],
+    "fo": [
+      {
+        "code": 234,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Faroe Isds"
+      }
+    ],
+    "fr": [
+      {
+        "code": 251,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "France"
+      }
+    ],
+    "ga": [
+      {
+        "code": 266,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Gabon"
+      }
+    ],
+    "gb": [
+      {
+        "code": 826,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "United Kingdom"
+      }
+    ],
+    "gd": [
+      {
+        "code": 308,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Grenada"
+      }
+    ],
+    "ge": [
+      {
+        "code": 268,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Georgia"
+      }
+    ],
+    "gf": [
+      {
+        "code": 254,
+        "from": "1900-01-01",
+        "to": "1996-12-31",
+        "label": "French Guiana (Overseas France)"
+      }
+    ],
+    "gh": [
+      {
+        "code": 288,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Ghana"
+      }
+    ],
+    "gi": [
+      {
+        "code": 292,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Gibraltar"
+      }
+    ],
+    "gl": [
+      {
+        "code": 304,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Greenland"
+      }
+    ],
+    "gm": [
+      {
+        "code": 270,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Gambia"
+      }
+    ],
+    "gn": [
+      {
+        "code": 324,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guinea"
+      }
+    ],
+    "gp": [
+      {
+        "code": 312,
+        "from": "1900-01-01",
+        "to": "1996-12-31",
+        "label": "Guadeloupe (Overseas France)"
+      }
+    ],
+    "gq": [
+      {
+        "code": 226,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Equatorial Guinea"
+      }
+    ],
+    "gr": [
+      {
+        "code": 300,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Greece"
+      }
+    ],
+    "gt": [
+      {
+        "code": 320,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guatemala"
+      }
+    ],
+    "gw": [
+      {
+        "code": 624,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guinea-Bissau"
+      }
+    ],
+    "gy": [
+      {
+        "code": 328,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guyana"
+      }
+    ],
+    "hk": [
+      {
+        "code": 344,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "China, Hong Kong SAR"
+      }
+    ],
+    "hn": [
+      {
+        "code": 340,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Honduras"
+      }
+    ],
+    "hr": [
+      {
+        "code": 191,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Croatia"
+      }
+    ],
+    "ht": [
+      {
+        "code": 332,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Haiti"
+      }
+    ],
+    "hu": [
+      {
+        "code": 348,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Hungary"
+      }
+    ],
+    "id": [
+      {
+        "code": 360,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Indonesia"
+      }
+    ],
+    "ie": [
+      {
+        "code": 372,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Ireland"
+      }
+    ],
+    "il": [
+      {
+        "code": 376,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Israel"
+      }
+    ],
+    "in": [
+      {
+        "code": 356,
+        "from": "1900-01-01",
+        "to": "1974-12-31",
+        "label": "India (...1974)"
+      },
+      {
+        "code": 699,
+        "from": "1975-01-01",
+        "to": null,
+        "label": "India"
+      }
+    ],
+    "iq": [
+      {
+        "code": 368,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Iraq"
+      }
+    ],
+    "ir": [
+      {
+        "code": 364,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Iran"
+      }
+    ],
+    "is": [
+      {
+        "code": 352,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Iceland"
+      }
+    ],
+    "it": [
+      {
+        "code": 380,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Italy"
+      }
+    ],
+    "jm": [
+      {
+        "code": 388,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Jamaica"
+      }
+    ],
+    "jo": [
+      {
+        "code": 400,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Jordan"
+      }
+    ],
+    "jp": [
+      {
+        "code": 392,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Japan"
+      }
+    ],
+    "ke": [
+      {
+        "code": 404,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Kenya"
+      }
+    ],
+    "kg": [
+      {
+        "code": 417,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Kyrgyzstan"
+      }
+    ],
+    "kh": [
+      {
+        "code": 116,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cambodia"
+      }
+    ],
+    "ki": [
+      {
+        "code": 296,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Kiribati"
+      }
+    ],
+    "km": [
+      {
+        "code": 174,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Comoros"
+      }
+    ],
+    "kn": [
+      {
+        "code": 658,
+        "from": "1900-01-01",
+        "to": "1980-12-31",
+        "label": "Saint Kitts, Nevis and Anguilla (...1980)"
+      },
+      {
+        "code": 659,
+        "from": "1981-01-01",
+        "to": null,
+        "label": "Saint Kitts and Nevis"
+      }
+    ],
+    "kp": [
+      {
+        "code": 408,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dem. People's Rep. of Korea"
+      }
+    ],
+    "kr": [
+      {
+        "code": 410,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Rep. of Korea"
+      }
+    ],
+    "kw": [
+      {
+        "code": 414,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Kuwait"
+      }
+    ],
+    "ky": [
+      {
+        "code": 136,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cayman Isds"
+      }
+    ],
+    "kz": [
+      {
+        "code": 398,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Kazakhstan"
+      }
+    ],
+    "la": [
+      {
+        "code": 418,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Lao People's Dem. Rep."
+      }
+    ],
+    "lb": [
+      {
+        "code": 422,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Lebanon"
+      }
+    ],
+    "lc": [
+      {
+        "code": 662,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Lucia"
+      }
+    ],
+    "lk": [
+      {
+        "code": 144,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sri Lanka"
+      }
+    ],
+    "lr": [
+      {
+        "code": 430,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Liberia"
+      }
+    ],
+    "ls": [
+      {
+        "code": 426,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Lesotho"
+      }
+    ],
+    "lt": [
+      {
+        "code": 440,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Lithuania"
+      }
+    ],
+    "lu": [
+      {
+        "code": 442,
+        "from": "1999-01-01",
+        "to": null,
+        "label": "Luxembourg"
+      }
+    ],
+    "lv": [
+      {
+        "code": 428,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Latvia"
+      }
+    ],
+    "ly": [
+      {
+        "code": 434,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Libya"
+      }
+    ],
+    "ma": [
+      {
+        "code": 504,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Morocco"
+      }
+    ],
+    "md": [
+      {
+        "code": 498,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Rep. of Moldova"
+      }
+    ],
+    "me": [
+      {
+        "code": 499,
+        "from": "2006-01-01",
+        "to": null,
+        "label": "Montenegro"
+      }
+    ],
+    "mg": [
+      {
+        "code": 450,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Madagascar"
+      }
+    ],
+    "mh": [
+      {
+        "code": 584,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Marshall Isds"
+      }
+    ],
+    "mk": [
+      {
+        "code": 807,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "North Macedonia"
+      }
+    ],
+    "ml": [
+      {
+        "code": 466,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mali"
+      }
+    ],
+    "mm": [
+      {
+        "code": 104,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Myanmar"
+      }
+    ],
+    "mn": [
+      {
+        "code": 496,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mongolia"
+      }
+    ],
+    "mo": [
+      {
+        "code": 446,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "China, Macao SAR"
+      }
+    ],
+    "mp": [
+      {
+        "code": 580,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "N. Mariana Isds"
+      }
+    ],
+    "mq": [
+      {
+        "code": 474,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Martinique (Overseas France)"
+      }
+    ],
+    "mr": [
+      {
+        "code": 478,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mauritania"
+      }
+    ],
+    "ms": [
+      {
+        "code": 500,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Montserrat"
+      }
+    ],
+    "mt": [
+      {
+        "code": 470,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Malta"
+      }
+    ],
+    "mu": [
+      {
+        "code": 480,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mauritius"
+      }
+    ],
+    "mv": [
+      {
+        "code": 462,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Maldives"
+      }
+    ],
+    "mw": [
+      {
+        "code": 454,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "Malawi"
+      }
+    ],
+    "mx": [
+      {
+        "code": 484,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mexico"
+      }
+    ],
+    "my": [
+      {
+        "code": 458,
+        "from": "1964-01-01",
+        "to": null,
+        "label": "Malaysia"
+      }
+    ],
+    "mz": [
+      {
+        "code": 508,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mozambique"
+      }
+    ],
+    "na": [
+      {
+        "code": 516,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Namibia"
+      }
+    ],
+    "nc": [
+      {
+        "code": 540,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "New Caledonia"
+      }
+    ],
+    "ne": [
+      {
+        "code": 562,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Niger"
+      }
+    ],
+    "ng": [
+      {
+        "code": 566,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Nigeria"
+      }
+    ],
+    "ni": [
+      {
+        "code": 558,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Nicaragua"
+      }
+    ],
+    "nl": [
+      {
+        "code": 528,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Netherlands"
+      }
+    ],
+    "no": [
+      {
+        "code": 579,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Norway"
+      }
+    ],
+    "np": [
+      {
+        "code": 524,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Nepal"
+      }
+    ],
+    "nr": [
+      {
+        "code": 520,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Naoero"
+      }
+    ],
+    "nu": [
+      {
+        "code": 570,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Niue"
+      }
+    ],
+    "nz": [
+      {
+        "code": 554,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "New Zealand"
+      }
+    ],
+    "om": [
+      {
+        "code": 512,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Oman"
+      }
+    ],
+    "pa": [
+      {
+        "code": 590,
+        "from": "1900-01-01",
+        "to": "1977-12-31",
+        "label": "Panama, excl.Canal Zone (...1977)"
+      },
+      {
+        "code": 591,
+        "from": "1978-01-01",
+        "to": null,
+        "label": "Panama"
+      }
+    ],
+    "pc": [
+      {
+        "code": 582,
+        "from": "1964-01-01",
+        "to": "1991-12-31",
+        "label": "Pacific Isds (...1991)"
+      }
+    ],
+    "pe": [
+      {
+        "code": 604,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Peru"
+      }
+    ],
+    "pf": [
+      {
+        "code": 258,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "French Polynesia"
+      }
+    ],
+    "pg": [
+      {
+        "code": 598,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Papua New Guinea"
+      }
+    ],
+    "ph": [
+      {
+        "code": 608,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Philippines"
+      }
+    ],
+    "pk": [
+      {
+        "code": 588,
+        "from": "1900-01-01",
+        "to": "1971-12-31",
+        "label": "East and West Pakistan (...1971)"
+      },
+      {
+        "code": 586,
+        "from": "1972-01-01",
+        "to": null,
+        "label": "Pakistan"
+      }
+    ],
+    "pl": [
+      {
+        "code": 616,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Poland"
+      }
+    ],
+    "pm": [
+      {
+        "code": 666,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Pierre and Miquelon"
+      }
+    ],
+    "ps": [
+      {
+        "code": 275,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "State of Palestine"
+      }
+    ],
+    "pt": [
+      {
+        "code": 620,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Portugal"
+      }
+    ],
+    "pw": [
+      {
+        "code": 585,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Palau"
+      }
+    ],
+    "py": [
+      {
+        "code": 600,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Paraguay"
+      }
+    ],
+    "pz": [
+      {
+        "code": 592,
+        "from": "1900-01-01",
+        "to": "1977-12-31",
+        "label": "Panama-Canal-Zone (...1977)"
+      }
+    ],
+    "qa": [
+      {
+        "code": 634,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Qatar"
+      }
+    ],
+    "re": [
+      {
+        "code": 638,
+        "from": "1900-01-01",
+        "to": "1996-12-31",
+        "label": "Réunion (Overseas France)"
+      }
+    ],
+    "ro": [
+      {
+        "code": 642,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Romania"
+      }
+    ],
+    "rs": [
+      {
+        "code": 688,
+        "from": "2006-06-01",
+        "to": null,
+        "label": "Serbia"
+      }
+    ],
+    "ru": [
+      {
+        "code": 643,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Russian Federation"
+      }
+    ],
+    "rw": [
+      {
+        "code": 646,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Rwanda"
+      }
+    ],
+    "sa": [
+      {
+        "code": 682,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saudi Arabia"
+      }
+    ],
+    "sb": [
+      {
+        "code": 90,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Solomon Isds"
+      }
+    ],
+    "sc": [
+      {
+        "code": 690,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Seychelles"
+      }
+    ],
+    "sd": [
+      {
+        "code": 736,
+        "from": "1900-01-01",
+        "to": "2011-06-30",
+        "label": "Sudan (...2011)"
+      },
+      {
+        "code": 729,
+        "from": "2011-07-01",
+        "to": null,
+        "label": "Sudan"
+      }
+    ],
+    "se": [
+      {
+        "code": 752,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sweden"
+      }
+    ],
+    "sg": [
+      {
+        "code": 702,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Singapore"
+      }
+    ],
+    "sh": [
+      {
+        "code": 654,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Helena"
+      }
+    ],
+    "si": [
+      {
+        "code": 705,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Slovenia"
+      }
+    ],
+    "sk": [
+      {
+        "code": 703,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Slovakia"
+      }
+    ],
+    "sl": [
+      {
+        "code": 694,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sierra Leone"
+      }
+    ],
+    "sm": [
+      {
+        "code": 674,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "San Marino"
+      }
+    ],
+    "sn": [
+      {
+        "code": 686,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Senegal"
+      }
+    ],
+    "so": [
+      {
+        "code": 706,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Somalia"
+      }
+    ],
+    "sr": [
+      {
+        "code": 740,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Suriname"
+      }
+    ],
+    "ss": [
+      {
+        "code": 728,
+        "from": "2011-07-01",
+        "to": null,
+        "label": "South Sudan"
+      }
+    ],
+    "st": [
+      {
+        "code": 678,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sao Tome and Principe"
+      }
+    ],
+    "su": [
+      {
+        "code": 810,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "USSR (...1990)"
+      }
+    ],
+    "sv": [
+      {
+        "code": 222,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "El Salvador"
+      }
+    ],
+    "sx": [
+      {
+        "code": 534,
+        "from": "2010-11-01",
+        "to": null,
+        "label": "Saint Maarten"
+      }
+    ],
+    "sy": [
+      {
+        "code": 760,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Syria"
+      }
+    ],
+    "sz": [
+      {
+        "code": 748,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Eswatini"
+      }
+    ],
+    "tc": [
+      {
+        "code": 796,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Turks and Caicos Isds"
+      }
+    ],
+    "td": [
+      {
+        "code": 148,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Chad"
+      }
+    ],
+    "tg": [
+      {
+        "code": 768,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Togo"
+      }
+    ],
+    "th": [
+      {
+        "code": 764,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Thailand"
+      }
+    ],
+    "tj": [
+      {
+        "code": 762,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Tajikistan"
+      }
+    ],
+    "tk": [
+      {
+        "code": 772,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tokelau"
+      }
+    ],
+    "tl": [
+      {
+        "code": 626,
+        "from": "2002-05-20",
+        "to": null,
+        "label": "Timor-Leste"
+      }
+    ],
+    "tm": [
+      {
+        "code": 795,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Turkmenistan"
+      }
+    ],
+    "tn": [
+      {
+        "code": 788,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tunisia"
+      }
+    ],
+    "to": [
+      {
+        "code": 776,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tonga"
+      }
+    ],
+    "tr": [
+      {
+        "code": 792,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Türkiye"
+      }
+    ],
+    "tt": [
+      {
+        "code": 780,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Trinidad and Tobago"
+      }
+    ],
+    "tv": [
+      {
+        "code": 798,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tuvalu"
+      }
+    ],
+    "tz": [
+      {
+        "code": 834,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "United Rep. of Tanzania"
+      }
+    ],
+    "ua": [
+      {
+        "code": 804,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Ukraine"
+      }
+    ],
+    "ug": [
+      {
+        "code": 800,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Uganda"
+      }
+    ],
+    "us": [
+      {
+        "code": 841,
+        "from": "1900-01-01",
+        "to": "1980-12-31",
+        "label": "USA and Puerto Rico (...1980)"
+      },
+      {
+        "code": 842,
+        "from": "1981-01-01",
+        "to": null,
+        "label": "USA"
+      }
+    ],
+    "uy": [
+      {
+        "code": 858,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Uruguay"
+      }
+    ],
+    "uz": [
+      {
+        "code": 860,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Uzbekistan"
+      }
+    ],
+    "va": [
+      {
+        "code": 336,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Holy See (Vatican City State)"
+      }
+    ],
+    "vc": [
+      {
+        "code": 670,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Vincent and the Grenadines"
+      }
+    ],
+    "vd": [
+      {
+        "code": 866,
+        "from": "1900-01-01",
+        "to": "1974-12-31",
+        "label": "Dem. Rep. of Vietnam (...1974)"
+      }
+    ],
+    "ve": [
+      {
+        "code": 862,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Venezuela"
+      }
+    ],
+    "vg": [
+      {
+        "code": 92,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Br. Virgin Isds"
+      }
+    ],
+    "vi": [
+      {
+        "code": 850,
+        "from": "1900-01-01",
+        "to": "1980-12-31",
+        "label": "US Virgin Isds (...1980)"
+      }
+    ],
+    "vn": [
+      {
+        "code": 868,
+        "from": "1900-01-01",
+        "to": "1974-12-31",
+        "label": "Rep. of Vietnam (...1974)"
+      },
+      {
+        "code": 704,
+        "from": "1975-01-01",
+        "to": null,
+        "label": "Viet Nam"
+      }
+    ],
+    "vu": [
+      {
+        "code": 548,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Vanuatu"
+      }
+    ],
+    "wf": [
+      {
+        "code": 876,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Wallis and Futuna Isds"
+      }
+    ],
+    "ws": [
+      {
+        "code": 882,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Samoa"
+      }
+    ],
+    "yd": [
+      {
+        "code": 720,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Dem. Yemen (...1990)"
+      }
+    ],
+    "ye": [
+      {
+        "code": 886,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Arab Rep. of Yemen (...1990)"
+      },
+      {
+        "code": 887,
+        "from": "1991-01-01",
+        "to": null,
+        "label": "Yemen"
+      }
+    ],
+    "yt": [
+      {
+        "code": 175,
+        "from": "1900-01-01",
+        "to": "2013-12-31",
+        "label": "Mayotte (Overseas France)"
+      }
+    ],
+    "yu": [
+      {
+        "code": 890,
+        "from": "1900-01-01",
+        "to": "1991-12-31",
+        "label": "Yugoslavia (...1991)"
+      }
+    ],
+    "za": [
+      {
+        "code": 710,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "South Africa"
+      }
+    ],
+    "zm": [
+      {
+        "code": 894,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "Zambia"
+      }
+    ],
+    "zw": [
+      {
+        "code": 716,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "Zimbabwe"
+      }
+    ]
+  },
+  "partner": {
+    "ad": [
+      {
+        "code": 20,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Andorra"
+      }
+    ],
+    "ae": [
+      {
+        "code": 784,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "United Arab Emirates"
+      }
+    ],
+    "af": [
+      {
+        "code": 4,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Afghanistan"
+      }
+    ],
+    "ag": [
+      {
+        "code": 28,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Antigua and Barbuda"
+      }
+    ],
+    "ai": [
+      {
+        "code": 660,
+        "from": "1981-01-01",
+        "to": null,
+        "label": "Anguilla"
+      }
+    ],
+    "al": [
+      {
+        "code": 8,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Albania"
+      }
+    ],
+    "am": [
+      {
+        "code": 51,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Armenia"
+      }
+    ],
+    "an": [
+      {
+        "code": 532,
+        "from": "1900-01-01",
+        "to": "1985-12-31",
+        "label": "Netherlands Antilles and Aruba (...1985)"
+      },
+      {
+        "code": 530,
+        "from": "1986-01-01",
+        "to": "2010-10-31",
+        "label": "Netherlands Antilles (...2010)"
+      }
+    ],
+    "ao": [
+      {
+        "code": 24,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Angola"
+      }
+    ],
+    "aq": [
+      {
+        "code": 10,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Antarctica"
+      }
+    ],
+    "ar": [
+      {
+        "code": 32,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Argentina"
+      }
+    ],
+    "as": [
+      {
+        "code": 16,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "American Samoa"
+      }
+    ],
+    "at": [
+      {
+        "code": 40,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Austria"
+      }
+    ],
+    "au": [
+      {
+        "code": 36,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Australia"
+      }
+    ],
+    "aw": [
+      {
+        "code": 533,
+        "from": "1988-01-01",
+        "to": null,
+        "label": "Aruba"
+      }
+    ],
+    "ax": [
+      {
+        "code": 248,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Åland Islands "
+      }
+    ],
+    "az": [
+      {
+        "code": 31,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Azerbaijan"
+      }
+    ],
+    "ba": [
+      {
+        "code": 70,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Bosnia Herzegovina"
+      }
+    ],
+    "bb": [
+      {
+        "code": 52,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Barbados"
+      }
+    ],
+    "bd": [
+      {
+        "code": 50,
+        "from": "1972-01-01",
+        "to": null,
+        "label": "Bangladesh"
+      }
+    ],
+    "be": [
+      {
+        "code": 58,
+        "from": "1900-01-01",
+        "to": "1998-12-31",
+        "label": "Belgium-Luxembourg (...1998)"
+      },
+      {
+        "code": 56,
+        "from": "1999-01-01",
+        "to": null,
+        "label": "Belgium"
+      }
+    ],
+    "bf": [
+      {
+        "code": 854,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Burkina Faso"
+      }
+    ],
+    "bg": [
+      {
+        "code": 100,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bulgaria"
+      }
+    ],
+    "bh": [
+      {
+        "code": 48,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bahrain"
+      }
+    ],
+    "bi": [
+      {
+        "code": 108,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Burundi"
+      }
+    ],
+    "bj": [
+      {
+        "code": 204,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Benin"
+      }
+    ],
+    "bl": [
+      {
+        "code": 652,
+        "from": "2013-01-01",
+        "to": null,
+        "label": "Saint Barthélemy"
+      }
+    ],
+    "bm": [
+      {
+        "code": 60,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bermuda"
+      }
+    ],
+    "bn": [
+      {
+        "code": 96,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Brunei Darussalam"
+      }
+    ],
+    "bo": [
+      {
+        "code": 68,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bolivia (Plurinational State of)"
+      }
+    ],
+    "bq": [
+      {
+        "code": 535,
+        "from": "2010-11-01",
+        "to": null,
+        "label": "Bonaire"
+      }
+    ],
+    "br": [
+      {
+        "code": 76,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Brazil"
+      }
+    ],
+    "bs": [
+      {
+        "code": 44,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bahamas"
+      }
+    ],
+    "bt": [
+      {
+        "code": 64,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bhutan"
+      }
+    ],
+    "bv": [
+      {
+        "code": 74,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Bouvet Island"
+      }
+    ],
+    "bw": [
+      {
+        "code": 72,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Botswana"
+      }
+    ],
+    "by": [
+      {
+        "code": 112,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Belarus"
+      }
+    ],
+    "bz": [
+      {
+        "code": 84,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Belize"
+      }
+    ],
+    "ca": [
+      {
+        "code": 124,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Canada"
+      }
+    ],
+    "cc": [
+      {
+        "code": 166,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cocos Isds"
+      }
+    ],
+    "cd": [
+      {
+        "code": 180,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dem. Rep. of the Congo"
+      }
+    ],
+    "cf": [
+      {
+        "code": 140,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Central African Rep."
+      }
+    ],
+    "cg": [
+      {
+        "code": 178,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Congo"
+      }
+    ],
+    "ch": [
+      {
+        "code": 757,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Switzerland"
+      }
+    ],
+    "ci": [
+      {
+        "code": 384,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Côte d'Ivoire"
+      }
+    ],
+    "ck": [
+      {
+        "code": 184,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cook Isds"
+      }
+    ],
+    "cl": [
+      {
+        "code": 152,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Chile"
+      }
+    ],
+    "cm": [
+      {
+        "code": 120,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cameroon"
+      }
+    ],
+    "cn": [
+      {
+        "code": 156,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "China"
+      }
+    ],
+    "co": [
+      {
+        "code": 170,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Colombia"
+      }
+    ],
+    "cr": [
+      {
+        "code": 188,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Costa Rica"
+      }
+    ],
+    "cs": [
+      {
+        "code": 200,
+        "from": "1900-01-01",
+        "to": "1992-12-31",
+        "label": "Czechoslovakia (...1992)"
+      },
+      {
+        "code": 891,
+        "from": "1992-01-01",
+        "to": "2006-05-31",
+        "label": "Serbia and Montenegro (...2005)"
+      }
+    ],
+    "cu": [
+      {
+        "code": 192,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cuba"
+      }
+    ],
+    "cv": [
+      {
+        "code": 132,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cabo Verde"
+      }
+    ],
+    "cw": [
+      {
+        "code": 531,
+        "from": "2010-11-01",
+        "to": null,
+        "label": "Curaçao"
+      }
+    ],
+    "cx": [
+      {
+        "code": 162,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Christmas Isds"
+      }
+    ],
+    "cy": [
+      {
+        "code": 196,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cyprus"
+      }
+    ],
+    "cz": [
+      {
+        "code": 203,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Czechia"
+      }
+    ],
+    "dd": [
+      {
+        "code": 278,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Dem. Rep. of Germany (...1990)"
+      }
+    ],
+    "de": [
+      {
+        "code": 280,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Fed. Rep. of Germany (...1990)"
+      },
+      {
+        "code": 276,
+        "from": "1991-01-01",
+        "to": null,
+        "label": "Germany"
+      }
+    ],
+    "dj": [
+      {
+        "code": 262,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Djibouti"
+      }
+    ],
+    "dk": [
+      {
+        "code": 208,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Denmark"
+      }
+    ],
+    "dm": [
+      {
+        "code": 212,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dominica"
+      }
+    ],
+    "do": [
+      {
+        "code": 214,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dominican Rep."
+      }
+    ],
+    "dz": [
+      {
+        "code": 12,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Algeria"
+      }
+    ],
+    "ec": [
+      {
+        "code": 218,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Ecuador"
+      }
+    ],
+    "ee": [
+      {
+        "code": 233,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Estonia"
+      }
+    ],
+    "eg": [
+      {
+        "code": 818,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Egypt"
+      }
+    ],
+    "eh": [
+      {
+        "code": 732,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Western Sahara"
+      }
+    ],
+    "er": [
+      {
+        "code": 232,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Eritrea"
+      }
+    ],
+    "es": [
+      {
+        "code": 724,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Spain"
+      }
+    ],
+    "et": [
+      {
+        "code": 230,
+        "from": "1976-01-01",
+        "to": "1992-12-31",
+        "label": "Ethiopia (...1992)"
+      },
+      {
+        "code": 231,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Ethiopia"
+      }
+    ],
+    "fi": [
+      {
+        "code": 246,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Finland"
+      }
+    ],
+    "fj": [
+      {
+        "code": 242,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Fiji"
+      }
+    ],
+    "fk": [
+      {
+        "code": 238,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Falkland Isds (Malvinas)"
+      }
+    ],
+    "fm": [
+      {
+        "code": 583,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "FS Micronesia"
+      }
+    ],
+    "fo": [
+      {
+        "code": 234,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Faroe Isds"
+      }
+    ],
+    "fr": [
+      {
+        "code": 251,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "France"
+      }
+    ],
+    "ga": [
+      {
+        "code": 266,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Gabon"
+      }
+    ],
+    "gb": [
+      {
+        "code": 826,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "United Kingdom"
+      }
+    ],
+    "gd": [
+      {
+        "code": 308,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Grenada"
+      }
+    ],
+    "ge": [
+      {
+        "code": 268,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Georgia"
+      }
+    ],
+    "gf": [
+      {
+        "code": 254,
+        "from": "1900-01-01",
+        "to": "1996-12-31",
+        "label": "French Guiana (Overseas France)"
+      }
+    ],
+    "gg": [
+      {
+        "code": 831,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guernsey"
+      }
+    ],
+    "gh": [
+      {
+        "code": 288,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Ghana"
+      }
+    ],
+    "gi": [
+      {
+        "code": 292,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Gibraltar"
+      }
+    ],
+    "gl": [
+      {
+        "code": 304,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Greenland"
+      }
+    ],
+    "gm": [
+      {
+        "code": 270,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Gambia"
+      }
+    ],
+    "gn": [
+      {
+        "code": 324,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guinea"
+      }
+    ],
+    "gp": [
+      {
+        "code": 312,
+        "from": "1900-01-01",
+        "to": "1996-12-31",
+        "label": "Guadeloupe (Overseas France)"
+      }
+    ],
+    "gq": [
+      {
+        "code": 226,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Equatorial Guinea"
+      }
+    ],
+    "gr": [
+      {
+        "code": 300,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Greece"
+      }
+    ],
+    "gs": [
+      {
+        "code": 239,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "South Georgia and the South Sandwich Islands"
+      }
+    ],
+    "gt": [
+      {
+        "code": 320,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guatemala"
+      }
+    ],
+    "gu": [
+      {
+        "code": 316,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guam"
+      }
+    ],
+    "gw": [
+      {
+        "code": 624,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guinea-Bissau"
+      }
+    ],
+    "gy": [
+      {
+        "code": 328,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Guyana"
+      }
+    ],
+    "hk": [
+      {
+        "code": 344,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "China, Hong Kong SAR"
+      }
+    ],
+    "hm": [
+      {
+        "code": 334,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Heard Island and McDonald Islands"
+      }
+    ],
+    "hn": [
+      {
+        "code": 340,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Honduras"
+      }
+    ],
+    "hr": [
+      {
+        "code": 191,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Croatia"
+      }
+    ],
+    "ht": [
+      {
+        "code": 332,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Haiti"
+      }
+    ],
+    "hu": [
+      {
+        "code": 348,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Hungary"
+      }
+    ],
+    "id": [
+      {
+        "code": 360,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Indonesia"
+      }
+    ],
+    "ie": [
+      {
+        "code": 372,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Ireland"
+      }
+    ],
+    "il": [
+      {
+        "code": 376,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Israel"
+      }
+    ],
+    "im": [
+      {
+        "code": 833,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Isle of Man "
+      }
+    ],
+    "in": [
+      {
+        "code": 356,
+        "from": "1900-01-01",
+        "to": "1974-12-31",
+        "label": "India (...1974)"
+      },
+      {
+        "code": 699,
+        "from": "1975-01-01",
+        "to": null,
+        "label": "India"
+      }
+    ],
+    "io": [
+      {
+        "code": 86,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Br. Indian Ocean Terr."
+      }
+    ],
+    "iq": [
+      {
+        "code": 368,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Iraq"
+      }
+    ],
+    "ir": [
+      {
+        "code": 364,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Iran"
+      }
+    ],
+    "is": [
+      {
+        "code": 352,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Iceland"
+      }
+    ],
+    "it": [
+      {
+        "code": 380,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Italy"
+      }
+    ],
+    "je": [
+      {
+        "code": 832,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Jersey"
+      }
+    ],
+    "jm": [
+      {
+        "code": 388,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Jamaica"
+      }
+    ],
+    "jo": [
+      {
+        "code": 400,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Jordan"
+      }
+    ],
+    "jp": [
+      {
+        "code": 392,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Japan"
+      }
+    ],
+    "ke": [
+      {
+        "code": 404,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Kenya"
+      }
+    ],
+    "kg": [
+      {
+        "code": 417,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Kyrgyzstan"
+      }
+    ],
+    "kh": [
+      {
+        "code": 116,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cambodia"
+      }
+    ],
+    "ki": [
+      {
+        "code": 296,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Kiribati"
+      }
+    ],
+    "km": [
+      {
+        "code": 174,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Comoros"
+      }
+    ],
+    "kn": [
+      {
+        "code": 658,
+        "from": "1900-01-01",
+        "to": "1980-12-31",
+        "label": "Saint Kitts, Nevis and Anguilla (...1980)"
+      },
+      {
+        "code": 659,
+        "from": "1981-01-01",
+        "to": null,
+        "label": "Saint Kitts and Nevis"
+      }
+    ],
+    "kp": [
+      {
+        "code": 408,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Dem. People's Rep. of Korea"
+      }
+    ],
+    "kr": [
+      {
+        "code": 410,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Rep. of Korea"
+      }
+    ],
+    "kw": [
+      {
+        "code": 414,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Kuwait"
+      }
+    ],
+    "ky": [
+      {
+        "code": 136,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Cayman Isds"
+      }
+    ],
+    "kz": [
+      {
+        "code": 398,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Kazakhstan"
+      }
+    ],
+    "la": [
+      {
+        "code": 418,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Lao People's Dem. Rep."
+      }
+    ],
+    "lb": [
+      {
+        "code": 422,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Lebanon"
+      }
+    ],
+    "lc": [
+      {
+        "code": 662,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Lucia"
+      }
+    ],
+    "li": [
+      {
+        "code": 438,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Liechtenstein "
+      }
+    ],
+    "lk": [
+      {
+        "code": 144,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sri Lanka"
+      }
+    ],
+    "lr": [
+      {
+        "code": 430,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Liberia"
+      }
+    ],
+    "ls": [
+      {
+        "code": 426,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Lesotho"
+      }
+    ],
+    "lt": [
+      {
+        "code": 440,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Lithuania"
+      }
+    ],
+    "lu": [
+      {
+        "code": 442,
+        "from": "1999-01-01",
+        "to": null,
+        "label": "Luxembourg"
+      }
+    ],
+    "lv": [
+      {
+        "code": 428,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Latvia"
+      }
+    ],
+    "ly": [
+      {
+        "code": 434,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Libya"
+      }
+    ],
+    "ma": [
+      {
+        "code": 504,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Morocco"
+      }
+    ],
+    "mc": [
+      {
+        "code": 492,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Europe EU, nes"
+      }
+    ],
+    "md": [
+      {
+        "code": 498,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Rep. of Moldova"
+      }
+    ],
+    "me": [
+      {
+        "code": 499,
+        "from": "2006-01-01",
+        "to": null,
+        "label": "Montenegro"
+      }
+    ],
+    "mf": [
+      {
+        "code": 663,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Martin (French part) "
+      }
+    ],
+    "mg": [
+      {
+        "code": 450,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Madagascar"
+      }
+    ],
+    "mh": [
+      {
+        "code": 584,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Marshall Isds"
+      }
+    ],
+    "mk": [
+      {
+        "code": 807,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "North Macedonia"
+      }
+    ],
+    "ml": [
+      {
+        "code": 466,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mali"
+      }
+    ],
+    "mm": [
+      {
+        "code": 104,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Myanmar"
+      }
+    ],
+    "mn": [
+      {
+        "code": 496,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mongolia"
+      }
+    ],
+    "mo": [
+      {
+        "code": 446,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "China, Macao SAR"
+      }
+    ],
+    "mp": [
+      {
+        "code": 580,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "N. Mariana Isds"
+      }
+    ],
+    "mq": [
+      {
+        "code": 474,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Martinique (Overseas France)"
+      }
+    ],
+    "mr": [
+      {
+        "code": 478,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mauritania"
+      }
+    ],
+    "ms": [
+      {
+        "code": 500,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Montserrat"
+      }
+    ],
+    "mt": [
+      {
+        "code": 470,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Malta"
+      }
+    ],
+    "mu": [
+      {
+        "code": 480,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mauritius"
+      }
+    ],
+    "mv": [
+      {
+        "code": 462,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Maldives"
+      }
+    ],
+    "mw": [
+      {
+        "code": 454,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "Malawi"
+      }
+    ],
+    "mx": [
+      {
+        "code": 484,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mexico"
+      }
+    ],
+    "my": [
+      {
+        "code": 458,
+        "from": "1964-01-01",
+        "to": null,
+        "label": "Malaysia"
+      }
+    ],
+    "mz": [
+      {
+        "code": 508,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Mozambique"
+      }
+    ],
+    "na": [
+      {
+        "code": 516,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Namibia"
+      }
+    ],
+    "nc": [
+      {
+        "code": 540,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "New Caledonia"
+      }
+    ],
+    "ne": [
+      {
+        "code": 562,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Niger"
+      }
+    ],
+    "nf": [
+      {
+        "code": 574,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Norfolk Isds"
+      }
+    ],
+    "ng": [
+      {
+        "code": 566,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Nigeria"
+      }
+    ],
+    "ni": [
+      {
+        "code": 558,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Nicaragua"
+      }
+    ],
+    "nl": [
+      {
+        "code": 528,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Netherlands"
+      }
+    ],
+    "no": [
+      {
+        "code": 579,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Norway"
+      }
+    ],
+    "np": [
+      {
+        "code": 524,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Nepal"
+      }
+    ],
+    "nr": [
+      {
+        "code": 520,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Naoero"
+      }
+    ],
+    "nt": [
+      {
+        "code": 536,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Neutral Zone"
+      }
+    ],
+    "nu": [
+      {
+        "code": 570,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Niue"
+      }
+    ],
+    "nz": [
+      {
+        "code": 554,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "New Zealand"
+      }
+    ],
+    "om": [
+      {
+        "code": 512,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Oman"
+      }
+    ],
+    "pa": [
+      {
+        "code": 590,
+        "from": "1900-01-01",
+        "to": "1977-12-31",
+        "label": "Panama, excl.Canal Zone (...1977)"
+      },
+      {
+        "code": 591,
+        "from": "1978-01-01",
+        "to": null,
+        "label": "Panama"
+      }
+    ],
+    "pc": [
+      {
+        "code": 582,
+        "from": "1964-01-01",
+        "to": "1991-12-31",
+        "label": "Pacific Isds (...1991)"
+      }
+    ],
+    "pe": [
+      {
+        "code": 604,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Peru"
+      }
+    ],
+    "pf": [
+      {
+        "code": 258,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "French Polynesia"
+      }
+    ],
+    "pg": [
+      {
+        "code": 598,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Papua New Guinea"
+      }
+    ],
+    "ph": [
+      {
+        "code": 608,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Philippines"
+      }
+    ],
+    "pk": [
+      {
+        "code": 588,
+        "from": "1900-01-01",
+        "to": "1971-12-31",
+        "label": "East and West Pakistan (...1971)"
+      },
+      {
+        "code": 586,
+        "from": "1972-01-01",
+        "to": null,
+        "label": "Pakistan"
+      }
+    ],
+    "pl": [
+      {
+        "code": 616,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Poland"
+      }
+    ],
+    "pm": [
+      {
+        "code": 666,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Pierre and Miquelon"
+      }
+    ],
+    "pn": [
+      {
+        "code": 612,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Pitcairn"
+      }
+    ],
+    "pr": [
+      {
+        "code": 630,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Puerto Rico "
+      }
+    ],
+    "ps": [
+      {
+        "code": 275,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "State of Palestine"
+      }
+    ],
+    "pt": [
+      {
+        "code": 620,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Portugal"
+      }
+    ],
+    "pu": [
+      {
+        "code": 849,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "US Misc. Pacific Isds"
+      }
+    ],
+    "pw": [
+      {
+        "code": 585,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Palau"
+      }
+    ],
+    "py": [
+      {
+        "code": 600,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Paraguay"
+      }
+    ],
+    "pz": [
+      {
+        "code": 592,
+        "from": "1900-01-01",
+        "to": "1977-12-31",
+        "label": "Panama-Canal-Zone (...1977)"
+      }
+    ],
+    "qa": [
+      {
+        "code": 634,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Qatar"
+      }
+    ],
+    "re": [
+      {
+        "code": 638,
+        "from": "1900-01-01",
+        "to": "1996-12-31",
+        "label": "Réunion (Overseas France)"
+      }
+    ],
+    "ro": [
+      {
+        "code": 642,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Romania"
+      }
+    ],
+    "rs": [
+      {
+        "code": 688,
+        "from": "2006-06-01",
+        "to": null,
+        "label": "Serbia"
+      }
+    ],
+    "ru": [
+      {
+        "code": 643,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Russian Federation"
+      }
+    ],
+    "rw": [
+      {
+        "code": 646,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Rwanda"
+      }
+    ],
+    "sa": [
+      {
+        "code": 682,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saudi Arabia"
+      }
+    ],
+    "sb": [
+      {
+        "code": 90,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Solomon Isds"
+      }
+    ],
+    "sc": [
+      {
+        "code": 690,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Seychelles"
+      }
+    ],
+    "sd": [
+      {
+        "code": 736,
+        "from": "1900-01-01",
+        "to": "2011-06-30",
+        "label": "Sudan (...2011)"
+      },
+      {
+        "code": 729,
+        "from": "2011-07-01",
+        "to": null,
+        "label": "Sudan"
+      }
+    ],
+    "se": [
+      {
+        "code": 752,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sweden"
+      }
+    ],
+    "sg": [
+      {
+        "code": 702,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Singapore"
+      }
+    ],
+    "sh": [
+      {
+        "code": 654,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Helena"
+      }
+    ],
+    "si": [
+      {
+        "code": 705,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Slovenia"
+      }
+    ],
+    "sj": [
+      {
+        "code": 744,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Svalbard and Jan Mayen Islands "
+      }
+    ],
+    "sk": [
+      {
+        "code": 703,
+        "from": "1993-01-01",
+        "to": null,
+        "label": "Slovakia"
+      }
+    ],
+    "sl": [
+      {
+        "code": 694,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sierra Leone"
+      }
+    ],
+    "sm": [
+      {
+        "code": 674,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "San Marino"
+      }
+    ],
+    "sn": [
+      {
+        "code": 686,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Senegal"
+      }
+    ],
+    "so": [
+      {
+        "code": 706,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Somalia"
+      }
+    ],
+    "sr": [
+      {
+        "code": 740,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Suriname"
+      }
+    ],
+    "ss": [
+      {
+        "code": 728,
+        "from": "2011-07-01",
+        "to": null,
+        "label": "South Sudan"
+      }
+    ],
+    "st": [
+      {
+        "code": 678,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Sao Tome and Principe"
+      }
+    ],
+    "su": [
+      {
+        "code": 810,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "USSR (...1990)"
+      }
+    ],
+    "sv": [
+      {
+        "code": 222,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "El Salvador"
+      }
+    ],
+    "sx": [
+      {
+        "code": 534,
+        "from": "2010-11-01",
+        "to": null,
+        "label": "Saint Maarten"
+      }
+    ],
+    "sy": [
+      {
+        "code": 760,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Syria"
+      }
+    ],
+    "sz": [
+      {
+        "code": 748,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "Eswatini"
+      }
+    ],
+    "tc": [
+      {
+        "code": 796,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Turks and Caicos Isds"
+      }
+    ],
+    "td": [
+      {
+        "code": 148,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Chad"
+      }
+    ],
+    "tf": [
+      {
+        "code": 260,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Fr. South Antarctic Terr."
+      }
+    ],
+    "tg": [
+      {
+        "code": 768,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Togo"
+      }
+    ],
+    "th": [
+      {
+        "code": 764,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Thailand"
+      }
+    ],
+    "tj": [
+      {
+        "code": 762,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Tajikistan"
+      }
+    ],
+    "tk": [
+      {
+        "code": 772,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tokelau"
+      }
+    ],
+    "tl": [
+      {
+        "code": 626,
+        "from": "2002-05-20",
+        "to": null,
+        "label": "Timor-Leste"
+      }
+    ],
+    "tm": [
+      {
+        "code": 795,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Turkmenistan"
+      }
+    ],
+    "tn": [
+      {
+        "code": 788,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tunisia"
+      }
+    ],
+    "to": [
+      {
+        "code": 776,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tonga"
+      }
+    ],
+    "tr": [
+      {
+        "code": 792,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Türkiye"
+      }
+    ],
+    "tt": [
+      {
+        "code": 780,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Trinidad and Tobago"
+      }
+    ],
+    "tv": [
+      {
+        "code": 798,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Tuvalu"
+      }
+    ],
+    "tw": [
+      {
+        "code": 158,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Taiwan, Province of China"
+      }
+    ],
+    "tz": [
+      {
+        "code": 834,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "United Rep. of Tanzania"
+      }
+    ],
+    "ua": [
+      {
+        "code": 804,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Ukraine"
+      }
+    ],
+    "ug": [
+      {
+        "code": 800,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Uganda"
+      }
+    ],
+    "um": [
+      {
+        "code": 581,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "United States Minor Outlying Islands"
+      }
+    ],
+    "us": [
+      {
+        "code": 841,
+        "from": "1900-01-01",
+        "to": "1980-12-31",
+        "label": "USA and Puerto Rico (...1980)"
+      },
+      {
+        "code": 842,
+        "from": "1981-01-01",
+        "to": null,
+        "label": "USA"
+      }
+    ],
+    "uy": [
+      {
+        "code": 858,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Uruguay"
+      }
+    ],
+    "uz": [
+      {
+        "code": 860,
+        "from": "1992-01-01",
+        "to": null,
+        "label": "Uzbekistan"
+      }
+    ],
+    "va": [
+      {
+        "code": 336,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Holy See (Vatican City State)"
+      }
+    ],
+    "vc": [
+      {
+        "code": 670,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Saint Vincent and the Grenadines"
+      }
+    ],
+    "vd": [
+      {
+        "code": 866,
+        "from": "1900-01-01",
+        "to": "1974-12-31",
+        "label": "Dem. Rep. of Vietnam (...1974)"
+      }
+    ],
+    "ve": [
+      {
+        "code": 862,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Venezuela"
+      }
+    ],
+    "vg": [
+      {
+        "code": 92,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Br. Virgin Isds"
+      }
+    ],
+    "vi": [
+      {
+        "code": 850,
+        "from": "1900-01-01",
+        "to": "1980-12-31",
+        "label": "US Virgin Isds (...1980)"
+      }
+    ],
+    "vn": [
+      {
+        "code": 868,
+        "from": "1900-01-01",
+        "to": "1974-12-31",
+        "label": "Rep. of Vietnam (...1974)"
+      },
+      {
+        "code": 704,
+        "from": "1975-01-01",
+        "to": null,
+        "label": "Viet Nam"
+      }
+    ],
+    "vu": [
+      {
+        "code": 548,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Vanuatu"
+      }
+    ],
+    "wf": [
+      {
+        "code": 876,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Wallis and Futuna Isds"
+      }
+    ],
+    "ws": [
+      {
+        "code": 882,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Samoa"
+      }
+    ],
+    "xk": [
+      {
+        "code": 412,
+        "from": "1900-01-01",
+        "to": null,
+        "label": "Kosovo"
+      }
+    ],
+    "yd": [
+      {
+        "code": 720,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Dem. Yemen (...1990)"
+      }
+    ],
+    "ye": [
+      {
+        "code": 886,
+        "from": "1900-01-01",
+        "to": "1990-12-31",
+        "label": "Arab Rep. of Yemen (...1990)"
+      },
+      {
+        "code": 887,
+        "from": "1991-01-01",
+        "to": null,
+        "label": "Yemen"
+      }
+    ],
+    "yt": [
+      {
+        "code": 175,
+        "from": "1900-01-01",
+        "to": "2013-12-31",
+        "label": "Mayotte (Overseas France)"
+      }
+    ],
+    "yu": [
+      {
+        "code": 890,
+        "from": "1900-01-01",
+        "to": "1991-12-31",
+        "label": "Yugoslavia (...1991)"
+      }
+    ],
+    "za": [
+      {
+        "code": 710,
+        "from": "2000-01-01",
+        "to": null,
+        "label": "South Africa"
+      }
+    ],
+    "zm": [
+      {
+        "code": 894,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "Zambia"
+      }
+    ],
+    "zw": [
+      {
+        "code": 716,
+        "from": "1965-01-01",
+        "to": null,
+        "label": "Zimbabwe"
+      }
+    ]
+  }
+}
