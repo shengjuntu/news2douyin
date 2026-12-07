@@ -13,7 +13,7 @@ from ..finance.service import stamp
 from ..storage.articles import lock_news
 from ..storage.utils import dumps, loads
 from . import edition, trade
-from .models import ExportReading, ExportWatch, ExportWeekEdition, ExportWeekJob
+from .models import ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition, ExportWeekJob
 
 LOG = logging.getLogger(__name__)
 LEASE = 'export-weekly-worker'
@@ -103,10 +103,11 @@ class WeeklyWorker:
             with Session(self.engine) as s:
                 watch = s.exec(select(ExportWatch).where(ExportWatch.active.is_(True), ExportWatch.due <= now.timestamp())
                     .order_by(ExportWatch.due, ExportWatch.key).limit(1)).first()
+                selection = s.get(ExportWatchSource, watch.key) if watch else None
                 s.expunge_all()
             if watch:
                 checkpoint()
-                self._check(watch, clock, lease)
+                self._check(watch, clock, lease, selection)
             return bool(week or watch)
 
     def _generate(self, week, now, lease, checkpoint):
@@ -147,9 +148,9 @@ class WeeklyWorker:
             job.state, job.error, job.attempts = 'ready', '', 0
             s.commit()
 
-    def _check(self, watch, clock, lease):
+    def _check(self, watch, clock, lease, selection):
         try:
-            data = trade.read(watch, clock().astimezone(BEIJING).date())
+            data = trade.read(watch, clock().astimezone(BEIJING).date(), selection)
             error = ''
         except (ValueError, KeyError, TypeError, AttributeError, HTTPException) as exc:
             error = str(exc.detail if isinstance(exc, HTTPException) else exc)[:180]
@@ -175,10 +176,12 @@ class WeeklyWorker:
                 for name in ('baseline','target'):
                     point, prior = data[name], previous.get(name,{})
                     if (point.pop('quantity_error', False) and prior.get('qty') is not None
-                            and prior.get('usd') == point.get('usd') and prior.get('file_id') == point.get('file_id')):
+                            and trade.amount_value(prior) == trade.amount_value(point)
+                            and prior.get('file_id') == point.get('file_id')):
                         point['qty'], point['unit'] = prior['qty'], prior['unit']
                     if point.get('qty') is not None:
-                        same = all(point.get(k)==prior.get(k) for k in ('qty','unit','file_id','usd'))
+                        same = (all(point.get(k) == prior.get(k) for k in ('qty','unit','file_id','currency'))
+                                and trade.amount_value(point) == trade.amount_value(prior))
                         point['quantity_observed'] = prior.get('quantity_observed',stamp(now)) if same else stamp(now)
                 if data.pop('share_error', False):
                     data['share'] = previous.get('share')
@@ -193,7 +196,7 @@ class WeeklyWorker:
                 if not old or old.payload != payload:
                     s.add(ExportReading(watch=row.key, version=old.version+1 if old else 1,
                                         observed=stamp(now), payload=payload))
-                available = data['target']['usd'] is not None
+                available = trade.amount_value(data['target']) is not None
                 row.status = '已取得目标月金额，定期核对修订' if available else trade.waiting_status(data['target'])
                 row.failures = 0
                 row.due = now.timestamp() + (7 if available else 1)*86400

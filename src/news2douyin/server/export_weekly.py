@@ -8,13 +8,14 @@ from sqlmodel import Session, select
 
 from ..digest.calendar import BEIJING
 from ..export_weekly import edition, runtime, trade
-from ..export_weekly.models import ExportReading, ExportWeekEdition, ExportWeekJob, ExportWatch
+from ..export_weekly.models import ExportReading, ExportWeekEdition, ExportWeekJob, ExportWatch, ExportWatchSource
 from ..finance.service import stamp
 from ..geoeconomics.extract import identity
 from ..research import service as research
 from ..storage.utils import dumps
 from ..storage.articles import lock_news
 from ..storage.utils import loads
+from ..trade_observations import CUSTOMS, SOURCE, valid_commodity
 from .product_pages import trade_view_public_url
 from .research import call, same_origin
 
@@ -61,6 +62,7 @@ def register(app, engine, render):
             watches = s.exec(select(ExportWatch).order_by(ExportWatch.created.desc(), ExportWatch.key)
                              .limit(101)).all()
             keys = [w.key for w in watches[:100]]
+            selections = {row.watch: row for row in s.exec(select(ExportWatchSource).where(ExportWatchSource.watch.in_(keys)))}
             last_version = select(ExportReading.watch, func.max(ExportReading.version).label('n')).where(
                 ExportReading.watch.in_(keys)).group_by(ExportReading.watch).subquery()
             live = {r.watch: loads(r.payload,{}) for r in s.exec(select(ExportReading).join(last_version,
@@ -68,7 +70,9 @@ def register(app, engine, render):
             return render('export_weekly.html', active='workbench', path=PAGE, week=week, last=last, latest=current,
                 trade_public=trade_view_public_url(), job=s.get(ExportWeekJob,week), issue=loads(row.payload,{}) if row else None,
                 live=live, reviewed=row.reviewed if row else '', revision=row.revision if row else 0, published=row.published if row else '', markets=trade.markets(),
-                watches=watches[:100], has_more=len(watches)>100, usd=edition.usd,
+                watches=watches[:100], has_more=len(watches)>100, selections=selections,
+                format_amount=trade.format_amount, amount_value=trade.amount_value,
+                amount_series=trade.AMOUNT_SERIES, amount_label=trade.amount_label, source_label=edition.source_label,
                 market_label=trade.market_label, coverage_reason=trade.coverage_reason, waiting_status=trade.waiting_status)
 
     @app.post(PAGE+'/generate')
@@ -104,13 +108,33 @@ def register(app, engine, render):
     @app.post(PAGE+'/watch')
     def watch(request: Request, week: str = Form(max_length=10), revision: int = Form(ge=1),
               item: str = Form(max_length=180), market: str = Form(min_length=2,max_length=2),
-              hs: str = Form(pattern=r'^(?:[0-9]{2}){1,3}$'), classification: str = Form(pattern=r'^H[0-6]$'),
-              effective: date = Form(), mechanism: str = Form(min_length=1,max_length=700)):
+              hs: str = Form(pattern=r'^(?:[0-9]{2}){1,4}$'), classification: str = Form(max_length=8),
+              effective: date = Form(), mechanism: str = Form(min_length=1,max_length=700),
+              amount_series: str = Form('un_comtrade/USD', max_length=20),
+              gacc_partner_code: str = Form('', pattern=r'^(?:[0-9]{3})?$'),
+              share_hs: str = Form('', max_length=6), share_classification: str = Form('', max_length=2),
+              share_basis: str = Form('', max_length=700)):
         same_origin(request)
         if market not in trade.markets() or not mechanism.strip() or not 1979 <= effective.year <= 2100:
             raise HTTPException(422,'请核对目的市场、生效日与商品映射依据')
+        if amount_series not in trade.AMOUNT_SERIES:
+            raise HTTPException(422, '请选择支持的金额来源与币种')
+        source, currency = amount_series.split('/')
+        _, target = trade.months(effective.isoformat())
+        if not valid_commodity(source, classification, hs, target):
+            raise HTTPException(422, '请核对金额来源的税号、分类版本和目标月份。中国年度税目须对应目标月年份')
+        settings = None
+        if source == CUSTOMS:
+            if not gacc_partner_code or int(gacc_partner_code) == 0:
+                raise HTTPException(422, '请按海关导出条件填写三位伙伴代码')
+            if any((share_hs, share_classification, share_basis)) and (
+                    not share_basis.strip() or not valid_commodity(SOURCE, share_classification, share_hs, target)):
+                raise HTTPException(422, '请填写已核对的份额 HS 编码、版本及映射依据')
+            settings = dict(source=source, currency=currency, partner_code=gacc_partner_code,
+                            share_hs=share_hs, share_classification=share_classification, share_basis=share_basis.strip())
         week = selected(week)
-        key = identity(item, market, hs, classification, effective.isoformat())
+        scope = (item, market, hs, classification, effective.isoformat())
+        key = identity(*scope, amount_series, gacc_partner_code, share_hs, share_classification) if settings else identity(*scope)
         with Session(engine) as s:
             lock_news(s,'export-watch/'+key)
             _, issue = frozen(s, week, revision)
@@ -122,6 +146,9 @@ def register(app, engine, render):
                 s.add(ExportWatch(key=key, matter=item, title=it['title'], source=it['url'],
                       market=market, hs=hs, classification=classification, effective=effective.isoformat(),
                       mechanism=mechanism.strip(), created=stamp(datetime.now(timezone.utc))))
+                if settings:
+                    s.flush()
+                    s.add(ExportWatchSource(watch=key, **settings))
                 s.commit()
         app.state.export_weekly_worker.signal.set()
         return RedirectResponse(PAGE+'?week='+week+'#checks',303)
@@ -172,8 +199,10 @@ def register(app, engine, render):
         goal = '核实政策原文、生效日和商品范围，说明影响中国出口的机制，核对竞争市场和替代解释。'
         if 'data' in it:
             goal += (f" 复核 {it['market']}、{it['classification']} / HS {it['hs']} 的基线和目标月。"
-                     f" 周报冻结的中国出口金额：{edition.usd(it['data']['baseline'])}、{edition.usd(it['data']['target'])}。"
+                     f" 周报冻结的中国出口金额：{trade.format_amount(it['data']['baseline'])}、{trade.format_amount(it['data']['target'])}。"
                      f" 观测版本 {it['version']}，核对日 {it['observed']}。待验证：{it['mechanism']}")
+            if edition.source_label(it):
+                goal += f" 金额来源为{edition.source_label(it)}，目的市场份额采用 UN Comtrade 报告方数据。"
         reference = dict(weekly_export=True, week=week, revision=revision, item=item)
         with Session(engine) as s:
             case = call(research.create_case, engine, dict(title=it['title'][:250],goal=goal,article_keys=[key]),
@@ -182,8 +211,10 @@ def register(app, engine, render):
             if 'data' in it:
                 # Existing research_read_source can read and cite this exact pinned revision.
                 statement = (f"中国出口到{it['market']}，{it['classification']} / HS {it['hs']}。"
-                             f" 基线 {it['data']['baseline']['period']} {edition.usd(it['data']['baseline'])}，"
-                             f"目标 {it['data']['target']['period']} {edition.usd(it['data']['target'])}。")
+                             f" 基线 {it['data']['baseline']['period']} {trade.format_amount(it['data']['baseline'])}，"
+                             f"目标 {it['data']['target']['period']} {trade.format_amount(it['data']['target'])}。")
+                if edition.source_label(it):
+                    statement += f" 金额来源为{edition.source_label(it)}。"
                 row = research.require_case(s, case['case_id'])
                 call(research.add_source,s,row,title='周报已归档贸易观测',
                      url='',text=statement+'\n'+dumps(it['data']),kind='trade_observation',

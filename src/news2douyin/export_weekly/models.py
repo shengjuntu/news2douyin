@@ -40,6 +40,17 @@ class ExportWatch(SQLModel, table=True):
     failures: int = 0
 
 
+class ExportWatchSource(SQLModel, table=True):
+    """Persist the selected amount series alongside the existing watch identity."""
+    watch: str = Field(primary_key=True, foreign_key='exportwatch.key')
+    source: str
+    currency: str
+    partner_code: str
+    share_hs: str = ''
+    share_classification: str = ''
+    share_basis: str = ''
+
+
 class ExportReading(SQLModel, table=True):
     __table_args__ = (Index('ix_exportreading_observed', 'observed', 'watch'),)
     watch: str = Field(primary_key=True, foreign_key='exportwatch.key')

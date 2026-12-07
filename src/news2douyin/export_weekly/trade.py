@@ -5,7 +5,30 @@ from functools import lru_cache
 from fastapi import HTTPException
 
 from ..server.countries import directory_context
-from ..trade_observations import MonthlyQuery, TradeObservations, areas
+from ..trade_observations import CUSTOMS, SOURCE, MonthlyQuery, TradeObservations, areas, valid_commodity
+
+
+AMOUNT_SERIES = {
+    'un_comtrade/USD': 'UN Comtrade · 美元',
+    'gacc/CNY': '中国海关 · 人民币',
+    'gacc/USD': '中国海关 · 美元',
+}
+CURRENCY_LABELS = {'USD': '美元', 'CNY': '元人民币'}
+
+
+def amount_label(source, currency):
+    return AMOUNT_SERIES.get(f'{source}/{currency}', '')
+
+
+def amount_value(point):
+    return point.get('amount', point.get('usd')) if point else None
+
+
+def format_amount(point):
+    value = amount_value(point)
+    if value is None:
+        return '待数据'
+    return f"{value:,.2f} {CURRENCY_LABELS[point.get('currency', 'USD')]}"
 
 
 @lru_cache(maxsize=1)
@@ -37,28 +60,52 @@ def metadata(observation):
         'coverage_detail': observation['coverage']}
 
 
-def trade_value(client, watch, period):
-    query = MonthlyQuery.from_regions('trade_value', 'cn', watch.market, 'X', watch.classification, watch.hs, period)
+def pending_amount(period, selection, coverage, reason=''):
+    point = dict(period=period, coverage=coverage)
+    if selection is None:
+        return dict(point, usd=None)
+    if reason:
+        point['coverage_detail'] = dict(publication='unknown', local='unknown', record='unknown', reason=reason)
+    return dict(point, amount=None, currency=selection.currency)
+
+
+def trade_value(client, watch, period, selection):
+    if selection is None:
+        query = MonthlyQuery.from_regions('trade_value', 'cn', watch.market, 'X', watch.classification, watch.hs, period)
+    else:
+        if not valid_commodity(CUSTOMS, watch.classification, watch.hs, period):
+            return pending_amount(period, selection, 'scope_mismatch', '基线月份使用另一年度的中国税目，待核对应编码')
+        query = MonthlyQuery('trade_value', 156, int(selection.partner_code), 'X', watch.classification, watch.hs,
+                             period, CUSTOMS, selection.currency)
     item = client.monthly(query)
     quantity = item['quantity'] or {}
     file = next(iter(item['evidence']['files']), {})
-    point = dict(period=period, coverage=item.get('upstream_status', item['coverage']['local']), usd=item['value'],
+    amount = {'usd': item['value']} if selection is None else {'amount': item['value'], 'currency': item['unit']}
+    point = dict(period=period, coverage=item.get('upstream_status', item['coverage']['local']), **amount,
                  task_id=file.get('task_id'), file_id=file.get('file_id'), qty=quantity.get('value'),
                  unit=quantity.get('unit'), **metadata(item))
     point.update({key: item[key] for key in ('quantity_path','quantity_params','quantity_error') if key in item})
     return point
 
 
-def trade_share(client, watch, period):
-    query = MonthlyQuery.from_regions('import_share', watch.market, 'cn', 'M', watch.classification, watch.hs, period)
+def trade_share(client, watch, period, selection):
+    commodity, classification = watch.hs, watch.classification
+    if selection and selection.share_hs:
+        commodity, classification = selection.share_hs, selection.share_classification
+    if not valid_commodity(SOURCE, classification, commodity, period):
+        return None, {'coverage_detail': {'reason': '中国税目尚未关联已核对的国际 HS，暂缺目的市场份额。'}}
+    query = MonthlyQuery.from_regions('import_share', watch.market, 'cn', 'M', classification, commodity, period)
     item = client.monthly(query)
     if item['value'] is None:
         return None, metadata(item)
-    return dict(period=period, percent=item['value'], from_china_usd=item['components']['partner_usd'],
-                total_imports_usd=item['components']['world_usd'], **metadata(item)), None
+    share = dict(period=period, percent=item['value'], from_china_usd=item['components']['partner_usd'],
+                 total_imports_usd=item['components']['world_usd'], **metadata(item))
+    if selection and selection.share_hs:
+        share['mapping_basis'] = selection.share_basis
+    return share, None
 
 
-def read(watch, today):
+def read(watch, today, selection=None):
     if watch.market not in markets():
         raise ValueError('此观察的目的市场需要重新登记并核对统计口径')
     client = TradeObservations()
@@ -66,12 +113,12 @@ def read(watch, today):
     last_closed = (today.replace(day=1) - timedelta(days=1)).strftime('%Y%m')
     observed = {}
     for name, period in [('baseline', baseline), ('target', target)]:
-        observed[name] = (trade_value(client, watch, period) if period <= last_closed else
-                          dict(period=period, coverage='month_open', usd=None))
+        observed[name] = (trade_value(client, watch, period, selection) if period <= last_closed else
+                          pending_amount(period, selection, 'month_open'))
     observed['share'] = None
     if target <= last_closed:
         try:
-            observed['share'], missing = trade_share(client, watch, target)
+            observed['share'], missing = trade_share(client, watch, target, selection)
             if missing is not None:
                 observed['share_pending'] = missing
         except (HTTPException, ValueError):
@@ -82,6 +129,8 @@ def read(watch, today):
 def waiting_status(point):
     if point.get('coverage') == 'month_open':
         return '等目标月份结束'
+    if point.get('coverage') == 'scope_mismatch':
+        return coverage_reason(point)
     detail = point.get('coverage_detail') or {}
     if detail.get('local') == 'verified':
         if detail.get('record') == 'absent':

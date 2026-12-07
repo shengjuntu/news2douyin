@@ -11,7 +11,7 @@ from sqlmodel import Session, select
 from news2douyin.candidates.models import SourceReport
 from news2douyin.trade_observations import DETAIL, MARKET, REPORTERS, TREND
 from news2douyin.export_weekly import runtime, trade
-from news2douyin.export_weekly.models import ExportReading, ExportWatch, ExportWeekEdition, ExportWeekJob
+from news2douyin.export_weekly.models import ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition, ExportWeekJob
 from news2douyin.server.app import create_app
 from test_postgres_integration import postgres_url
 
@@ -137,6 +137,55 @@ def test_weekly_lifecycle_peer_outage_publication_and_revisions(desk,peer,monkey
     response=client.post(PAGE+'/research',data=dict(week='2023-09-04',revision=1,item=key),follow_redirects=False)
     assert response.status_code==303 and response.headers['location'].startswith('/research/')
     assert client.get(response.headers['location']).status_code==200
+
+
+def test_customs_watch_freezes_currency_and_original_reference_in_weekly_edition(desk, monkeypatch):
+    from news2douyin.server import export_weekly as page
+
+    app, client = desk
+    form = dict(week='2023-07-17', revision=1, item='policy-reference', market='us', hs='04061000',
+                classification='CNHS2023', effective='2023-07-20', mechanism='测试原表追溯。', amount_series='gacc/CNY')
+    monkeypatch.setattr(page, 'datetime', type('Clock', (datetime,), {
+        'now': classmethod(lambda cls, tz=None: clock('2023-07-24T03:00').astimezone(tz))}))
+    with Session(app.state.engine) as session:
+        session.add(ExportWeekEdition(week=form['week'], revision=1, published='2023-07-24T02:00:00Z',
+                    payload=json.dumps({'items': [{'key': form['item'], 'title': '测试出口政策',
+                                                   'url': 'https://wire.test/policy', 'tokens': ['policy-reference']}]})))
+        session.commit()
+    assert client.post(PAGE+'/watch', data=form).status_code == 422
+    assert client.post(PAGE+'/watch', data={**form, 'gacc_partner_code': '502'}, follow_redirects=False).status_code == 303
+    monkeypatch.setattr(page, 'datetime', datetime)
+    with Session(app.state.engine) as session:
+        settings = session.exec(select(ExportWatchSource)).one()
+        assert (settings.source, settings.currency, settings.partner_code) == ('gacc', 'CNY', '502')
+
+    def mocked_read(watch, day, selection):
+        assert (selection.currency, selection.partner_code) == ('CNY', '502')
+        return {
+            'baseline': {'period': '202306', 'amount': 150, 'currency': 'CNY'},
+            'target': {'period': '202308', 'amount': 0, 'currency': 'CNY', 'qty': 10, 'unit': 'kg',
+                       'evidence': {'revision': 'sheet-3', 'files': [{'file_id': 3, 'filename': '海关表.xlsx',
+                            'sheet': '进出口', 'source_row': 9, 'sha256': 'a' * 64}]}},
+            'share': None,
+        }
+
+    monkeypatch.setattr(trade, 'read', mocked_read)
+    worker = app.state.export_weekly_worker
+    assert worker.step(clock('2023-09-01T02:00'))
+    assert client.post(PAGE+'/generate', data={'week': '2023-08-28'}, follow_redirects=False).status_code == 303
+    assert worker.step(clock('2023-09-04T02:00'))
+    params = dict(week='2023-08-28', revision=1)
+    issue = client.get(PAGE+'/download', params={**params, 'evidence': True}).json()
+    [update] = issue['updates']
+    assert not issue['waiting'] and update['amount_currency'] == 'CNY'
+    point = update['data']['target']
+    assert point['amount'] == 0 and 'usd' not in point
+    assert point['evidence']['files'][0]['source_row'] == 9
+    body = client.get(PAGE+'/download', params=params).text
+    assert '0.00 元人民币' in body and '海关表.xlsx' in body and '第 9 行' in body
+    page_html = client.get(PAGE, params=params)
+    assert page_html.status_code == 200
+    assert '0.00 元人民币' in page_html.text and '海关表.xlsx' in page_html.text
 
 
 def test_schedule_and_retry_are_durable(desk,monkeypatch):

@@ -1,5 +1,4 @@
 """Contract mismatches cannot change the trade scope or fall back to legacy values."""
-from dataclasses import asdict
 from datetime import date
 from types import SimpleNamespace
 
@@ -13,7 +12,7 @@ from news2douyin import trade_observations as trade
 
 @pytest.fixture
 def peer(monkeypatch):
-    state = SimpleNamespace(advertised='1', calls=[], report_error=None, observe=None, available=True)
+    state = SimpleNamespace(advertised='1', calls=[], report_error=None, observe=None, available=True, customs=False)
     monkeypatch.setattr(trade.interop, 'trade_view_settings', lambda: ('http://trade.test', 'reader'))
 
     def request(base, key, path, params, *, raw=False, include_headers=False):
@@ -25,8 +24,12 @@ def peer(monkeypatch):
                 raise HTTPException(state.report_error)
             return [], {'x-trade-research-contract': state.advertised} if state.advertised is not None else {}
         if path == trade.CAPABILITIES:
-            return {'contract_version': 1, 'sources': {'un_comtrade': {
-                'metrics': ['trade_value', 'import_share'], 'trade_value_reporters': [156], 'available': state.available}}}
+            sources = {'un_comtrade': {'metrics': ['trade_value', 'import_share'],
+                                        'trade_value_reporters': [156], 'available': state.available}}
+            if state.customs:
+                sources['gacc'] = {'metrics': ['trade_value'], 'trade_value_reporters': [156],
+                                   'available': True, 'currencies': ['CNY', 'USD']}
+            return {'contract_version': 1, 'sources': sources}
         if path == trade.MONTHLY:
             return state.observe(params)
         raise AssertionError(f'Unexpected fallback to {path}')
@@ -38,7 +41,7 @@ def peer(monkeypatch):
 def observation(query, *, value=0, local='verified', record='present', publication='published'):
     share = query['metric'] == 'import_share'
     return dict(contract_version=1, query=query.copy(), coverage=dict(publication=publication, local=local,
-                record=record, reason=None), value=value, unit='percent' if share else 'USD',
+                record=record, reason=None), value=value, unit='percent' if share else query.get('currency', 'USD'),
                 quantity={'value': 42, 'unit':'kg'} if not share and value is not None else None,
                 components={'partner_usd': 20, 'world_usd': 100} if share and value is not None else None,
                 evidence=dict(provider='UN Comtrade', files=[dict(file_id=8, task_id=6, sha256='a'*64)],
@@ -51,7 +54,7 @@ def test_both_trade_paths_use_same_versioned_import_share_and_archive_proof(peer
     result = weekly.read(watch, date(2024, 5, 1))
     entry, evidence = policy.observation('matter', 'us', 'cn', '850152', 'H6', '202403')
     shares = [query for path, query in peer.calls if path == trade.MONTHLY and query['metric'] == 'import_share']
-    assert shares == [asdict(trade.MonthlyQuery('import_share', 842, 156, 'M', 'H6', '850152', '202403'))] * 2
+    assert shares == [trade.MonthlyQuery('import_share', 842, 156, 'M', 'H6', '850152', '202403').params()] * 2
     assert result['baseline']['qty'] == 42
     assert (result['target']['usd'], result['target']['query']['partner_code']) == (0, 842)
     assert entry.share == result['share']['percent'] == 20 and entry.key == evidence.exposure
@@ -98,3 +101,40 @@ def test_missing_is_distinct_from_zero_and_codes_are_time_and_role_sensitive(pee
         trade.region_code('tw', 'reporter', '202402')
     with pytest.raises(ValueError, match='月份'):
         trade.region_code('us', 'partner', '202400')
+
+
+def test_customs_currency_and_native_partner_with_separate_share(peer):
+    peer.customs = True
+    peer.observe = lambda q: observation(q, value=20 if q['metric'] == 'import_share' else 0)
+    watch = SimpleNamespace(market='us', hs='0406', classification='H6', effective='2024-03-01')
+    selection = SimpleNamespace(currency='CNY', partner_code='502', share_hs='', share_classification='', share_basis='')
+    snapshot = weekly.read(watch, date(2024, 5, 1), selection)
+    assert snapshot['target']['amount'] == 0 and 'usd' not in snapshot['target']
+    assert snapshot['target']['currency'] == 'CNY' and weekly.format_amount(snapshot['target']) == '0.00 元人民币'
+    assert snapshot['target']['query']['partner_code'] == 502
+    assert snapshot['share']['query']['reporter_code'] == 842 and snapshot['share']['query']['source'] == 'un_comtrade'
+    assert 'currency' not in snapshot['share']['query']
+    assert trade.MonthlyQuery('trade_value', 156, 156, 'X', 'H6', '0406', '202402', 'gacc', 'CNY').partner_code == 156
+    peer.observe = lambda q: {**observation(q), 'unit': 'USD'}
+    with pytest.raises(ValueError, match='统计单位'):
+        weekly.read(watch, date(2024, 5, 1), selection)
+    peer.customs = False
+    with pytest.raises(ValueError, match='当前 TradeView 未提供'):
+        weekly.read(watch, date(2024, 5, 1), selection)
+
+
+def test_national_taxonomy_uses_only_matched_year_and_no_implicit_share(peer):
+    peer.customs = True
+    peer.observe = lambda q: observation(q, value=20 if q['metric'] == 'import_share' else 1263)
+    watch = SimpleNamespace(market='us', hs='04061000', classification='CNHS2024', effective='2024-01-01')
+    selection = SimpleNamespace(currency='USD', partner_code='502', share_hs='', share_classification='', share_basis='')
+    result = weekly.read(watch, date(2024, 3, 1), selection)
+    assert result['baseline']['coverage'] == 'scope_mismatch'
+    assert result['target']['amount'] == 1263 and result['target']['query']['cmd_code'] == '04061000'
+    assert result['share'] is None and '国际 HS' in weekly.coverage_reason(result['share_pending'])
+    assert [q['period'] for path, q in peer.calls if path == trade.MONTHLY] == ['202401']
+    selection.share_classification, selection.share_hs = 'H6', '040610'
+    selection.share_basis = '依据经复核的税目对照表'
+    result = weekly.read(watch, date(2024, 3, 1), selection)
+    assert result['share']['mapping_basis'] == selection.share_basis
+    assert result['share']['query']['cmd_code'] == selection.share_hs

@@ -13,6 +13,7 @@ from fastapi import HTTPException
 from .server import interop
 
 SOURCE = 'un_comtrade'
+CUSTOMS = 'gacc'
 VERSION = 1
 CAPABILITIES = '/api/v1/research-trade/capabilities'
 MONTHLY = '/api/v1/research-trade/monthly'
@@ -54,20 +55,38 @@ class MonthlyQuery:
     cmd_code: str
     period: str
     source: str = SOURCE
+    currency: str | None = None
 
     def __post_init__(self):
         month_bounds(self.period)
-        if not (re.fullmatch(r'H[0-6]', self.classification_code) and re.fullmatch(r'(?:[0-9]{2}){1,3}', self.cmd_code)):
+        if not valid_commodity(self.source, self.classification_code, self.cmd_code, self.period):
             raise ValueError('请选择有效的 HS 版本和商品码')
-        if (self.reporter_code == self.partner_code or self.reporter_code < 1 or self.partner_code < 0
+        if ((self.source == SOURCE and self.reporter_code == self.partner_code)
+                or not 1 <= self.reporter_code <= 999 or not 0 <= self.partner_code <= 999
                 or self.flow_code not in ('X','M') or self.metric not in ('trade_value','import_share')
                 or (self.metric == 'import_share' and (self.flow_code != 'M' or self.partner_code == 0))):
             raise ValueError('请选择有效的贸易统计方向和报告地区')
+        if self.source == CUSTOMS:
+            if (self.metric != 'trade_value' or self.reporter_code != 156 or self.currency not in ('CNY', 'USD')
+                    or self.partner_code == 0):
+                raise ValueError('中国海关金额观测需要中国报告方和明确的 CNY 或 USD 币种')
+        elif self.source != SOURCE or self.currency is not None:
+            raise ValueError('请选择可用的观测来源与币种')
 
     @classmethod
     def from_regions(cls, metric, reporter, partner, flow, classification, commodity, period):
         return cls(metric, region_code(reporter, 'reporter', period), region_code(partner, 'partner', period),
                    flow, classification, commodity, period)
+
+    def params(self):
+        # V1 peers and snapshots never included the optional currency selector.
+        return {key: value for key, value in asdict(self).items() if value is not None}
+
+
+def valid_commodity(source, classification, code, period):
+    if source == CUSTOMS and classification.startswith('CNHS'):
+        return classification == 'CNHS' + period[:4] and re.fullmatch(r'[0-9]{8}', code) is not None
+    return re.fullmatch(r'H[0-6]', classification) is not None and re.fullmatch(r'(?:[0-9]{2}){1,3}', code) is not None
 
 
 def number(value):
@@ -83,7 +102,7 @@ def share_matches(value, partner, world):
 
 
 def validate_monthly(response, query):
-    identifier = asdict(query)
+    identifier = query.params()
     actual = response.get('query')
     if (type(response.get('contract_version')) is not int or response['contract_version'] != VERSION
             or not isinstance(actual, dict)
@@ -98,7 +117,7 @@ def validate_monthly(response, query):
         raise ValueError('TradeView 返回的覆盖状态无效')
 
     value, quantity, components = response.get('value'), response.get('quantity'), response.get('components')
-    expected_unit = 'USD' if query.metric == 'trade_value' else 'percent'
+    expected_unit = (query.currency or 'USD') if query.metric == 'trade_value' else 'percent'
     if response.get('unit') != expected_unit or (value is not None and not (
             number(value) and coverage['local'] == 'verified' and coverage['record'] == 'present')):
         raise ValueError('TradeView 返回的数值与覆盖或统计单位不一致')
@@ -168,7 +187,11 @@ class TradeObservations:
                 reporters = source.get('trade_value_reporters')
                 if not isinstance(reporters, list) or query.reporter_code not in reporters:
                     raise ValueError('TradeView 不支持所请求报告地区的贸易总额')
-            return validate_monthly(self._get(MONTHLY, asdict(query)), query)
+            if query.currency is not None:
+                currencies = source.get('currencies')
+                if not isinstance(currencies, list) or query.currency not in currencies:
+                    raise ValueError('TradeView 不支持所请求来源的币种')
+            return validate_monthly(self._get(MONTHLY, query.params()), query)
         if query.source != SOURCE:
             raise ValueError('当前 TradeView 未提供所请求的统计来源')
         if query.metric == 'import_share':
@@ -257,7 +280,7 @@ def legacy_record(query, path, params, status, value, references, *, components=
         local = 'unknown'
     files = [dict(file_id=file_id, task_id=task_id, sha256=None)
              for file_id, task_id in dict.fromkeys(references) if type(file_id) is int and file_id > 0]
-    return dict(contract_version=0, query=asdict(query), coverage=dict(
+    return dict(contract_version=0, query=query.params(), coverage=dict(
         publication='unknown' if status in ('no_catalog','unknown') else 'published',
         local=local, record='present' if value is not None else 'unknown', reason=reason),
         upstream_status=status, value=value, unit='USD' if query.metric == 'trade_value' else 'percent',

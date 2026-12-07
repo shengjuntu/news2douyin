@@ -15,8 +15,8 @@ from ..geoeconomics.models import PolicyAction, PolicyDocument, PolicyScan
 from ..geoeconomics.service import _transitions, moment
 from ..storage.utils import loads
 from ..world_radar.models import WorldProgress, WorldStorySource
-from .models import ExportReading, ExportWatch, ExportWeekEdition
-from .trade import coverage_reason, market_label, months, waiting_status
+from .models import ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition
+from .trade import amount_label, amount_value, coverage_reason, format_amount, market_label, months, waiting_status
 
 CHANNELS = (
     ('贸易政策', r'出口管制|进出口禁令|关税|反倾销|出口禁令|限制出口|tariffs?|anti.?dumping|export (?:controls?|ban|policy|restriction)|prohibit.{0,16}export|export.{0,40}prohibit'),
@@ -153,33 +153,39 @@ def discover(session, week, checkpoint):
     return picked
 
 
-def watch_info(w):
+def watch_info(w, selection=None):
     before, target = months(w.effective)
-    return dict(key=w.key, matter=w.matter, title=w.title, url=w.source, market=market_label(w.market),
+    info = dict(key=w.key, matter=w.matter, title=w.title, url=w.source, market=market_label(w.market),
                 hs=w.hs, classification=w.classification, effective=w.effective, mechanism=w.mechanism,
                 baseline_period=before, target_period=target)
+    if selection:
+        info.update(amount_source=selection.source, amount_currency=selection.currency,
+                    gacc_partner_code=selection.partner_code)
+    return info
 
 
 def compose(session, week, checkpoint):
     start, end = bounds(week)
     items = discover(session, week, checkpoint)
     last = (date.fromisoformat(week) + timedelta(days=6)).isoformat()
-    known = session.exec(select(ExportWatch).where(ExportWatch.created < stamp(end))
+    known = session.exec(select(ExportWatch, ExportWatchSource)
+                         .outerjoin(ExportWatchSource, ExportWatchSource.watch == ExportWatch.key)
+                         .where(ExportWatch.created < stamp(end))
                          .order_by(ExportWatch.created, ExportWatch.key)).all()
     updates, waiting = [], []
-    for w in known:
+    for w, selection in known:
         checkpoint()
-        info = watch_info(w)
+        info = watch_info(w, selection)
         readings = session.exec(select(ExportReading).where(ExportReading.watch == w.key,
             ExportReading.observed < stamp(end)).order_by(ExportReading.version.desc()).limit(2)).all()
         current = loads(readings[0].payload, {}) if readings else {}
-        if (not current or current['target']['usd'] is None) and (not w.stopped or w.stopped >= stamp(end)):
+        if amount_value(current.get('target')) is None and (not w.stopped or w.stopped >= stamp(end)):
             pending = dict(**info, baseline=current.get('baseline'), checked=readings[0].observed if readings else '')
             if current.get('target', {}).get('coverage_detail'):
                 pending['target'] = current['target']
             waiting.append(pending)
         prior = loads(readings[1].payload, {}) if len(readings)>1 else {}
-        has_data = any(snapshot.get(k,{}).get('usd') is not None for snapshot in (current,prior) for k in ('baseline','target'))
+        has_data = any(amount_value(snapshot.get(k)) is not None for snapshot in (current, prior) for k in ('baseline', 'target'))
         if readings and readings[0].observed >= stamp(start) and (has_data or current.get('share') or prior.get('share')):
             updates.append(dict(**info, data=current, version=readings[0].version, observed=readings[0].observed,
                 prior=loads(readings[1].payload, {}) if len(readings)>1 else None))
@@ -188,8 +194,8 @@ def compose(session, week, checkpoint):
     return dict(week=week, end=last, items=items, updates=updates, waiting=waiting, policy_days=scans)
 
 
-def usd(data):
-    return f"{data['usd']:,.2f} 美元" if data and data.get('usd') is not None else '待数据'
+def source_label(row):
+    return amount_label(row.get('amount_source'), row.get('amount_currency'))
 
 
 def markdown(issue, revision, *, reviewed=''):
@@ -208,25 +214,47 @@ def markdown(issue, revision, *, reviewed=''):
     for row in issue['updates']:
         data = row['data']
         lines += ['- '+_md_link(row['url'],row['title'])+f" · {_md(row['market'])} · {row['classification']} / HS {row['hs']}",
-            f"  中国出口：{data['baseline']['period']} {usd(data['baseline'])}；{data['target']['period']} {usd(data['target'])}。",
+            f"  中国出口：{data['baseline']['period']} {format_amount(data['baseline'])}；{data['target']['period']} {format_amount(data['target'])}。",
             '  待验证机制：'+_md(row['mechanism']), f"  核对时间 {row['observed']} · 观测版本 {row['version']}"]
+        series = source_label(row)
+        if series:
+            lines.append(f"  金额来源 {series} · 海关伙伴代码 {row['gacc_partner_code']}。")
         for point in (data['baseline'], data['target']):
             if point.get('qty') is not None:
                 lines.append(f"  {point['period']} 数量 {point['qty']:,} {_md(point['unit'])}")
+            if series and amount_value(point) is None and coverage_reason(point):
+                lines.append(f"  {point['period']} · {_md(coverage_reason(point))}")
+            if series:
+                for file in point.get('evidence', {}).get('files', []):
+                    archived = f"  {point['period']} 海关原表档案 {file['file_id']}"
+                    if file.get('filename'):
+                        archived += ' · '+_md(file['filename'])
+                    if file.get('sheet'):
+                        archived += ' · '+_md(file['sheet'])
+                    if file.get('source_row'):
+                        archived += f" · 第 {file['source_row']} 行"
+                    lines.append(archived)
         if data.get('share_pending'):
             reason = coverage_reason(data['share_pending'])
             if reason:
                 lines.append('  进口份额 · '+_md(reason))
         if data.get('share'):
             lines.append(f"  目的市场当月进口中来自中国的份额 {data['share']['percent']:.2f}%。")
-        if row['prior'] and row['prior']['target']['usd'] != data['target']['usd']:
-            lines.append('  上一观测版本的目标月金额：'+usd(row['prior']['target'])+'。')
+            if series:
+                query = data['share']['query']
+                lines.append(f"  份额来源 UN Comtrade · {query['classification_code']} / HS {query['cmd_code']}。")
+                if data['share'].get('mapping_basis'):
+                    lines.append('  份额税目依据 · '+_md(data['share']['mapping_basis']))
+        if row['prior'] and amount_value(row['prior']['target']) != amount_value(data['target']):
+            lines.append('  上一观测版本的目标月金额：'+format_amount(row['prior']['target'])+'。')
     if not issue['updates']:
         lines.append('本周尚无新的贸易观测。')
     lines += ['', '## 接下来等什么', '']
     for row in issue['waiting']:
         lines.append('- '+_md_link(row['url'],row['title'])+
-            f" · {_md(row['market'])} · {row['classification']} / HS {row['hs']} · 等待 {row['target_period']} 的已核出口数据；基线 {usd(row['baseline'])}。")
+            f" · {_md(row['market'])} · {row['classification']} / HS {row['hs']} · 等待 {row['target_period']} 的已核出口数据；基线 {format_amount(row['baseline'])}。")
+        if source_label(row):
+            lines.append(f"  金额来源 {source_label(row)} · 海关伙伴代码 {row['gacc_partner_code']}。")
         if row.get('target'):
             lines.append('  '+_md(coverage_reason(row['target']) or waiting_status(row['target'])))
     if not issue['waiting']:
