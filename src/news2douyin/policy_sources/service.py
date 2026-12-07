@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 
 from ..geoeconomics.service import archive_notice
 from ..storage.articles import lock_news
+from ..trade_discovery.ingress import append, policy_evidence
 from . import fetch
 from .models import PolicySourceDocument, PolicySourceJob, PolicySourceRun, PolicySourceVersion
 from .registry import SOURCES, notice_source
@@ -211,6 +212,7 @@ def commit_capture(session, job, capture, root, source, now):
     previous = session.get(PolicySourceVersion,doc.latest_version_id) if doc.latest_version_id else None
     digest = sha256(capture.data).hexdigest()
     semantic_hash = fingerprint(capture,digest,job.kind)
+    evidence = None
     if previous and previous.semantic_hash==semantic_hash:
         row = previous
         if row.sha256 == digest and not _artifact_path(root,digest).exists():
@@ -236,6 +238,9 @@ def commit_capture(session, job, capture, root, source, now):
             extraction_error=capture.extraction_error,policy_document_key=policy_key)
         session.add(row)
         doc.latest_version_id, doc.title, doc.updated_at = row.key,row.title,at(now)
+        evidence = policy_evidence(doc, row)
     doc.state,doc.error = 'ready',''
     for item in capture.attachments:
         _queue(session,source,'attachment',item.url,now,title=item.title,parent=row.key,notice=doc.notice_id)
+    if evidence:
+        append(session, evidence)

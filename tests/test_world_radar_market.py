@@ -4,6 +4,7 @@ from sqlmodel import Session, create_engine
 
 from news2douyin.candidates.service import record_reports
 from news2douyin.candidates.models import SourceReport
+from news2douyin.trade_discovery.ingress_models import DiscoveryInput
 from news2douyin.world_radar.market import classify, leads
 
 
@@ -34,6 +35,7 @@ def test_market_hypothesis_requires_a_visible_action_or_a_specific_logistics_lea
 def test_market_recall_uses_the_prefilter_and_keeps_location_uncertain(tmp_path):
     engine = create_engine(f'sqlite:///{tmp_path / "radar.sqlite"}')
     SourceReport.__table__.create(engine)
+    DiscoveryInput.__table__.create(engine)
     start = datetime(2026, 11, 23, 0, tzinfo=timezone.utc)
     end = start + timedelta(days=1)
     in_window = (start + timedelta(minutes=15)).isoformat()

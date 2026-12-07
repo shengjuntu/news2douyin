@@ -20,6 +20,7 @@ from ..dedup.normalize import canonicalize_url
 from ..selection.source_content import source_url, text, usable_title
 from ..storage.articles import identity_key
 from ..storage.models import utc_now_iso
+from ..trade_discovery.ingress import append_many, report_evidence
 from ..translations.language import normalize_language
 from .models import SourceReport
 
@@ -123,9 +124,17 @@ def record_reports(session: Session, items: Iterable[dict], *, provider: str, ba
                              country=country, observed_at=recorded_at, published_at=_instant(item.get('published_at')),
                              provenance_json=_json(reference)))
     if accepted:
+        discovery = []
+        statement = insert(SourceReport).on_conflict_do_nothing(index_elements=['key'])
         for offset in range(0, len(accepted), 100):
-            session.execute(insert(SourceReport).on_conflict_do_nothing(index_elements=['key']),
-                            accepted[offset:offset+100])
+            chunk = accepted[offset:offset + 100]
+            eligible = {row['key']: evidence for row in chunk if (evidence := report_evidence(row))}
+            if eligible:
+                inserted = session.execute(statement.values(chunk).returning(SourceReport.key)).scalars().all()
+                discovery.extend(eligible[key] for key in inserted if key in eligible)
+            else:
+                session.execute(statement, chunk)
+        append_many(session, discovery)
     return [row['key'] for row in accepted]
 
 

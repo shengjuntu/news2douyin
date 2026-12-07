@@ -39,6 +39,9 @@ from ..selection.source_models import SourcePreviewJob
 from ..semantic.daily_models import SemanticMapDay
 from ..semantic.models import ActionVector
 from ..storage.models import RunRecord, TaskRecord, utc_now_iso
+from ..trade_discovery.models import TradeDiscoveryCursor, TradeDiscoveryReplay
+from ..trade_discovery.runtime import automatic_enabled as discovery_enabled
+from ..trade_discovery.service import RUNNING_REPLAY
 from ..world_radar.index_worker import coverage as index_coverage
 from ..world_radar.models import WorldBriefEdition, WorldBriefJob
 
@@ -85,6 +88,7 @@ GROUPS = (
         ('world_brief_worker', '世界简报', '/radar/world/brief'),
     )),
     ('research', '调查与研究', (
+        ('trade_discovery_worker', '贸易研究发现', '/workbench/export-discovery'),
         ('causal', '事件溯源', '/radar/causes'),
         ('research', 'RunDesk 研究', '/workbench'),
     )),
@@ -285,6 +289,16 @@ def _editions(session, state, rows):
 
 def _research(session, state, rows):
     from ..research.models import ResearchActivity, ResearchRun
+    discovery = rows['trade_discovery_worker']
+    status = state.trade_discovery_worker
+    cursor_scope = TradeDiscoveryCursor.config_key == status.active_config
+    replay_scope = TradeDiscoveryReplay.config_key == status.active_config
+    discovery.update(output=_latest(session, TradeDiscoveryCursor.updated_at, cursor_scope),
+                     waiting=_queue(session, TradeDiscoveryReplay.key,
+                                    replay_scope, TradeDiscoveryReplay.state.in_(RUNNING_REPLAY)),
+                     alarm=discovery['alarm'] or bool(_latest(session, TradeDiscoveryReplay.error,
+                                      replay_scope, TradeDiscoveryReplay.state.in_(RUNNING_REPLAY))),
+                     note=status.last_error or ('持续发现与重扫' if discovery_enabled() else '仅按需重扫'))
     rows['causal'].update(input=_latest(session, CausalInvestigation.updated_at),
                           waiting=_queue(session, CausalJob.node_key, CausalJob.state == 'pending'))
     activity = session.exec(select(ResearchActivity.created_at, ResearchActivity.kind)

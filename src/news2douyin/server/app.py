@@ -129,6 +129,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.policy_worker.start()
         with startup.phase('workers.policy_sources'):
             app.state.policy_source_worker.start()
+        with startup.phase('workers.trade_discovery'):
+            app.state.trade_discovery_worker.start()
         with startup.phase('workers.world_brief'):
             app.state.world_brief_worker.start()
         with startup.phase('workers.daily_finance'):
@@ -139,6 +141,7 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
         finally:
             app.state.finance_worker.stop()
             app.state.export_weekly_worker.stop()
+            app.state.trade_discovery_worker.stop()
             app.state.policy_source_worker.stop()
             app.state.policy_worker.stop()
             app.state.world_brief_worker.stop()
@@ -222,6 +225,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     app.state.policy_worker = PolicyWorker(engine, storage_root)
     from ..policy_sources.runtime import PolicySourceWorker
     app.state.policy_source_worker = PolicySourceWorker(engine, storage_root)
+    from ..trade_discovery.runtime import DiscoveryWorker
+    app.state.trade_discovery_worker = DiscoveryWorker(engine)
     from ..georisk.runtime import GeoriskWorker
     app.state.georisk = GeoriskWorker(engine, storage_root)
     from ..finance.runtime import FinanceWorker

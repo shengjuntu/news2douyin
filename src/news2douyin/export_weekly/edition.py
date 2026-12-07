@@ -14,18 +14,10 @@ from ..geoeconomics.extract import STAGES, identity
 from ..geoeconomics.models import PolicyAction, PolicyDocument, PolicyScan
 from ..geoeconomics.service import _transitions, moment
 from ..storage.utils import loads
+from ..trade_discovery.legacy import CHANNELS, CHINA, RULES, is_indirect, label_for
 from ..world_radar.models import WorldProgress, WorldStorySource
 from .models import ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition
 from .trade import amount_label, amount_value, coverage_reason, format_amount, market_label, months, waiting_status
-
-CHANNELS = (
-    ('贸易政策', r'出口管制|进出口禁令|关税|反倾销|出口禁令|限制出口|tariffs?|anti.?dumping|export (?:controls?|ban|policy|restriction)|prohibit.{0,16}export|export.{0,40}prohibit'),
-    ('物流', r'港口.{0,10}(?:关闭|罢工|封锁)|航道.{0,8}中断|port.{0,20}(?:closure|strike|blockade)|shipping disruption'),
-    ('供应与需求', r'停产|供应中断|进口配额|采购禁令|supply disruption|production halt|import quota|procurement ban'),
-)
-RULES = [(label, re.compile(expr, re.I)) for label, expr in CHANNELS]
-CHINA = re.compile(r'中国|中方|对华|输华|\bchin(?:a|ese)\b', re.I)
-
 
 def monday(day):
     return day - timedelta(days=day.weekday())
@@ -102,10 +94,10 @@ def discover(session, week, checkpoint):
         when = moment(observed)
         if not when or not start <= when < end:
             return
-        label = next((name for name, expr in RULES if expr.search(title or '')), '')
+        label = label_for(title)
         if label:
             offer('lead', title, excerpt, url, when.astimezone(BEIJING).date().isoformat(),
-                  key, label, indirect=not bool(CHINA.search((title or '')+' '+(excerpt or ''))))
+                  key, label, indirect=is_indirect(title, excerpt))
 
     for payload in session.exec(select(FinanceEdition.payload).where(FinanceEdition.day >= week, FinanceEdition.day <= last,
             FinanceEdition.published < stamp(end))):

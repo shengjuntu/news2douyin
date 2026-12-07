@@ -1,0 +1,5 @@
+revision: 1
+mode: shadow
+origin: CN
+markets: [DE, EU, GB, ID, IN, JP, KR, MX, SG, US, VN]
+models: [direct_trade_policy, third_country_substitution]

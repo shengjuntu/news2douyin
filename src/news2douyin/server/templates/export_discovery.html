@@ -1,0 +1,110 @@
+{% extends 'base.html' %}
+{% block title %}出口线索发现 · 研究工作台{% endblock %}
+{% block content %}
+{% macro market_list(items) %}{% for market in items %}{{ region_label(market) }}{% if not loop.last %}、{% endif %}{% endfor %}{% endmacro %}
+<div class="row" style="justify-content:space-between">
+  <div><a href="/workbench">研究工作台</a><h1>出口线索发现</h1></div>
+  <div class="row"><a href="/workbench/export-weekly">中国出口周报</a><a href="/workbench/trade-needs">贸易数据需求</a></div>
+</div>
+{% if error %}<p class="desk-error" role="alert">{{ error }}</p>{% endif %}
+{% if notice %}<p role="status">{{ notice }}</p>{% endif %}
+{% if settings %}
+<p class="small muted">{{ modes.get(settings.mode, settings.mode) }} · 配置版本 {{ settings.revision }} · 定时扫描{{ '已开启' if automatic else '已关闭' }}</p>
+
+{% if selected %}
+<section class="card" aria-labelledby="selected-title">
+  <a href="{{ path }}?view={{ view }}">← 返回线索列表</a>
+  <h2 id="selected-title">{{ selected.title }}</h2>
+  <p>{{ mechanisms.get(selected.mechanism, selected.mechanism) }} · {{ states.get(selected.state, selected.state) }}</p>
+  <p>{{ selected.reason }}</p>
+  {% if selected.actor or selected.product %}<p>{% if selected.actor %}相关方 {{ region_label(selected.actor) }}{% endif %}{% if selected.actor and selected.product %} · {% endif %}{% if selected.product %}商品范围 {{ selected.product }}{% endif %}</p>{% endif %}
+  {% if selected.markets %}<p>待核市场 {{ market_list(selected.markets) }}</p>{% endif %}
+  {% if selected.gaps %}<h3>需要补证</h3><ul>{% for gap in selected.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+  <h3>证据</h3>
+  {% if selected.evidence.title %}<p>{{ selected.evidence.title }}</p>{% endif %}
+  <div class="row">
+    {% if archive_url(selected.evidence) %}<a href="{{ archive_url(selected.evidence) }}">查看归档版本</a>{% endif %}
+    {% if original_url(selected.evidence.url) %}<a href="{{ original_url(selected.evidence.url) }}" target="_blank" rel="noopener noreferrer">打开出处</a>{% endif %}
+  </div>
+  {% if selected.quote %}<blockquote>{{ selected.quote }}</blockquote>{% endif %}
+  <p class="muted small">
+    {% if selected.evidence.provider %}{{ selected.evidence.provider }} · {% endif %}
+    {% if selected.evidence.published_at %}发布 {{ selected.evidence.published_at }} · {% endif %}
+    {% if selected.evidence.effective_on %}生效 {{ selected.evidence.effective_on }} · {% endif %}
+    {% if selected.evidence.observed_at %}收录 {{ selected.evidence.observed_at | local_ts('Asia/Shanghai') }} · {% endif %}
+    模型 {{ selected.model_version }} · 配置 {{ selected.config_revision }}
+  </p>
+  {% if matter %}<p><a href="/workbench/trade-needs?matter={{ matter | urlencode }}">打开贸易研究事项</a></p>{% endif %}
+  {% if selected.state in states %}
+  <form method="post" action="{{ path }}/{{ selected.id }}/decision" class="desk-form">
+    <input type="hidden" name="expected_revision" value="{{ selected.revision }}">
+    <input type="hidden" name="view" value="{{ view }}">
+    <label>核对记录<textarea name="note" rows="2" required maxlength="1200"></textarea></label>
+    <div class="row">
+      {% if selected.state == 'candidate' %}
+        {% if selected.selected %}<button name="decision" value="accept">登记研究事项</button>{% endif %}
+        <button class="ghost" name="decision" value="dismiss">退回线索</button>
+      {% else %}<button class="ghost" name="decision" value="reopen">重新打开线索</button>{% endif %}
+    </div>
+  </form>
+  {% endif %}
+  {% if selected.decisions %}
+  <details><summary>审核记录</summary>
+    <ul>{% for decision in selected.decisions %}
+      <li>{{ decisions.get(decision.decision, decision.decision) }} · {{ decision.note }}{% if decision.at %} <small>{{ decision.at | local_ts('Asia/Shanghai') }}</small>{% endif %}</li>
+    {% endfor %}</ul>
+  </details>
+  {% endif %}
+</section>
+{% else %}
+<nav class="work-stages" aria-label="出口线索状态">
+  {% for key,label in tabs.items() %}
+  {% set status = 'candidate' if key == 'active' else key %}
+  <a href="{{ path }}?view={{ key }}"{% if key==view %} class="on" aria-current="page"{% endif %}>{{ label }}{% if key != 'compare' %} {{ dashboard.counts.get(status, 0) }}{% endif %}</a>
+  {% endfor %}
+</nav>
+
+{% if view == 'compare' %}
+<h2>新旧筛选结果</h2>
+{% if dashboard.comparison_counts %}<p>
+  {% for key, label in comparison_states.items() %}{{ label }} {{ dashboard.comparison_counts.get(key, 0) }}{% if not loop.last %} · {% endif %}{% endfor %}
+</p>{% elif settings.mode != 'shadow' %}<p>需在新旧模型并行对照模式下扫描同一批材料。</p>{% endif %}
+{% for row in dashboard.comparisons %}
+<article class="card">
+  <h3>{{ row.evidence.title }}</h3>
+  <p>{{ comparison_states.get(row.status, row.status) }}</p>
+  <div class="row">
+    {% for candidate in row.new %}<a href="{{ candidate_url(view, candidate.id) }}">新版 · {{ mechanisms.get(candidate.mechanism, candidate.mechanism) }}</a>{% endfor %}
+    {% for candidate in row.legacy %}<a href="{{ candidate_url(view, candidate.id) }}">原规则 · {{ mechanisms.get(candidate.mechanism, candidate.mechanism) }}</a>{% endfor %}
+  </div>
+  {% if archive_url(row.evidence) %}<a href="{{ archive_url(row.evidence) }}">查看归档版本</a>{% elif original_url(row.evidence.url) %}<a href="{{ original_url(row.evidence.url) }}" target="_blank" rel="noopener noreferrer">打开出处</a>{% endif %}
+</article>
+{% else %}<p>暂无对照记录。</p>{% endfor %}
+{% else %}
+{% for row in dashboard.rows %}
+<article class="card">
+  <h2><a href="{{ candidate_url(view, row.id) }}">{{ row.title }}</a></h2>
+  <p>{{ mechanisms.get(row.mechanism, row.mechanism) }} · {{ states.get(row.state, row.state) }}{% if row.markets %} · 待核市场 {{ market_list(row.markets) }}{% endif %}</p>
+  {% if row.reason %}<p>{{ row.reason }}</p>{% endif %}
+  {% if row.evidence.observed_at %}<p class="muted small">收录 {{ row.evidence.observed_at | local_ts('Asia/Shanghai') }}</p>{% endif %}
+</article>
+{% else %}<p>这个范围暂无线索。</p>{% endfor %}
+{% endif %}
+{% if previous or following %}<nav class="row" aria-label="线索分页">{% if previous %}<a href="{{ previous }}">上一页</a>{% endif %}{% if following %}<a href="{{ following }}">下一页</a>{% endif %}</nav>{% endif %}
+
+<details class="card" id="scans"{% if notice or scan_error %} open{% endif %}>
+  <summary>扫描与历史复跑</summary>
+  {% if scan_error %}<p class="desk-error" role="status">{{ scan_error }}</p>{% endif %}
+  <p>观察主体 {{ region_label(settings.origin) }}{% if settings.markets %} · 市场 {{ market_list(settings.markets) }}{% endif %}</p>
+  {% for engine, cursor in dashboard.cursor.items() %}<p>{{ modes.get(engine, engine) }} · 扫描位置 {{ cursor.seq }}{% if cursor.updated_at %} · {{ cursor.updated_at | local_ts('Asia/Shanghai') }}{% endif %}</p>{% endfor %}
+  <form method="post" action="{{ path }}/replay" class="row">
+    <label>起始日期 <input type="date" name="start" max="{{ today }}" required></label>
+    <label>结束日期 <input type="date" name="end" max="{{ today }}" required></label>
+    <button class="ghost">提交复跑</button>
+  </form>
+  <p class="small muted">按北京时间的资料收录日期复跑，每次最多 {{ max_replay_days }} 天。</p>
+  {% if dashboard.replays %}<ul>{% for item in dashboard.replays %}<li>{{ item.start_day }} 至 {{ item.end_day }} · {{ replay_states.get(item.state, item.state) }} · 已扫描 {{ item.processed }} 条{% if item.error %} · <span class="desk-error">{{ item.error }}</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}

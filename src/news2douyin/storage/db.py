@@ -140,6 +140,8 @@ def load_models() -> None:
     from ..world_radar import models as story_models
     from ..export_weekly import models as export_week_models
     from ..trade_needs import models as trade_needs_models
+    from ..trade_discovery import ingress_models as trade_discovery_ingress_models
+    from ..trade_discovery import models as trade_discovery_models
     from ..geoeconomics import models as policy_models
     from ..policy_sources import models as policy_source_models
     from ..policy_goods import models as policy_goods_models

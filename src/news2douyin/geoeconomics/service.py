@@ -12,6 +12,7 @@ from ..dedup.normalize import canonicalize_url
 from ..digest.calendar import BEIJING, day_bounds_utc
 from ..finance.service import stamp, visit_inputs
 from ..selection.source_content import source_url
+from ..trade_discovery.ingress import append_many, archive_evidence, archive_relevant, document_evidence
 from .extract import candidate, identity, STAGES, DIMENSIONS
 from .models import PolicyAction as Action, PolicyDocument as Document, PolicyScan
 
@@ -52,38 +53,51 @@ def document(item, cutoff):
                 published=published, title=title, excerpt=excerpt, provider=provider, url=url)
 
 
-def upsert_documents(session, docs):
+def upsert_documents(session, docs, *, discover=True):
     if not docs:
         return
+    docs = list(docs)
     insert = pg_insert if session.get_bind().dialect.name == 'postgresql' else sqlite_insert
-    stmt = insert(Document).values(list(docs))
+    stmt = insert(Document).values(docs)
     # Replaying older days after a live observation preserves the first sighting.
     session.execute(stmt.on_conflict_do_update(index_elements=[Document.key],
         set_=dict(observed=stmt.excluded.observed, day=stmt.excluded.day, state='pending', retry_at=0),
         where=stmt.excluded.observed < Document.observed))
+    if discover:
+        append_many(session, (document_evidence(doc) for doc in docs))
 
 
 def scan(engine, storage_root, day, cutoff, checkpoint):
     counts = Counter(cls=0, wallstreetcn=0)
     buffer = {}
+    discovery = []
 
     def flush():
-        if buffer:
+        if buffer or discovery:
             checkpoint()
             with Session(engine) as session:
-                upsert_documents(session, buffer.values())
+                upsert_documents(session, buffer.values(), discover=False)
+                append_many(session, discovery)
                 session.commit()
             buffer.clear()
+            discovery.clear()
 
-    def accept(item):
+    def accept(item, *, archive=True):
+        if archive and item:
+            observed = moment(item.get('observed_at'))
+            if observed and observed <= cutoff and observed.astimezone(BEIJING).date() == day:
+                evidence = archive_evidence(item)
+                if evidence:
+                    discovery.append(evidence)
         row = document(item, cutoff)
         if row and row['day'] == day.isoformat():
             counts['candidate_observations'] += 1
             buffer[row['key']] = row
-            if len(buffer) >= 80:
-                flush()
+        if len(buffer) >= 80 or len(discovery) >= 80:
+            flush()
 
-    visit_inputs(engine, storage_root, day, cutoff, checkpoint, counts, accept, candidate, by_observation=True)
+    visit_inputs(engine, storage_root, day, cutoff, checkpoint, counts, accept,
+                 lambda title: candidate(title) or archive_relevant(title), by_observation=True)
     start, end = day_bounds_utc(day)
     with Session(engine) as session:
         query = (select(SourceReport.key, SourceReport.title, SourceReport.url, SourceReport.excerpt,
@@ -95,7 +109,7 @@ def scan(engine, storage_root, day, cutoff, checkpoint):
             checkpoint()
             for row in rows:
                 accept(dict(title=row.title, excerpt=row.excerpt, url=row.url, provider=row.provider,
-                            observed_at=row.observed_at, published=row.published_at))
+                            observed_at=row.observed_at, published=row.published_at), archive=False)
     flush()
     return {key:counts[key] for key in ('candidate_observations','gkg_archives','gkg_seen','cls','wallstreetcn')}
 
@@ -183,5 +197,6 @@ def archive_notice(session, item):
     row = document(item, observed) if observed else None
     if row is None:
         return ''
-    upsert_documents(session, (row,))
+    # The source archiver supplies the richer immutable notice or attachment.
+    upsert_documents(session, (row,), discover=False)
     return row['key']
