@@ -83,7 +83,7 @@ def _budget_connection(pool, sockets, deadline):
     pool.ConnectionCls = BudgetConnection
 
 
-def safe_fetch(url, *, timeout_seconds=None, max_bytes=MAX_BYTES):
+def safe_fetch(url, *, timeout_seconds=None, max_bytes=MAX_BYTES, url_validator=None):
     """Fetch a public source, optionally with one deadline across all redirects.
 
     The default path preserves the research reader's original per-hop timeout.
@@ -122,6 +122,8 @@ def safe_fetch(url, *, timeout_seconds=None, max_bytes=MAX_BYTES):
         for _ in range(5):
             if deadline is not None:
                 _remaining(deadline)
+            if url_validator is not None:
+                url = url_validator(url)
             p = urlsplit(url)
             if p.scheme not in {'http', 'https'} or not p.hostname or p.username or p.password or p.port not in {None, 80, 443}:
                 raise ValueError('只能读取公网 HTTP(S) 标准端口的网页')

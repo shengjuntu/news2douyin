@@ -127,6 +127,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.export_weekly_worker.start()
         with startup.phase('workers.country_policy'):
             app.state.policy_worker.start()
+        with startup.phase('workers.policy_sources'):
+            app.state.policy_source_worker.start()
         with startup.phase('workers.world_brief'):
             app.state.world_brief_worker.start()
         with startup.phase('workers.daily_finance'):
@@ -137,6 +139,7 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
         finally:
             app.state.finance_worker.stop()
             app.state.export_weekly_worker.stop()
+            app.state.policy_source_worker.stop()
             app.state.policy_worker.stop()
             app.state.world_brief_worker.stop()
             app.state.semantic_map_worker.stop()
@@ -217,6 +220,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     app.state.export_weekly_worker = WeeklyWorker(engine)
     from ..geoeconomics.runtime import PolicyWorker
     app.state.policy_worker = PolicyWorker(engine, storage_root)
+    from ..policy_sources.runtime import PolicySourceWorker
+    app.state.policy_source_worker = PolicySourceWorker(engine, storage_root)
     from ..georisk.runtime import GeoriskWorker
     app.state.georisk = GeoriskWorker(engine, storage_root)
     from ..finance.runtime import FinanceWorker
@@ -345,6 +350,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     register_news_routes(app, engine)
     from .interop import register as register_interop
     register_interop(app, engine)
+    from ..trade_needs.routes import register as register_trade_needs_feed
+    register_trade_needs_feed(app, engine)
     from .daily import register_daily_routes
     register_daily_routes(app, engine, storage_root)
     from .short_scripts import register_short_script_routes

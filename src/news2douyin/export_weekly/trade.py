@@ -69,14 +69,19 @@ def pending_amount(period, selection, coverage, reason=''):
     return dict(point, amount=None, currency=selection.currency)
 
 
+def value_query(watch, period, selection):
+    if not selection:
+        return MonthlyQuery.from_regions('trade_value', 'cn', watch.market, 'X', watch.classification, watch.hs, period)
+    if not valid_commodity(CUSTOMS, watch.classification, watch.hs, period):
+        return None
+    return MonthlyQuery('trade_value', 156, int(selection.partner_code), 'X', watch.classification, watch.hs,
+                        period, CUSTOMS, selection.currency)
+
+
 def trade_value(client, watch, period, selection):
-    if selection is None:
-        query = MonthlyQuery.from_regions('trade_value', 'cn', watch.market, 'X', watch.classification, watch.hs, period)
-    else:
-        if not valid_commodity(CUSTOMS, watch.classification, watch.hs, period):
-            return pending_amount(period, selection, 'scope_mismatch', '基线月份使用另一年度的中国税目，待核对应编码')
-        query = MonthlyQuery('trade_value', 156, int(selection.partner_code), 'X', watch.classification, watch.hs,
-                             period, CUSTOMS, selection.currency)
+    query = value_query(watch, period, selection)
+    if query is None:
+        return pending_amount(period, selection, 'scope_mismatch', '基线月份使用另一年度的中国税目，待核对应编码')
     item = client.monthly(query)
     quantity = item['quantity'] or {}
     file = next(iter(item['evidence']['files']), {})
@@ -88,13 +93,39 @@ def trade_value(client, watch, period, selection):
     return point
 
 
-def trade_share(client, watch, period, selection):
+def share_query(watch, period, selection):
     commodity, classification = watch.hs, watch.classification
     if selection and selection.share_hs:
         commodity, classification = selection.share_hs, selection.share_classification
     if not valid_commodity(SOURCE, classification, commodity, period):
+        return None
+    return MonthlyQuery.from_regions('import_share', watch.market, 'cn', 'M', classification, commodity, period)
+
+
+def need_queries(watch, selection):
+    """Compile the same observations as the worker, without a network call."""
+    if watch.market not in markets():
+        return ()
+    try:
+        baseline, target = months(watch.effective)
+    except ValueError:
+        return ()
+    queries = []
+    for build, period in ((value_query, baseline), (value_query, target), (share_query, target)):
+        try:
+            query = build(watch, period, selection)
+        except (ValueError, TypeError):
+            # Historical settings may not identify a valid source-specific region or taxonomy.
+            continue
+        if query is not None:
+            queries.append(query)
+    return tuple(queries)
+
+
+def trade_share(client, watch, period, selection):
+    query = share_query(watch, period, selection)
+    if query is None:
         return None, {'coverage_detail': {'reason': '中国税目尚未关联已核对的国际 HS，暂缺目的市场份额。'}}
-    query = MonthlyQuery.from_regions('import_share', watch.market, 'cn', 'M', classification, commodity, period)
     item = client.monthly(query)
     if item['value'] is None:
         return None, metadata(item)

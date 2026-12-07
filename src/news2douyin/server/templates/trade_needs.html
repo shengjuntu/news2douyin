@@ -1,0 +1,119 @@
+{% extends 'base.html' %}
+{% block title %}贸易数据需求 · 研究工作台{% endblock %}
+{% block content %}
+{% set source_names = {'un_comtrade':'UN Comtrade', 'gacc':'中国海关'} %}
+{% set metric_names = {'trade_value':'贸易金额', 'import_share':'目的市场自中国进口份额'} %}
+{% set flow_names = {'X':'出口', 'M':'进口'} %}
+<section class="radar-heading">
+  <div>
+    <a href="/workbench">研究工作台</a>
+    <h1>贸易数据需求</h1>
+  </div>
+  <div class="row">
+    <a href="/workbench/export-weekly">中国出口周报</a>
+    {% if trade_view_url %}<a href="{{ trade_view_url }}/trade-needs/" target="_blank" rel="noopener">TradeView 补数</a>{% endif %}
+  </div>
+</section>
+
+<form method="get" action="{{ path }}" class="row">
+  <input name="matter_q" value="{{ matter_q }}" maxlength="120" aria-label="研究事项名称" placeholder="按名称查找研究事项">
+  <button type="submit" class="ghost">查找</button>
+</form>
+{% if matters or matter_q %}
+<nav class="row work-stages" aria-label="研究事项">
+  <a class="{{ 'on' if not matter }}" href="{{ path }}">全部活跃需求</a>
+  {% for item in matters %}
+  <a class="{{ 'on' if matter and item.key == matter.key }}" href="{{ path }}?matter={{ item.key|urlencode }}">{{ item.title }}</a>
+  {% else %}
+  <span>没有匹配的研究事项</span>
+  {% endfor %}
+</nav>
+{% endif %}
+
+<section class="card">
+  <h2>{{ matter.title if matter else '活跃需求' }}</h2>
+  {% if matter and matter.note %}<p>{{ matter.note }}</p>{% endif %}
+  {% if matter and matter.source_url %}<p><a href="{{ matter.source_url }}" target="_blank" rel="noopener">研究事项来源</a></p>{% endif %}
+  {% if entries %}
+  <div class="table-scroll">
+    <table>
+      <thead><tr><th>月份</th><th>来源和指标</th><th>商品口径</th><th>报告方 / 伙伴编码</th><th>研究事项</th><th>操作</th></tr></thead>
+      <tbody>
+        {% for entry in entries %}
+        {% set q = entry.query %}
+        <tr>
+          <td>{{ q.period[:4] }}-{{ q.period[4:] }}</td>
+          <td>{{ source_names.get(q.source, q.source) }} · {{ metric_names.get(q.metric, q.metric) }}{% if q.currency %} · {{ q.currency }}{% endif %}</td>
+          <td>{{ q.classification_code }} / {{ q.cmd_code }} · {{ flow_names.get(q.flow_code, q.flow_code) }}</td>
+          <td>{{ q.reporter_code }} / {{ '%03d'|format(q.partner_code) if q.source == 'gacc' else q.partner_code }}</td>
+          <td>{{ entry.subscribers }}</td>
+          <td>
+            <a href="{{ path }}?{% if matter %}matter={{ matter.key|urlencode }}&amp;{% endif %}need={{ entry.key }}#need-status">查看补数状态</a>
+            {% if matter and entry.manual %}
+            <form method="post" action="{{ path }}/stop">
+              <input type="hidden" name="matter" value="{{ matter.key }}">
+              <input type="hidden" name="need" value="{{ entry.key }}">
+              <button class="ghost" type="submit">取消本事项订阅</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p>暂无活跃需求。</p>
+  {% endif %}
+  {% if prev_page or next_page %}
+  <nav class="row" aria-label="需求分页">
+    {% if prev_page %}<a href="{{ path }}?{{ prev_page }}">上一页</a>{% endif %}
+    {% if next_page %}<a href="{{ path }}?{{ next_page }}">下一页</a>{% endif %}
+  </nav>
+  {% endif %}
+</section>
+
+{% if status %}
+<section class="card" id="need-status">
+  <h2>补数状态</h2>
+  <p>{{ source_names.get(selected_need.source, selected_need.source) }} · {{ selected_need.period }} · {{ selected_need.cmd_code }} · {{ selected_need.reporter_code }} / {{ '%03d'|format(selected_need.partner_code) if selected_need.source == 'gacc' else selected_need.partner_code }}</p>
+  <p><strong>{{ status.label }}</strong>{% if status.reason %} · {{ status.reason }}{% endif %}</p>
+  {% if status.reading %}<p>核对结果 {{ status.reading }}{% if status.files %} · 归档编号 {{ status.files|join("、") }}{% endif %}</p>{% endif %}
+  {% if status.checked_at %}<p>最近核对 {{ status.checked_at }}</p>{% endif %}
+  {% if status.task_id %}<p>TradeView 任务 {{ status.task_id }}</p>{% endif %}
+  {% if trade_view_url %}<a href="{{ trade_view_url }}/trade-needs/?need={{ selected }}" target="_blank" rel="noopener">打开 TradeView 对应需求</a>{% endif %}
+</section>
+{% endif %}
+
+<section class="card">
+  <h2>{{ '添加观察需求' if matter else '登记研究事项与观察需求' }}</h2>
+  <form method="post" action="{{ path }}" class="desk-form">
+    {% if matter %}
+    <input type="hidden" name="matter" value="{{ matter.key }}">
+    {% else %}
+    <label>事项名称 <input name="title" maxlength="240" required></label>
+    <label>来源网址 <input type="url" name="source_url" maxlength="2048"></label>
+    <label>研究说明 <textarea name="note" maxlength="1600" rows="2"></textarea></label>
+    {% endif %}
+    <div class="row">
+      <label>来源与币种 <select name="amount_series">{% for key,label in series.items() %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></label>
+      <label>指标 <select name="metric"><option value="trade_value">贸易金额</option><option value="import_share">目的市场自中国进口份额</option></select></label>
+      <label>流向 <select name="flow"><option value="X">出口</option><option value="M">进口</option></select></label>
+      <label>统计月份 <input name="month" type="month" required></label>
+    </div>
+    <div class="row">
+      <label>贸易伙伴（Comtrade）
+        <select name="market"><option value="">选择国家或地区</option>{% for tag,m in markets.items() %}<option value="{{ tag }}">{{ m[0] }}</option>{% endfor %}</select>
+      </label>
+      <label>海关原生伙伴码 <input name="gacc_partner_code" inputmode="numeric" pattern="[0-9]{3}" maxlength="3" placeholder="例如 502"></label>
+    </div>
+    <div class="row">
+      <label>商品编码 <input name="hs" inputmode="numeric" pattern="([0-9]{2}){1,4}" maxlength="8" required></label>
+      <label>商品分类版本 <input name="classification" maxlength="8" placeholder="H6 或 CNHS2025" required></label>
+    </div>
+    <p>目的市场份额使用 Comtrade 的进口口径。海关 8 位税号使用观测月份对应年度的分类版本。</p>
+    <button class="ghost" type="submit">登记需求</button>
+  </form>
+</section>
+
+{% endblock %}

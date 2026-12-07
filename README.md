@@ -1,4 +1,4 @@
-# news2douyin 0.79.0 · 事件雷达和研究工作台
+# news2douyin 0.81.0 · 事件雷达和研究工作台
 
 「研究工作台 → 中国出口周报」每周一生成上个完整周的 Markdown 草稿。可核对事件与数据、建立持续复查或发起深度研究。[中国出口周报与升级](docs/EXPORT-WEEKLY.md)
 
@@ -12,7 +12,9 @@
 
 在已整理事件详情展开「商品与原文证据」，可为一段原文确认商品编号，或按商品查回已核对的事件。以铜为例，两个系统共用商品编号 `copper`。[商品证据与互通配置](docs/TRADE-VIEW-INTEROP.md)
 
-可独立部署 TradeView，与本服务交换只读数据。配置后，事件页可以查看市场日线与事件窗口，TradeView 可以按日期查已整理事件及其报道来源。[互通配置与 API](docs/TRADE-VIEW-INTEROP.md)
+可独立部署 TradeView，与本服务交换只读数据。配置后，事件页可以查看市场日线与事件窗口，TradeView 可以按日期查已整理事件及其报道来源。[互通配置与 API](docs/TRADE-VIEW-INTEROP.md) · [贸易数据需求与补数](docs/TRADE-NEEDS.md)
+
+在「研究工作台 → 政策证据」可归档商务部或海关总署的一手公告及附件，并审核附有原文版本的商品关系。定时扫描由 `NEWS2DOUYIN_POLICY_SOURCES_AUTO` 控制。[政策证据与商品关系](docs/POLICY-EVIDENCE.md)
 
 「事件雷达 → 热点 → 地缘风险」提供 GKG 日度报道升温与原文回查。[地缘风险与事件窗口](docs/GEORISK.md)
 
@@ -89,7 +91,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.79.0/news2douyin-0.79.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.81.0/news2douyin-0.81.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

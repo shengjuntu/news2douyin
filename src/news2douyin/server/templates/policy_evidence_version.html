@@ -1,0 +1,165 @@
+{% extends 'base.html' %}
+{% block title %}{{ item.title }} · 政策证据{% endblock %}
+{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/policy-evidence.css">{% endblock %}
+{% block content %}
+<header class="policy-heading">
+  <div>
+    <a href="{{ path }}">政策证据</a>{% if parent != item.id %} · <a href="{{ path }}/versions/{{ parent }}">所属公告</a>{% endif %}
+    <h1>{{ item.title }}</h1>
+  </div>
+</header>
+<div class="row">
+  <a href="{{ item.url }}" target="_blank" rel="noopener noreferrer">{{ '机构转载出处' if item.origin=='official_republication' else '官方出处' }}</a>
+  <a href="{{ path }}/versions/{{ item.id }}/download">下载归档原件</a>
+  <form method="post" action="{{ path }}/versions/{{ item.id }}/matter" class="inline">
+    <button type="submit" class="ghost">建研究事项</button>
+  </form>
+</div>
+<dl class="policy-provenance">
+  <div><dt>编号</dt><dd>{{ item.id }}</dd></div>
+  <div><dt>归档时间</dt><dd>{{ item.fetched_at|local_ts('Asia/Shanghai') }}</dd></div>
+  {% if item.published_at %}<div><dt>发布日期</dt><dd>{{ item.published_at if item.published_at|length == 10 else item.published_at|local_ts('Asia/Shanghai') }}</dd></div>{% endif %}
+  {% if item.issued_on %}<div><dt>发文日期</dt><dd>{{ item.issued_on }}</dd></div>{% endif %}
+  {% if item.effective_on %}<div><dt>生效日期</dt><dd>{{ item.effective_on }}</dd></div>{% endif %}
+  {% if item.notice_number %}<div><dt>文号</dt><dd>{{ item.notice_number }}</dd></div>{% endif %}
+  <div><dt>文件 SHA-256</dt><dd><code>{{ item.sha256 }}</code></dd></div>
+</dl>
+{% if versions|length > 1 %}
+<details class="card policy-section">
+  <summary>历史版本（{{ versions|length }}）</summary>
+  <ul class="policy-records">
+    {% for revision in versions %}
+    <li>{% if revision.id==item.id %}本版本{% else %}
+      <a href="{{ path }}/versions/{{ revision.id }}">{{ revision.fetched_at|local_ts('Asia/Shanghai') }}</a>{% endif %}
+      <code>{{ revision.sha256[:12] }}</code>
+    </li>
+    {% endfor %}
+  </ul>
+</details>
+{% endif %}
+{% if item.kind=='notice' and attachments %}
+<section class="policy-section" aria-labelledby="attachments-heading">
+  <h2 id="attachments-heading">本版本附件</h2>
+  <ul class="policy-records">
+    {% for entry in attachments %}
+    <li>
+      {% if entry.latest_version_id %}<a href="{{ path }}/versions/{{ entry.latest_version_id }}">{{ entry.title or entry.url }}</a>
+      {% else %}
+      <a href="{{ entry.url }}" target="_blank" rel="noopener noreferrer">{{ entry.title or entry.url }}</a>
+      <span class="muted small">{{ '附件归档失败' if entry.state=='failed' else '待归档' }}</span>
+      {% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+<section class="policy-section" aria-labelledby="text-heading">
+  <h2 id="text-heading">归档原文</h2>
+  {% if body %}<pre class="policy-body">{{ body }}</pre>
+  {% if truncated %}<p class="muted small">页面只展示前 24,000 个字符，可下载原件查看全文。</p>{% endif %}
+  {% elif item.extraction_error %}<p class="muted">{{ item.extraction_error }}。可下载原件核对。</p>
+  {% else %}<p class="muted">此版本暂无可检索文本。</p>{% endif %}
+</section>
+<section id="relations" class="policy-section" aria-labelledby="relations-heading">
+  <div class="row">
+    <h2 id="relations-heading">商品关系</h2>
+    {% if body %}
+    <form method="post" action="{{ path }}/versions/{{ item.id }}/candidates" class="inline">
+      <button type="submit" class="ghost">从本版本提取候选</button>
+    </form>
+    {% endif %}
+    {% if catalogue %}<a href="{{ catalogue }}" target="_blank" rel="noopener noreferrer">打开 TradeView 税则目录</a>{% endif %}
+  </div>
+  <form method="get" action="{{ path }}/versions/{{ item.id }}#relations" class="inline">
+    <label>税号 <input name="code" value="{{ code }}" maxlength="10" pattern="[0-9]{0,10}" inputmode="numeric"></label>
+    <button type="submit" class="ghost">筛选关系</button>
+    {% if body %}<button type="submit" class="ghost" formmethod="post" formaction="{{ path }}/versions/{{ item.id }}/candidates">仅提取该税号</button>{% endif %}
+  </form>
+  {% if body %}
+  <details class="card policy-section">
+    <summary>登记原文中的用途、投入或技术条件</summary>
+    <form method="post" action="{{ path }}/versions/{{ item.id }}/relations" class="desk-form">
+      <label>关系类型
+        <select name="relation_type">{% for key, label in relation_types.items() if key != 'covered_good' %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select>
+      </label>
+      <label>涉及的商品或概念<input name="concept" maxlength="240" required></label>
+      <label>原文引用<textarea name="excerpt" rows="3" maxlength="2000" required></textarea></label>
+      <button type="submit" class="ghost">登记候选</button>
+    </form>
+  </details>
+  {% endif %}
+  <div class="policy-grid">
+    {% for row in rows %}
+    <article class="card">
+      <div class="row">
+        <h3>{{ row.concept }}</h3>
+        <span class="badge">{{ statuses.get(row.status, row.status) }}</span>
+      </div>
+      <p class="small">{{ relation_types.get(row.relation_type, row.relation_type) }}{% if row.proposed_code %} {{ row.proposed_code }}{% endif %}</p>
+      {% if row.context_excerpt %}<p class="small muted">{{ row.context_excerpt }}</p>{% endif %}
+      <blockquote class="policy-excerpt">{{ row.excerpt }}</blockquote>
+      <p class="small"><a href="{{ path }}/versions/{{ row.source_version_id }}">{{ row.source_title or '引文所在原件' }}</a>{% if row.source_page %} · 第 {{ row.source_page }} 页{% endif %}</p>
+      {% if row.reviewed_taxonomy %}
+      <p>{{ row.reviewed_taxonomy }} · {{ row.reviewed_code }}</p>
+      {% endif %}
+      {% if row.verification_state %}<p class="small">{{ verification.get(row.verification_state, row.verification_state) }}
+        {% if row.catalogue_url %} · <a href="{{ row.catalogue_url }}" target="_blank" rel="noopener noreferrer">核验出处</a>{% endif %}
+      </p>{% endif %}
+      {% if row.status=='candidate' %}
+      <details>
+        <summary>审核候选</summary>
+        <form class="desk-form" method="post" action="{{ path }}/relations/{{ row.id }}/review">
+          <input type="hidden" name="expected_revision" value="{{ row.revision }}">
+          <label>审核依据<textarea name="note" rows="2" maxlength="1600" required></textarea></label>
+          <label>税则版本<input name="taxonomy" value="{{ row.reviewed_taxonomy }}" maxlength="24" placeholder="如 H6 或 CNHS2025"></label>
+          <label>税号<input name="code" value="{{ row.proposed_code }}" maxlength="12" inputmode="numeric" {% if row.proposed_code %}readonly{% endif %}></label>
+          <label>目录出处（适用时）<input name="catalog_url" type="url" maxlength="2048"></label>
+          {% if can_verify %}
+          <label><input name="verify_catalogue" type="checkbox" value="true"> 使用 TradeView 核验明确版本和税号</label>
+          {% endif %}
+          <div class="row">
+            <button type="submit" name="decision" value="confirm">确认关系</button>
+            <button type="submit" name="decision" value="reject" class="ghost">退回候选</button>
+          </div>
+        </form>
+      </details>
+      {% elif row.status=='confirmed' %}
+      {% set replacements=confirmed|selectattr('relation_type','equalto',row.relation_type)|rejectattr('id','equalto',row.id)|list %}
+      {% if replacements %}
+      <details>
+        <summary>登记替代关系</summary>
+        <form class="desk-form" method="post" action="{{ path }}/relations/{{ row.id }}/review">
+          <input type="hidden" name="expected_revision" value="{{ row.revision }}">
+          <label>替代项<select name="replacement_id" required>
+            {% for candidate in replacements %}<option value="{{ candidate.id }}">{{ candidate.concept }} {{ candidate.reviewed_code }}</option>{% endfor %}
+          </select></label>
+          <label>替代理由<textarea name="note" maxlength="1600" required></textarea></label>
+          <button type="submit" name="decision" value="supersede" class="ghost">确认替代</button>
+        </form>
+      </details>
+      {% endif %}
+      {% endif %}
+      {% if row.revision>1 %}<p class="small"><a href="{{ path }}/versions/{{ row.source_version_id }}?relation={{ row.id }}#audit">审核记录</a></p>{% endif %}
+    </article>
+    {% else %}<p class="muted">尚无商品关系。</p>{% endfor %}
+  </div>
+  {% if previous or following %}<nav class="row" aria-label="商品关系分页">
+    {% if previous %}<a href="?{{ previous }}#relations">上一页</a>{% endif %}
+    {% if following %}<a href="?{{ following }}#relations">下一页</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% if selected %}
+<section id="audit" class="policy-section" aria-labelledby="audit-heading">
+  <h2 id="audit-heading">审核记录 · {{ selected.concept }}</h2>
+  <ol class="policy-records">
+    {% for action in audit %}
+    <li>
+      <p>{{ statuses.get(action.status, action.status) }} · 第 {{ action.revision }} 版 · {{ action.reviewed_at|local_ts('Asia/Shanghai') }}</p>
+      <p>{{ action.note }}</p>
+      {% if action.replacement_id %}<a href="?relation={{ action.replacement_id }}#audit">替代关系记录</a>{% endif %}
+    </li>
+    {% else %}<li>尚未审核。</li>{% endfor %}
+  </ol>
+</section>
+{% endif %}
+{% endblock %}

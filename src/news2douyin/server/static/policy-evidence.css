@@ -1,0 +1,68 @@
+.policy-heading {
+  position: static;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.policy-heading h1 {
+  margin-block: .35em;
+}
+
+.policy-section {
+  margin-block: 20px;
+}
+
+.policy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  align-items: start;
+  gap: 14px;
+}
+
+.policy-grid h3 {
+  margin-block: .35em;
+  overflow-wrap: anywhere;
+}
+
+.policy-records {
+  padding-inline-start: 1.25rem;
+}
+
+.policy-records li + li {
+  margin-top: 10px;
+}
+
+.policy-provenance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: .86rem;
+}
+
+.policy-provenance dd {
+  margin: .3rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.policy-body,
+.policy-excerpt {
+  margin-inline: 0;
+  padding: 12px 16px;
+  border-inline-start: 3px solid #447687;
+  background: #151c25;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  line-height: 1.55;
+}
+
+.policy-body {
+  max-height: 430px;
+  overflow: auto;
+}

@@ -27,6 +27,8 @@ from ..intake.models import DailyRepairJob, FeedState
 from ..intake.projection import IntakeProjectionCounter
 from ..intake.schedule import coverage_snapshot
 from ..intake.service import runtime_enabled
+from ..policy_sources.models import PolicySourceJob
+from ..policy_sources.service import source_status as policy_source_status
 from ..digest.service import worker_enabled as digest_enabled
 from ..event_embeddings.queue import enqueue_enabled
 from ..semantic.daily import enabled as semantic_enabled
@@ -50,6 +52,7 @@ GROUPS = (
         ('repair', '按日补采', '/admin/daily-radar'),
         ('history_archive', '历史归档下载', '/admin/history-archive'),
         ('scheduler', '定时采集', '/profiles'),
+        ('policy_source_worker', '一手政策公告', '/workbench/policy-evidence'),
         ('worker', '通用执行队列', '/tasks'),
         ('attention', 'NewsNow 榜单整理', '/radar?source=attention'),
     )),
@@ -179,6 +182,15 @@ def _receive(session, state, rows):
         rows['scheduler'].update(input=run.started_at, output=run.finished_at if run.status == 'succeeded' else '',
                                  note=f'最近采集 #{run.id} · {run.status}', alarm=run.status == 'failed')
     rows['worker']['waiting'] = _queue(session, TaskRecord.task_id, TaskRecord.status == 'queued')
+    source_checks = policy_source_status(session)
+    policy = rows['policy_source_worker']
+    policy.update(
+        input=max((item['checked_at'] for item in source_checks), default=''),
+        output=max((item['last_success'] for item in source_checks), default=''),
+        waiting=_queue(session, PolicySourceJob.key, PolicySourceJob.state.in_(('queued', 'retry'))),
+        alarm=policy['alarm'] or any(item['error'] for item in source_checks),
+        note='定时扫描开启' if any(item['enabled'] for item in source_checks) else '手动扫描',
+    )
     rows['attention'].update(waiting=_queue(session, AttentionInbox.key, AttentionInbox.state == 'pending'),
                              output=_latest(session, AttentionTopic.last_seen), note='榜单最近观测时间')
 

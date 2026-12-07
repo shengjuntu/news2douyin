@@ -1,0 +1,513 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Trade research needs contract v1",
+  "$defs": {
+    "amount": {
+      "type": "number",
+      "minimum": 0
+    },
+    "capabilities": {
+      "type": "object",
+      "required": [
+        "contract_version",
+        "sources"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "required": [
+              "metrics",
+              "available"
+            ],
+            "properties": {
+              "metrics": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "available": {
+                "type": "boolean"
+              },
+              "trade_value_reporters": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              },
+              "currencies": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "CNY",
+                    "USD"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "query": {
+      "oneOf": [
+        {
+          "type": "object",
+          "required": [
+            "source",
+            "metric",
+            "reporter_code",
+            "partner_code",
+            "flow_code",
+            "classification_code",
+            "cmd_code",
+            "period"
+          ],
+          "properties": {
+            "source": {
+              "const": "un_comtrade"
+            },
+            "metric": {
+              "enum": [
+                "trade_value",
+                "import_share"
+              ]
+            },
+            "reporter_code": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            },
+            "partner_code": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 999
+            },
+            "flow_code": {
+              "enum": [
+                "M",
+                "X"
+              ]
+            },
+            "classification_code": {
+              "type": "string",
+              "pattern": "^H[0-6]$"
+            },
+            "cmd_code": {
+              "type": "string",
+              "pattern": "^(?:[0-9]{2}){1,3}$"
+            },
+            "period": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{3}(?:0[1-9]|1[0-2])$"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "required": [
+            "source",
+            "metric",
+            "reporter_code",
+            "partner_code",
+            "flow_code",
+            "classification_code",
+            "cmd_code",
+            "period",
+            "currency"
+          ],
+          "properties": {
+            "source": {
+              "const": "gacc"
+            },
+            "metric": {
+              "const": "trade_value"
+            },
+            "reporter_code": {
+              "const": 156
+            },
+            "partner_code": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 999
+            },
+            "flow_code": {
+              "enum": [
+                "M",
+                "X"
+              ]
+            },
+            "classification_code": {
+              "type": "string",
+              "pattern": "^(?:H[0-6]|CNHS[1-9][0-9]{3})$"
+            },
+            "cmd_code": {
+              "type": "string",
+              "pattern": "^(?:[0-9]{2}){1,4}$"
+            },
+            "period": {
+              "type": "string",
+              "pattern": "^[1-9][0-9]{3}(?:0[1-9]|1[0-2])$"
+            },
+            "currency": {
+              "enum": [
+                "USD",
+                "CNY"
+              ]
+            }
+          },
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "classification_code": {
+                    "pattern": "^CNHS"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "cmd_code": {
+                    "pattern": "^[0-9]{8}$"
+                  }
+                }
+              },
+              "else": {
+                "properties": {
+                  "cmd_code": {
+                    "pattern": "^(?:[0-9]{2}){1,3}$"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "coverage": {
+      "type": "object",
+      "required": [
+        "publication",
+        "local",
+        "record",
+        "reason"
+      ],
+      "properties": {
+        "publication": {
+          "enum": [
+            "published",
+            "unknown"
+          ]
+        },
+        "local": {
+          "enum": [
+            "verified",
+            "partial",
+            "missing",
+            "unknown"
+          ]
+        },
+        "record": {
+          "enum": [
+            "present",
+            "absent",
+            "unknown"
+          ]
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "required": [
+        "provider",
+        "published_at",
+        "revision",
+        "files"
+      ],
+      "properties": {
+        "provider": {
+          "type": "string",
+          "minLength": 1
+        },
+        "published_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "revision": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "file_id",
+              "task_id",
+              "sha256"
+            ],
+            "properties": {
+              "file_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "task_id": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "pattern": "^[a-fA-F0-9]{64}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "monthly": {
+      "type": "object",
+      "required": [
+        "contract_version",
+        "query",
+        "coverage",
+        "value",
+        "unit",
+        "quantity",
+        "components",
+        "evidence"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "query": {
+          "$ref": "#/$defs/query"
+        },
+        "coverage": {
+          "$ref": "#/$defs/coverage"
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "unit": {
+          "enum": [
+            "USD",
+            "percent",
+            "CNY"
+          ]
+        },
+        "quantity": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "value",
+            "unit"
+          ],
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/amount"
+            },
+            "unit": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "components": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "required": [
+            "partner_usd",
+            "world_usd"
+          ],
+          "properties": {
+            "partner_usd": {
+              "$ref": "#/$defs/amount"
+            },
+            "world_usd": {
+              "type": "number",
+              "exclusiveMinimum": 0
+            }
+          }
+        },
+        "evidence": {
+          "$ref": "#/$defs/evidence"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "query": {
+                "properties": {
+                  "source": {
+                    "const": "un_comtrade"
+                  },
+                  "metric": {
+                    "const": "import_share"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "unit": {
+                "const": "percent"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "unit": {
+                "enum": [
+                  "USD",
+                  "CNY"
+                ]
+              }
+            }
+          }
+        }
+      ]
+    },
+    "need_id": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "change": {
+      "type": "object",
+      "required": [
+        "seq",
+        "need_id",
+        "active",
+        "query"
+      ],
+      "properties": {
+        "seq": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "need_id": {
+          "$ref": "#/$defs/need_id"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "query": {
+          "$ref": "#/$defs/query"
+        }
+      }
+    },
+    "feed": {
+      "type": "object",
+      "required": [
+        "contract_version",
+        "stream_id",
+        "items",
+        "next_cursor",
+        "has_more"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "stream_id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{32}$"
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "$ref": "#/$defs/change"
+          }
+        },
+        "next_cursor": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has_more": {
+          "type": "boolean"
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "required": [
+        "contract_version",
+        "need_id",
+        "active",
+        "state",
+        "reason",
+        "checked_at"
+      ],
+      "properties": {
+        "contract_version": {
+          "const": 1
+        },
+        "need_id": {
+          "$ref": "#/$defs/need_id"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "checked_at": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "observation": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/monthly"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

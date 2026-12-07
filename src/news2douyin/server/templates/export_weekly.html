@@ -1,6 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}中国出口周报 · 研究工作台{% endblock %}
 {% block content %}
+<p><a href="/workbench/trade-needs">查看贸易数据需求</a></p>
 <a href="/workbench">← 研究工作台</a><h1>国际事件与中国出口影响周报</h1>
 <form class="row" method="get"><label>报告周 <input name="week" type="date" value="{{ week }}" required></label><button class="ghost">查看</button>{% if week != last %}<a href="?week={{ last }}">最近完整周</a>{% endif %}</form>
 {% if issue %}<p>{{ week }} 至 {{ issue.end }} · 北京时间 · 第 {{ revision }} 版 · {{ '已复核' if reviewed else '待复核' }} · 生成于 {{ published|local_ts('Asia/Shanghai') }}</p>

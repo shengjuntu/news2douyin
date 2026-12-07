@@ -1,0 +1,71 @@
+{% extends 'base.html' %}
+{% block title %}政策证据 · news2douyin{% endblock %}
+{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/policy-evidence.css">{% endblock %}
+{% block content %}
+<header class="policy-heading">
+  <div>
+    <a href="/workbench">研究工作台</a>
+    <h1>政策证据</h1>
+  </div>
+  <a href="/workbench/trade-needs">贸易数据需求</a>
+</header>
+{% if queued %}<p role="status" class="desk-alert">任务已登记，请刷新查看归档结果。</p>{% endif %}
+
+<section aria-labelledby="source-heading" class="policy-section">
+  <div class="row"><h2 id="source-heading">一手来源</h2><span class="muted small">定时采集{{ '已开启' if automatic else '已关闭' }}</span></div>
+  <div class="policy-grid">
+    {% for entry in sources %}
+    <article class="card">
+      <h3>{{ entry.label }}</h3>
+      {% if entry.last_success %}<p class="small">最近成功 {{ entry.last_success|local_ts('Asia/Shanghai') }} · 发现 {{ entry.found }} 条</p>
+      {% elif entry.checked_at %}<p class="small">最近检查 {{ entry.checked_at|local_ts('Asia/Shanghai') }}</p>
+      {% else %}<p class="muted small">尚未完成检查。</p>{% endif %}
+      {% if entry.error %}<p class="desk-error" role="status">{{ entry.error }}</p>{% endif %}
+      <div class="row">
+        <form action="{{ path }}/queue" method="post" class="inline">
+          <input type="hidden" name="source" value="{{ entry.source_key }}">
+          <button type="submit" class="ghost">扫描公告</button>
+        </form>
+        <a href="{{ entry.index_url }}" target="_blank" rel="noopener noreferrer">官方公告栏目</a>
+      </div>
+    </article>
+    {% endfor %}
+  </div>
+  <details class="card policy-section">
+    <summary>归档指定公告</summary>
+    <form action="{{ path }}/queue" method="post" class="desk-form">
+      <label>商务部或海关总署官方公告网址
+        <input name="url" type="url" required maxlength="2048">
+      </label>
+      <button type="submit" class="ghost">提交归档</button>
+    </form>
+  </details>
+</section>
+
+<section aria-labelledby="archives-heading" class="policy-section">
+  <h2 id="archives-heading">公告档案</h2>
+  <nav class="row" aria-label="筛选公告来源">
+    <a href="{{ path }}" {% if not source %}aria-current="page"{% endif %}>全部</a>
+    {% for entry in sources %}
+    <a href="{{ path }}?source={{ entry.source_key }}" {% if entry.source_key==source %}aria-current="page"{% endif %}>{{ entry.label }}</a>
+    {% endfor %}
+  </nav>
+  <ul class="policy-records">
+    {% for notice in notices %}
+    <li>
+      {% if notice.latest_version_id %}
+      <a href="{{ path }}/versions/{{ notice.latest_version_id }}">{{ notice.title or notice.url }}</a>
+      {% else %}
+      <a href="{{ notice.url }}" target="_blank" rel="noopener noreferrer">{{ notice.title or notice.url }}</a>
+      <span class="muted small">{{ '归档失败' if notice.state=='failed' else '等待归档' }}</span>
+      {% endif %}
+      {% if notice.updated_at %}<span class="muted small">{{ notice.updated_at|local_ts('Asia/Shanghai') }}</span>{% endif %}
+    </li>
+    {% else %}<li class="muted">此范围尚无公告档案。</li>{% endfor %}
+  </ul>
+  {% if previous or following %}<nav class="row" aria-label="公告档案分页">
+    {% if previous %}<a href="?{{ previous }}">上一页</a>{% endif %}
+    {% if following %}<a href="?{{ following }}">下一页</a>{% endif %}
+  </nav>{% endif %}
+</section>
+{% endblock %}

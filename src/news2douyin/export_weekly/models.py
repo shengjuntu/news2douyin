@@ -51,6 +51,11 @@ class ExportWatchSource(SQLModel, table=True):
     share_basis: str = ''
 
 
+class ExportNeedRegistration(SQLModel, table=True):
+    """Mark a weekly watch as considered by the repeatable subscription backfill."""
+    watch: str = Field(primary_key=True, foreign_key='exportwatch.key')
+
+
 class ExportReading(SQLModel, table=True):
     __table_args__ = (Index('ix_exportreading_observed', 'observed', 'watch'),)
     watch: str = Field(primary_key=True, foreign_key='exportwatch.key')

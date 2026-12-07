@@ -175,3 +175,13 @@ def partner_overview(session, day):
             .where(changed.c.pos == 1).group_by(changed.c.actor, changed.c.target, changed.c.dimension)
             .order_by(changed.c.actor, changed.c.target, changed.c.dimension))
     return session.exec(stmt).all()
+
+
+def archive_notice(session, item):
+    """Accept one immutable notice through the same evidence ingress as the scanner."""
+    observed = moment(item.get('observed_at'))
+    row = document(item, observed) if observed else None
+    if row is None:
+        return ''
+    upsert_documents(session, (row,))
+    return row['key']

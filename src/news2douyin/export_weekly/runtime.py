@@ -12,8 +12,8 @@ from ..digest.calendar import BEIJING
 from ..finance.service import stamp
 from ..storage.articles import lock_news
 from ..storage.utils import dumps, loads
-from . import edition, trade
-from .models import ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition, ExportWeekJob
+from . import edition, needs, trade
+from .models import ExportNeedRegistration, ExportReading, ExportWatch, ExportWatchSource, ExportWeekEdition, ExportWeekJob
 
 LOG = logging.getLogger(__name__)
 LEASE = 'export-weekly-worker'
@@ -97,6 +97,7 @@ class WeeklyWorker:
                 if self.closed.is_set():
                     raise LeaseLost('worker stopping')
                 lease.touch()
+            registered = self._backfill_subscriptions(checkpoint)
             week = self._queue(now)
             if week:
                 self._generate(week, now, lease, checkpoint)
@@ -108,7 +109,23 @@ class WeeklyWorker:
             if watch:
                 checkpoint()
                 self._check(watch, clock, lease, selection)
-            return bool(week or watch)
+            return bool(week or watch or registered)
+
+    def _backfill_subscriptions(self, checkpoint):
+        with Session(self.engine) as session:
+            keys = session.exec(select(ExportWatch.key)
+                .outerjoin(ExportNeedRegistration, ExportNeedRegistration.watch == ExportWatch.key)
+                .where(ExportWatch.active.is_(True), ExportNeedRegistration.watch.is_(None))
+                .order_by(ExportWatch.key).limit(10)).all()
+        for key in keys:
+            checkpoint()
+            with Session(self.engine) as session:
+                lock_news(session, 'export-watch/'+key)
+                watch = session.get(ExportWatch, key)
+                if watch and watch.active and session.get(ExportNeedRegistration, key) is None:
+                    needs.sync(session, watch, session.get(ExportWatchSource, key))
+                    session.commit()
+        return bool(keys)
 
     def _generate(self, week, now, lease, checkpoint):
         with Session(self.engine) as s:

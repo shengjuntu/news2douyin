@@ -7,7 +7,7 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from ..digest.calendar import BEIJING
-from ..export_weekly import edition, runtime, trade
+from ..export_weekly import edition, needs, runtime, trade
 from ..export_weekly.models import ExportReading, ExportWeekEdition, ExportWeekJob, ExportWatch, ExportWatchSource
 from ..finance.service import stamp
 from ..geoeconomics.extract import identity
@@ -143,13 +143,16 @@ def register(app, engine, render):
             if existing and not existing.active:
                 raise HTTPException(409,'这个商品和月份的跟踪已结束')
             if not existing:
-                s.add(ExportWatch(key=key, matter=item, title=it['title'], source=it['url'],
-                      market=market, hs=hs, classification=classification, effective=effective.isoformat(),
-                      mechanism=mechanism.strip(), created=stamp(datetime.now(timezone.utc))))
+                existing = ExportWatch(key=key, matter=item, title=it['title'], source=it['url'],
+                                       market=market, hs=hs, classification=classification, effective=effective.isoformat(),
+                                       mechanism=mechanism.strip(), created=stamp(datetime.now(timezone.utc)))
+                s.add(existing)
+                s.flush()
                 if settings:
-                    s.flush()
                     s.add(ExportWatchSource(watch=key, **settings))
-                s.commit()
+                    s.flush()
+            needs.sync(s, existing, s.get(ExportWatchSource, key))
+            s.commit()
         app.state.export_weekly_worker.signal.set()
         return RedirectResponse(PAGE+'?week='+week+'#checks',303)
 
@@ -180,6 +183,8 @@ def register(app, engine, render):
                 raise HTTPException(404,'未找到复查事项')
             if row.active:
                 row.active, row.status, row.stopped = False, '已结束跟踪', stamp(datetime.now(timezone.utc))
+                s.flush()
+                needs.sync(s, row, None)
                 s.commit()
         return RedirectResponse(PAGE+'?week='+week+'#checks',303)
 

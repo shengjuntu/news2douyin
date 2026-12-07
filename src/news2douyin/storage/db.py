@@ -139,7 +139,10 @@ def load_models() -> None:
     from ..semantic import models as semantic_vector_models, daily_models as semantic_daily_models
     from ..world_radar import models as story_models
     from ..export_weekly import models as export_week_models
+    from ..trade_needs import models as trade_needs_models
     from ..geoeconomics import models as policy_models
+    from ..policy_sources import models as policy_source_models
+    from ..policy_goods import models as policy_goods_models
     from ..world_radar import relation_models as world_relation_models
     from ..history_archive import models as history_archive_models
 
@@ -180,6 +183,9 @@ def init_db(engine, *, phase_callback=None) -> None:
                 raise RuntimeError('SQLite migration is incomplete; resume and verify migration before starting the service')
     with phase('database.schema'):
         create_schema(engine)
+    from ..trade_needs.service import initialize as init_trade_needs
+    with phase('database.trade_needs'):
+        init_trade_needs(engine)
     from .index_safety import ensure_safe_text_indexes
     with phase('database.text_index_safety'):
         ensure_safe_text_indexes(engine)
