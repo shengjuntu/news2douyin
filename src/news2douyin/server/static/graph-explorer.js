@@ -204,6 +204,7 @@ function unpack(data) {
 function installGraph(root) {
   const peopleLens = root.dataset.lens === 'people'
   const focusGraph = Boolean(root.dataset.rebuild)
+  let paintedRevision = 0
   const control = id => root.querySelector('#' + id)
   const canvas = control('graph-canvas')
   const query = control('graph-search')
@@ -223,7 +224,7 @@ function installGraph(root) {
   canvas.append(tooltip)
 
   let nodes = [], neighbors = [], edges = [], order = [], matches = []
-  let selected, selectedEdge, filter = '', pageSize = 24
+  let selected, selectedEdge, filter = ''
   let graph
   const resultButtons = new Map()
   const typeButtons = new Map()
@@ -266,6 +267,32 @@ function installGraph(root) {
       highlightedLinkIndices: links,
       outlinedPointIndices: selected === undefined ? undefined : [selected],
     })
+  }
+
+  // Keep the text alternative responsive even for a hub with thousands of neighbours.
+  function appendRows(container, rows, append, chunkSize = 32, beforeRender) {
+    const controls = element('div', '', 'graph-page-controls')
+    const previous = element('button', '上一页', 'ghost')
+    const next = element('button', '下一页', 'ghost')
+    const range = element('span', '', 'graph-explorer-muted')
+    previous.type = next.type = 'button'
+    range.setAttribute('aria-live', 'polite')
+    controls.append(previous, range, next)
+    let start = 0
+    function show() {
+      beforeRender?.()
+      const fragment = document.createDocumentFragment()
+      for (const row of rows.slice(start, start + chunkSize)) append(fragment, row)
+      container.replaceChildren(fragment)
+      range.textContent = `${start + 1}–${Math.min(start + chunkSize, rows.length)} / ${rows.length}`
+      previous.disabled = !start
+      next.disabled = start + chunkSize >= rows.length
+    }
+    show()
+    if (rows.length <= chunkSize) return
+    previous.onclick = () => { start -= chunkSize; show() }
+    next.onclick = () => { start += chunkSize; show() }
+    container.after(controls)
   }
 
   function select(index, center = false, focusPanel = false) {
@@ -314,8 +341,8 @@ function installGraph(root) {
     title.tabIndex = -1
     details.append(title, element('p', edge.label, 'graph-explorer-related-title'))
     const count = edge.evidenceCount || edge.evidence.length
+    showDetails(details, edge.details)
     if (focusGraph) {
-      showDetails(details, edge.details)
       const cite = safeLink(edge.details?.evidence_path)
       if (cite?.origin === window.location.origin && cite.pathname.startsWith('/articles/')) {
         const source = element('a', '查看对应版本的原文陈述')
@@ -327,11 +354,13 @@ function installGraph(root) {
     if (edge.evidence.length) {
       if (count > edge.evidence.length) details.append(element('small', `显示 ${edge.evidence.length} / ${count} 条`))
       details.append(evidenceList(edge.evidence))
-    } else if (!focusGraph) details.append(element('p', '这条关系暂无可查看的原文证据。'))
+    } else if (!focusGraph && !edge.details?.quote) details.append(element('p', '这条关系暂无可查看的原文摘录。'))
     const parallel = neighbors[edge.source].filter(row => row.node === edge.target && row.index !== selectedEdge)
     if (parallel.length) {
       details.append(element('h4', '两者的其他关系'))
-      for (const row of parallel) details.append(edgeButton(row.index, edges[row.index].label))
+      const group = element('div')
+      details.append(group)
+      appendRows(group, parallel, (fragment, row) => fragment.append(edgeButton(row.index, edges[row.index].label)))
     }
     for (const index of [edge.source, edge.target]) details.append(rowButton(index, () => select(index, true, true)))
   }
@@ -357,12 +386,15 @@ function installGraph(root) {
     if (target) {
       const local = target.origin === window.location.origin
       const anchor = element('a', peopleLens && node.kind === 'person' ? '查看人物时间线' : local ? '打开详情' : '打开原文 ↗')
+      if (local && node.kind === 'event' && target.pathname.startsWith('/events/')) {
+        target.searchParams.set('back', window.location.pathname + window.location.search)
+      }
       anchor.href = target.href
       if (!local) {
         anchor.target = '_blank'
         anchor.rel = 'noopener noreferrer'
       }
-      const eventKey = root.dataset.focusKey && node.kind === 'event' && local && !target.search && !target.hash
+      const eventKey = root.dataset.focusKey && node.kind === 'event' && local && !target.hash
         ? target.pathname.match(/^\/events\/([A-Za-z0-9_-]{1,160})$/)?.[1] : undefined
       if (eventKey || (focusGraph && node.kind === 'source_event')) {
         const investigate = element('button', '以此事件查前因', 'ghost')
@@ -390,49 +422,31 @@ function installGraph(root) {
     if (!related.length) return
 
     const list = element('ul', '', 'graph-explorer-list')
-    for (const row of related) {
+    details.append(list)
+    appendRows(list, related, (fragment, row) => {
       const edge = edges[row.index]
       const item = element('li')
-      if (focusGraph || peopleLens) {
-        const label = nodes[row.node].title + ' · ' + edge.label
-        item.append(edgeButton(row.index, label))
-      } else {
-        const relation = element('p', `${row.outgoing ? '指向' : '来自'} · ${edge.label}`, 'graph-explorer-relation')
-        item.append(relation, rowButton(row.node, () => select(row.node, true, true)))
-      }
-      showDetails(item, edge.details)
-      list.append(item)
-    }
-    details.append(list)
+      const label = nodes[row.node].title + ' · ' + edge.label
+      item.append(edgeButton(row.index, label))
+      fragment.append(item)
+    })
   }
 
-  function updateResults(restore = false) {
+  function updateResults() {
     resultButtons.clear()
     results.replaceChildren()
     const list = element('ul', '', 'graph-explorer-list')
     results.append(list)
-    const fragment = document.createDocumentFragment()
-    for (const index of matches.slice(0, pageSize)) {
+    appendRows(list, matches, (fragment, index) => {
       const item = element('li')
       const button = rowButton(index, () => select(index, true, true))
+      if (index === selected) button.setAttribute('aria-current', 'true')
       item.append(button)
       fragment.append(item)
       resultButtons.set(index, button)
-    }
-    list.append(fragment)
+    }, 40, () => resultButtons.clear())
     markSelected()
     if (!matches.length && nodes.length) results.append(element('p', '暂无匹配节点。', 'graph-explorer-muted'))
-    if (matches.length > pageSize) {
-      const more = element('button', `查看更多（${pageSize}/${matches.length}）`, 'ghost graph-explorer-more')
-      more.type = 'button'
-      more.addEventListener('click', () => {
-        const next = matches[pageSize]
-        pageSize += 24
-        updateResults(next)
-      })
-      results.append(more)
-    }
-    if (restore !== false) resultButtons.get(restore)?.focus()
   }
 
   function search() {
@@ -446,7 +460,6 @@ function installGraph(root) {
     for (const [kind, button] of typeButtons) button.setAttribute('aria-pressed', String(kind === filter))
     if (selected !== undefined && !matches.includes(selected)) select(undefined)
     if (selectedEdge !== undefined && !matches.includes(edges[selectedEdge].source) && !matches.includes(edges[selectedEdge].target)) select(undefined)
-    pageSize = 24
     updateResults()
     updateHighlights()
   }
@@ -516,11 +529,12 @@ function installGraph(root) {
     tooltip.style.transform = `translate(${left}px, ${top}px)`
   }
 
-  async function createGraphic() {
+  async function createGraphic(revision) {
     try {
       const versioned = new URL(root.dataset.module, window.location.href)
       if (versioned.origin !== window.location.origin) throw new Error('图形引擎来源无效。')
       const loader = await import(versioned.href)
+      if (revision !== paintedRevision) return
       const Graph = loader.Graph || globalThis.Cosmos?.Graph
       if (typeof Graph !== 'function') throw new Error('图形引擎不可用。')
       const instance = new Graph(canvas, {
@@ -538,7 +552,7 @@ function installGraph(root) {
         hoveredPointCursor: 'pointer',
         enableDrag: true,
         enableSimulation: nodes.length > 1,
-        fitViewOnInit: nodes.length > 1,
+        fitViewOnInit: nodes.length > 1 && selected === undefined,
         fitViewPadding: .18,
         fitViewDelay: 650,
         fitViewDuration: movement,
@@ -547,12 +561,13 @@ function installGraph(root) {
         randomSeed: 17,
         onPointClick: index => select(index),
         onBackgroundClick: () => select(undefined),
-        onLinkClick: focusGraph || peopleLens ? index => selectEdge(index) : undefined,
-        hoveredLinkCursor: focusGraph || peopleLens ? 'pointer' : 'auto',
+        onLinkClick: index => selectEdge(index),
+        hoveredLinkCursor: 'pointer',
         onMouseMove: hover,
       })
       graph = instance
       await instance.ready
+      if (revision !== paintedRevision) return
 
       const positions = new Float32Array(nodes.length * 2)
       const colors = new Float32Array(nodes.length * 4)
@@ -574,13 +589,16 @@ function installGraph(root) {
       if (focusGraph || peopleLens) instance.setLinkArrows(edges.map(edge => edge.directed === true))
       instance.render()
       updateHighlights()
+      if (selected !== undefined) instance.zoomToPointByIndex(selected, movement, 1.5, false, false)
       canvas.querySelector('canvas')?.addEventListener('webglcontextlost', () => {
+        if (revision !== paintedRevision) return
         disableGraphic('图形连接已中断。你仍可搜索节点和查看关系。')
       }, {once: true})
       for (const button of [fitButton, zoomIn, zoomOut]) button.disabled = false
       root.dataset.graphic = 'ready'
       report()
     } catch {
+      if (revision !== paintedRevision) return
       disableGraphic('图形模式不可用。你仍可搜索节点和查看关系。')
     }
   }
@@ -672,12 +690,153 @@ function installGraph(root) {
     }
   })
 
-  async function load() {
+  const queryForm = control('graph-query-form')
+  const askButton = control('graph-query-submit')
+  const reset = control('graph-query-reset')
+  const queryNotice = control('graph-query-status')
+  let pendingRead
+  function notifyQuery(message) {
+    if (queryNotice) {
+      queryNotice.hidden = !message
+      queryNotice.textContent = message
+    }
+  }
+
+  const queryFields = ['q', 'country', 'topic', 'mode', 'band', 'period', 'channel', 'provider',
+    'entity', 'start', 'end', 'relation']
+  const recentKey = 'n2d:organized-graph-query'
+  const here = () => window.location.pathname + window.location.search
+  let remembered = null
+  let originalScope = here()
+  if (queryForm) {
     try {
-      const response = await fetch(root.dataset.endpoint, {headers: {Accept: 'application/json'}})
-      if (!response.ok) throw new Error('无法读取图谱。')
+      const entry = JSON.parse(sessionStorage.getItem(recentKey) || 'null')
+      if (entry?.path === here() && typeof entry.question === 'string') {
+        remembered = entry
+        const base = safeLink(entry.base)
+        if (base?.origin === window.location.origin && base.pathname === '/radar') originalScope = base.pathname + base.search
+      }
+    } catch { /* The resolved conditions can always be recovered from the URL. */ }
+  }
+
+  function rememberPlan(plan, question) {
+    // The address contains resolved filters only. Following a detail link and
+    // returning re-runs a bounded GET and never calls the language model.
+    const values = {...plan.filters, relation: plan.relation, scope: plan.scope}
+    const savedLimit = control('graph-limit').value
+    const update = url => {
+      for (const key of [...queryFields, 'scope']) {
+        if (typeof values[key] !== 'string') continue
+        if (values[key]) url.searchParams.set(key, values[key])
+        else url.searchParams.delete(key)
+      }
+      url.searchParams.set(url.pathname.startsWith('/api/') ? 'limit' : 'graph_limit', savedLimit)
+      return url
+    }
+    const url = update(new URL(window.location.href))
+    history.replaceState(history.state, '', url.pathname + url.search)
+    remembered = {path: here(), base: originalScope, question, summary: text(plan.summary), interpretation: plan.interpretation}
+    try { sessionStorage.setItem(recentKey, JSON.stringify(remembered)) } catch { /* Optional display state. */ }
+    const page = root.closest('[data-radar]')
+    for (const name of queryFields) {
+      if (typeof values[name] !== 'string') continue
+      for (const field of page.querySelectorAll('input[name="' + name + '"], select[name="' + name + '"]')) {
+        field.value = values[name]
+      }
+    }
+    const constrained = values.relation !== 'all' || plan.scope !== 'global' || plan.seed || values.period !== 'all'
+      || ['q', 'topic', 'country', 'band', 'entity', 'start', 'end'].some(key => values[key])
+      || [values.provider, values.channel].some(value => value && value !== 'all')
+    root.querySelector('[data-global-current]').hidden = Boolean(constrained)
+    root.querySelector('[data-global-link]').hidden = !constrained
+    if (values.entity || values.start || values.end) root.querySelector('.graph-options-details').open = true
+    if (values.country || values.topic) page.querySelector('.radar-extra-filters').open = true
+    for (const link of page.querySelectorAll('[data-radar-view], .graph-center-links a:last-child, .radar-channels a')) {
+      const target = new URL(link.href)
+      const channel = target.searchParams.get('channel')
+      update(target)
+      if (link.closest('.radar-channels') && channel) {
+        target.searchParams.set('channel', channel)
+        const active = channel === values.channel
+        link.classList.toggle('on', active)
+        if (active) link.setAttribute('aria-current', 'page')
+        else link.removeAttribute('aria-current')
+      }
+      link.href = target.href
+    }
+    const centerDetail = page.querySelector('.graph-center-links a:first-child')
+    if (centerDetail) {
+      const target = new URL(centerDetail.href)
+      target.searchParams.set('back', here())
+      centerDetail.href = target.href
+    }
+    root.dataset.endpoint = update(new URL(root.dataset.endpoint, window.location.href)).href
+    root.dataset.queryEndpoint = update(new URL(root.dataset.queryEndpoint, window.location.href)).href
+  }
+
+  function showPlan(plan, question) {
+    const preview = control('graph-query-preview')
+    if (!preview) return
+    const cypher = text(plan?.cypher)
+    preview.hidden = !cypher || !question
+    const translation = plan?.interpretation === 'model' ? '模型解析' : plan?.interpretation === 'rules' ? '规则解析' : ''
+    control('graph-query-interpretation').textContent = [translation, text(plan?.summary) || question].filter(Boolean).join(' · ')
+    control('graph-query-executed').textContent = plan?.executed ? '本次提交给图数据库的查询' : '查询模板 · 本次未执行该图查询'
+    control('graph-query-cypher').textContent = cypher
+    const parameters = control('graph-query-parameters')
+    const samples = (plan?.stages || []).map((stage, i) => ({
+      stage: i + 1, batches: stage.batches, parameters: stage.parameters, list_lengths: stage.list_lengths,
+    }))
+    parameters.hidden = !samples.length
+    parameters.querySelector('pre').textContent = samples.length ? JSON.stringify(samples, null, 2) : ''
+    reset.hidden = !question
+  }
+
+  async function load(question = '') {
+    pendingRead?.abort()
+    const token = new AbortController()
+    pendingRead = token
+    const url = new URL(question ? root.dataset.queryEndpoint : root.dataset.endpoint, window.location.href)
+    const options = {headers: {Accept: 'application/json'}, signal: token.signal}
+    if (question) {
+      const filterForm = document.getElementById('radar-filter')
+      if (!filterForm.reportValidity()) return
+      for (const [key, value] of new FormData(filterForm)) {
+        if (key === 'graph_limit') url.searchParams.set('limit', value)
+        else if ([...queryFields, 'scope', 'center'].includes(key)) url.searchParams.set(key, value)
+      }
+      options.method = 'POST'
+      options.headers['Content-Type'] = 'application/json'
+      options.body = JSON.stringify({question})
+      notifyQuery('正在查询…')
+    }
+    try {
+      const response = await fetch(url, options)
       const data = await response.json()
-      ;({nodes, neighbors, edges} = unpack(data))
+      if (token.signal.aborted) return
+      if (!response.ok) throw new Error(text(data.detail) || '暂时无法执行图查询。')
+      const result = unpack(data)
+      const revision = ++paintedRevision
+      if (graph) graph.destroy()
+      graph = undefined
+      canvas.replaceChildren(tooltip)
+      tooltip.hidden = true
+      for (const button of [fitButton, zoomIn, zoomOut, clear]) button.disabled = true
+      results.replaceChildren()
+      legend.replaceChildren()
+      typeButtons.clear()
+      selected = selectedEdge = undefined
+      query.value = filter = ''
+      query.disabled = true
+      order = matches = []
+      ;({nodes, neighbors, edges} = result)
+      if (question && data.query) rememberPlan(data.query, question)
+      const prompt = question || remembered?.question || ''
+      const plan = data.query && {...data.query}
+      if (plan && remembered && !question) Object.assign(plan, {summary: remembered.summary, interpretation: remembered.interpretation})
+      showPlan(plan, prompt)
+      if (prompt) control('graph-question').value = prompt
+      notifyQuery(prompt ? text(plan?.summary) || '已更新查询结果。' : '')
       const counts = `${nodes.length} 个节点 · ${edges.length} 条关系`
       const fromGraph = data.backend === 'falkordb'
       const scopeCounts = data.counts || {}
@@ -698,6 +857,8 @@ function installGraph(root) {
         data.truncated ? '当前显示部分事件或证据。' : '',
       ].filter(Boolean).join(' ') : [
         Object.hasOwn(READ_REASONS, data.reason) ? READ_REASONS[data.reason] : '',
+        data.query?.historical ? '近 7 天无材料，已回溯历史资料。' : '',
+        data.query?.source_supported === false ? '当前关系库快照无法核对这个实体条件。' : '',
         fromGraph && data.state === 'partial' ? '当前显示已经读取的图数据。' : '',
         !fromGraph && nodes.length ? '当前显示关系库快照。' : '',
         data.truncated ? '本次读取达到节点、关系或邻域上限。' : '',
@@ -713,22 +874,45 @@ function installGraph(root) {
       renderDetail()
       if (!nodes.length) {
         root.dataset.graphic = 'empty'
-        report(focusGraph ? text(data.empty_reason) : '所选范围暂无可显示的图谱。')
+        const empty = text(data.empty_reason) || (data.query?.source_supported === false ? '' : '所选范围暂无可显示的图谱。')
+        report(empty)
         return
       }
       order = nodes.map((_, index) => index).sort((a, b) => neighbors[b].length - neighbors[a].length || a - b)
       query.disabled = false
       renderLegend()
       search()
+      const center = root.dataset.center
+      if (center) {
+        const index = nodes.findIndex(node => node.kind === 'event' && node.id === 'Event:' + center)
+        if (index >= 0) select(index)
+      }
       root.dataset.graphic = 'loading'
       report('正在启动交互图…')
-      await createGraphic()
-    } catch {
-      root.dataset.graphic = 'unavailable'
-      report('无法读取图谱。请刷新页面后再试。')
+      await createGraphic(revision)
+    } catch (error) {
+      if (token.signal.aborted) return
+      if (question) {
+        notifyQuery('查询未完成。' + (error.message || '请稍后重试。') + (nodes.length ? ' 当前保留上次结果。' : ''))
+      } else {
+        root.dataset.graphic = 'unavailable'
+        report('无法读取图谱。请刷新页面后再试。')
+      }
     }
   }
 
+  if (queryForm) {
+    askButton.disabled = false
+    queryForm.addEventListener('submit', event => {
+      event.preventDefault()
+      const question = control('graph-question').value.trim()
+      if (question) load(question)
+    })
+    reset.addEventListener('click', () => {
+      try { sessionStorage.removeItem(recentKey) } catch { /* Optional display state. */ }
+      window.location.assign(originalScope)
+    })
+  }
   load()
 }
 

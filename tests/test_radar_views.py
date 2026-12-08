@@ -74,7 +74,12 @@ def test_channels_follow_current_extraction_instead_of_headline_words(tmp_path):
     assert {n['id'] for n in conflict['network']['nodes']}=={'e_conflict'}
     assert c.get('/api/radar/view?period=all').json()['total']==3
     assert c.get('/api/radar/view?period=all&channel=unknown').status_code==422
-    assert c.get('/radar?period=all&view=countries&provider=gdelt&channel=conflict').status_code==200
+    legacy = c.get('/radar?period=all&view=countries&provider=gdelt&channel=conflict')
+    assert legacy.status_code == 200
+    assert legacy.url.params.get('view') == 'graph'
+    assert legacy.url.params.get('provider') == 'gdelt'
+    assert legacy.url.params.get('channel') == 'conflict'
+    assert legacy.url.params.get('period') == 'all'
 
 
 def test_country_links_exclude_media_locations_persons_denials_and_plans(tmp_path):

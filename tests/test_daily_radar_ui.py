@@ -62,7 +62,11 @@ def test_published_edition_is_the_read_only_landing(daily_app):
     assert '/brief.md?' not in html
     assert 'cytoscape.min.js' not in html and 'd3.min.js' not in html
     assert card['title'] not in html and '&lt;script&gt;' in html
-    assert 'data-radar data-facet-state=' in client.get('/radar?view=network').text
+    old_network = client.get('/radar?view=network')
+    assert old_network.status_code == 200
+    assert old_network.url.params.get('source') == 'local'
+    assert old_network.url.params.get('view') == 'graph'
+    assert 'id="graph-explorer"' in old_network.text
 
 
 def test_archive_validation_and_pending_are_distinct_from_an_empty_edition(daily_app):

@@ -18,6 +18,8 @@ from ..research.models import ResearchRun, ResearchCase, ResearchQuestion, Resea
 from ..research.lifecycle import visible as research_visible
 from .research import same_origin
 from .tasks import task_call
+from .graph_explorer import _options as graph_options, graph_page_data, organized_context
+from ..desk.graph_explorer import DEFAULT_LIMIT as GRAPH_DEFAULT, MAX_LIMIT as GRAPH_MAX
 from ..storage.queries import all_rows
 import re
 
@@ -129,7 +131,8 @@ def register_desk(app,engine,render):
               group_by:str='none',sort_by:str='recommended',source:str='',day:str | None=None,cameo:str='',min_sources:int=Query(0,ge=0,le=1000),watch:str='',preset:str='',order:str='recent',
               event:str=Query('',pattern=r'^\d{0,30}$'),
               attention_topic:str=Query('',max_length=128),
-              limit:int=Query(30,ge=1,le=500),offset:int=Query(0,ge=0),s=Depends(db)):
+              limit:int=Query(30,ge=1,le=500),offset:int=Query(0,ge=0),
+              graph_limit:int=Query(GRAPH_DEFAULT,ge=20,le=GRAPH_MAX),options=Depends(graph_options),s=Depends(db)):
         if not source:
             # Existing source-less search, filter and network bookmarks target the local radar.
             source = 'daily' if set(request.query_params).issubset({'day', 'source', 'group_by', 'sort_by'}) else 'local'
@@ -150,20 +153,29 @@ def register_desk(app,engine,render):
             return remember(render('gdelt_events.html',active='radar',**result),'radar')
         if source!='local':raise HTTPException(422,'事件来源视图无效')
         from ..knowledge import radar as projection
+        if view in ('network', 'countries'):
+            # Preserve source/date filters and pagination from older bookmarks.
+            redirect = {**request.query_params, 'view': 'graph', 'source': 'local'}
+            return RedirectResponse('/radar?' + urlencode(redirect), status_code=302)
         params=task_call(projection.checked,q=q,country=country,topic=topic,mode=mode,band=band,
-            period=period,channel=channel,provider=provider,view=view)
-        data=task_call(projection.preview,s,params,offset,limit)
-        from ..desk.places import countries
-        labels=countries();areas={}
-        for mark in s.exec(select(EventPlace).where(EventPlace.event.in_([e.key for e in data['items']]))):
-            label=('行动地' if mark.role=='action' else '影响')+' · '+labels.get(mark.iso,mark.iso)
-            areas.setdefault(mark.event,set()).add(label)
-        params['limit']=limit
+            period=period,channel=channel,provider=provider,view=('list' if view == 'graph' else view))
+        facet_url='/api/radar/facets?'+urlencode({k:v for k,v in params.items() if k != 'view'})
+        if view == 'graph':
+            data, areas, members = graph_page_data(), {}, {}
+        else:
+            data=task_call(projection.preview,s,params,offset,limit)
+            from ..desk.places import countries
+            labels=countries();areas={}
+            keys = [e.key for e in data['items']]
+            for mark in s.exec(select(EventPlace).where(EventPlace.event.in_(keys))):
+                label=('行动地' if mark.role=='action' else '影响')+' · '+labels.get(mark.iso,mark.iso)
+                areas.setdefault(mark.event,set()).add(label)
+            members=desk.memberships_many(s,keys)
+        params.update(source='local', view=view, limit=limit)
+        graph=organized_context(params, options, graph_limit, offset, [e.key for e in data['items']])
         return remember(render('desk_radar.html',active='radar',offset=offset,limit=limit,
-            params=params,areas=areas,querystr=urlencode(params),
-            facet_url='/api/radar/facets?'+urlencode({k:v for k,v in params.items() if k not in {'view','limit'}}),
-            members=desk.memberships_many(s,[c.key for c in data['items']]),
-            **data,**context(request,s)),'radar')
+            params=params,areas=areas,querystr=urlencode(params),facet_url=facet_url, members=members,
+            **graph,**data,**(context(request,s) if view == 'list' else {})),'radar')
 
     @app.get('/focus')
     @app.get('/focus/{key}')

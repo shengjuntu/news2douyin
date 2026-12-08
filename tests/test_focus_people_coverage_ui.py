@@ -36,7 +36,7 @@ def test_activity_view_shows_source_and_version_counts_in_their_own_units(views)
 
 
 def test_both_focus_graph_lenses_rebuild_the_same_official_graph(views):
-    page = views.get_template('graph_explorer.html')
+    page = views.get_template('_graph_view.html')
     selected = {'key':'w_votes', 'name':'俄乌战争'}
     context = dict(mode='focus', selected=selected, choices=[selected], days=90,
                    until='2024-01-31', endpoint='/api/graphs', day_options=[30,90,365])

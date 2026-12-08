@@ -19,7 +19,8 @@ from .places import countries
 from .service import current_membership
 
 DEFAULT_LIMIT = 240
-MAX_LIMIT = 800
+FOCUS_MAX_LIMIT = 800
+MAX_LIMIT = 5000
 _DEPTH = 4
 _KINDS = (
     'Question', 'Focus', 'OutlinePoint', 'InterestScope', 'InterestEntity', 'InterestPattern',
@@ -296,15 +297,16 @@ def _walks(kind, focus):
     return ((outgoing, False),) if outgoing else ()
 
 
-def _neighbor_query(types, incoming):
+def _neighbor_query(types, incoming, *, expand_events=False):
     direction = f'(a)<-[r:{types}]-(b)' if incoming else f'(a)-[r:{types}]->(b)'
     # Anchor the pattern on a native node seek. Limit each typed adjacency
     # before reading properties or filtering unselected neighbors, otherwise a
     # high-degree node with few visible matches can consume the whole request.
+    visible_events = 'true' if expand_events else '(NOT b:Event OR b.id IN $events)'
     return ('UNWIND $ids AS ident CALL { WITH ident MATCH ' + direction +
             ' WHERE id(a)=ident RETURN r,b LIMIT $take } '
             'RETURN ident,id(r),type(r), '
-            'CASE WHEN (NOT b:Event OR b.id IN $events) '
+            'CASE WHEN ' + visible_events + ' '
             'AND (NOT b:Focus OR coalesce(b.archived,false)=false) '
             'AND (NOT b:SourceEvent OR coalesce(b.evidence_available,true)=true) '
             'AND (NOT (type(r) IN ["CANDIDATE_MATCH","CANDIDATE_FOCUS"]) OR coalesce(r.active,false)=true) '
@@ -312,7 +314,9 @@ def _neighbor_query(types, incoming):
             'r.reason,r.kind,r.weight,r.evidence,r.article,r.revision,r.quote,' + _graph_node_fields('b'))
 
 
-def _expand(graph, selected, keys, result, included, read):
+def _expand(graph, selected, keys, result, included, read, *, related_scope=None, global_neighbors=False):
+    root_keys = set(keys)
+    batch = 64 if result.limit > FOCUS_MAX_LIMIT else _NEIGHBOR_BATCH
     frontier = list(included)
     for _ in range(_DEPTH):
         groups = defaultdict(list)
@@ -321,13 +325,16 @@ def _expand(graph, selected, keys, result, included, read):
                 groups[walk].append(native)
         frontier = []
         for (types, incoming), anchors in groups.items():
-            query = _neighbor_query(types, incoming)
-            for offset in range(0, len(anchors), _NEIGHBOR_BATCH):
+            expand_events = types == 'RELATED_EVENT' and (related_scope is not None or global_neighbors)
+            query = _neighbor_query(types, incoming, expand_events=expand_events)
+            for offset in range(0, len(anchors), batch):
                 if len(result.edges) >= result.edge_limit:
                     result.truncated = True
                     return
-                rows = read(graph, query, ids=anchors[offset:offset + _NEIGHBOR_BATCH],
+                rows = read(graph, query, ids=anchors[offset:offset + batch],
                             take=_NEIGHBOR_LIMIT + 1, events=keys)
+                outside = {str(r[13]) for r in rows if r[3] and r[13]} - root_keys if expand_events else set()
+                eligible = related_scope(outside) if outside and related_scope else outside
                 counts = defaultdict(int)
                 for anchor, edge, kind, visible, reason, rel_type, weight, evidence, article, revision, excerpt, *raw in rows:
                     counts[anchor] += 1
@@ -339,11 +346,17 @@ def _expand(graph, selected, keys, result, included, read):
                     native, node = _graph_node(raw)
                     if not node:
                         continue
+                    if expand_events and node['kind'] == 'Event' and node['id'][6:] in outside:
+                        if node['id'][6:] not in eligible:
+                            continue
+                        if global_neighbors:
+                            node['details']['scope'] = '扩展关联事件'
                     if native not in included:
                         if not result.add(node):
                             continue
                         included[native] = node['id']
-                        frontier.append(native)
+                        if not (expand_events and node['kind'] == 'Event' and node['id'][6:] in outside):
+                            frontier.append(native)
                     source, target = (native, anchor) if incoming else (anchor, native)
                     result.connect('edge:' + str(edge), included[source], included[target], kind,
                                    reason=reason, relation_type=rel_type, weight=weight,
@@ -353,7 +366,7 @@ def _expand(graph, selected, keys, result, included, read):
     result.truncated |= any(_walks(result.nodes[included[native]]['kind'], selected) for native in frontier)
 
 
-def _read_snapshot(graph, focus, keys, result, *, read):
+def _read_snapshot(graph, focus, keys, result, *, read, extra_roots=True, related_scope=None, global_neighbors=False):
     fields = _graph_node_fields('n')
     included = {}
     if focus:
@@ -363,9 +376,9 @@ def _read_snapshot(graph, focus, keys, result, *, read):
             return False
         _remember(result, included, rows)
     if keys:
-        _remember(result, included, read(graph, 'MATCH (n:Event) WHERE n.id IN $keys '
+        _remember(result, included, read(graph, 'UNWIND $keys AS key MATCH (n:Event {id:key}) '
                                          f'RETURN {fields} LIMIT $size', keys=keys, size=len(keys)))
-    if not focus:
+    if not focus and extra_roots:
         # Read the current official and platform roots even when there are no
         # organized events. Their slices never sort or count the whole graph.
         scopes = (
@@ -380,7 +393,7 @@ def _read_snapshot(graph, focus, keys, result, *, read):
             visible_rows = [row[1:] for row in rows[:scan] if row[0]]
             result.truncated |= len(rows) > scan or len(visible_rows) > cap
             _remember(result, included, visible_rows[:cap])
-    _expand(graph, focus, keys, result, included, read)
+    _expand(graph, focus, keys, result, included, read, related_scope=related_scope, global_neighbors=global_neighbors)
     return bool(result.nodes)
 
 
@@ -398,16 +411,22 @@ def _hide_archived_focuses(engine, result):
                     if edge['source'] not in hidden and edge['target'] not in hidden}
 
 
-def explore(engine, mirror, *, view='global', focus='', limit=DEFAULT_LIMIT):
+def explore(engine, mirror, *, view='global', focus='', limit=DEFAULT_LIMIT, filters=None,
+            scope='global', seed='', relation='all'):
     """Return the requested visualization without writing either database."""
     if view not in ('global', 'focus'):
         raise ValueError('图谱视图无效')
-    if type(limit) is not int or not 1 <= limit <= MAX_LIMIT:
+    maximum = FOCUS_MAX_LIMIT if view == 'focus' else MAX_LIMIT
+    if type(limit) is not int or not 1 <= limit <= maximum:
         raise ValueError('图谱节点数量超出范围')
     if view == 'global' and focus:
         raise ValueError('全局图不接受焦点编号')
 
-    cap = min(80, max(1, limit // 3))
+    if view == 'global' and (filters is not None or scope != 'global' or seed or relation != 'all'):
+        from .graph_query_view import explore_selection
+        return explore_selection(engine, mirror, filters or {}, scope, seed, relation, limit)
+
+    cap = min(80, max(1, limit // 3)) if focus else max(1, limit // 3)
     with Session(engine) as session:
         selected = question = None
         if view == 'focus':

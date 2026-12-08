@@ -1,5 +1,50 @@
-<div id="graph-explorer" data-endpoint="{{ endpoint }}" data-lens="{{ lens }}" data-module="/research-assets/vendor/cosmos-graph-3.6.0.min.js"{% if mode == 'focus' and selected %} data-focus-key="{{ selected.key }}" data-rebuild="/api/graphs/focus/{{ selected.key|urlencode }}/rebuild"{% endif %}>
-  {% if mode == 'global' %}<h1>全局活动图</h1>{% endif %}
+<div id="graph-explorer" data-endpoint="{{ endpoint }}" data-lens="{{ lens }}"{% if mode == 'global' %} data-query-endpoint="{{ query_endpoint }}" data-center="{{ graph_options.center }}"{% endif %} data-module="/research-assets/vendor/cosmos-graph-3.6.0.min.js"{% if mode == 'focus' and selected %} data-focus-key="{{ selected.key }}" data-rebuild="/api/graphs/focus/{{ selected.key|urlencode }}/rebuild"{% endif %}>
+  {% if mode == 'global' %}
+  <section class="graph-query-panel" aria-label="关系图查询">
+    <div class="graph-options">
+      {% if graph_options.center %}<input form="radar-filter" type="hidden" name="center" value="{{ graph_options.center }}">{% endif %}
+      <div class="graph-options-row">
+        <label>范围<select form="radar-filter" id="graph-scope" name="scope">
+          <option value="organized" {% if graph_options.scope == 'organized' %}selected{% endif %}>当前已整理事件</option>
+          <option value="global" {% if graph_options.scope == 'global' %}selected{% endif %}>扩展到关联事件</option>
+        </select></label>
+        <label>关系<select form="radar-filter" id="graph-relation" name="relation">
+          {% for value, label in [('all','全部关系'),('sources','报道来源'),('people','涉及人物'),('organizations','涉及组织'),('places','地点'),('related','相关事件')] %}<option value="{{ value }}"{% if graph_options.relation == value %} selected{% endif %}>{{ label }}</option>{% endfor %}
+        </select></label>
+        <label>最多节点<select form="radar-filter" id="graph-limit" name="graph_limit">{% for value in node_limits %}<option value="{{ value }}"{% if graph_options.graph_limit == value %} selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+        <details class="graph-options-details"{% if graph_options.entity or graph_options.start or graph_options.end %} open{% endif %}><summary>更多条件</summary>
+          <div class="graph-options-row">
+            <label>实体全名<input form="radar-filter" id="graph-entity" name="entity" value="{{ graph_options.entity }}" maxlength="160" placeholder="人物或机构"></label>
+            <label>起始日期<input form="radar-filter" type="date" name="start" value="{{ graph_options.start }}"></label>
+            <label>结束日期<input form="radar-filter" type="date" name="end" value="{{ graph_options.end }}"></label>
+          </div>
+        </details>
+        <button type="submit" class="ghost" form="radar-filter">应用筛选</button>
+        <a href="/radar?source=local&amp;view=graph">重置</a>
+      </div>
+    </div>
+    <form id="graph-query-form" class="graph-question-form" method="post" action="{{ query_endpoint }}">
+      <label for="graph-question">用自然语言查关系</label>
+      <input id="graph-question" name="question" type="text" maxlength="400" required autocomplete="off" placeholder="例如：查看近 7 天关于「出口管制」的报道来源">
+      <button id="graph-query-submit" type="submit" disabled>查关系</button>
+    </form>
+    <button id="graph-query-reset" type="button" class="ghost" hidden>返回筛选结果</button>
+    <p id="graph-query-status" role="status" aria-live="polite" hidden></p>
+    <details id="graph-query-preview" hidden>
+      <summary>查看查询条件与 Cypher</summary>
+      <p id="graph-query-executed"></p>
+      <p id="graph-query-interpretation"></p>
+      <pre id="graph-query-cypher"></pre>
+      <div id="graph-query-parameters" hidden><span>各阶段的参数样本</span><pre></pre></div>
+    </details>
+
+    <div class="graph-scope-note">
+      <span data-global-current{% if not global_sample_active %} hidden{% endif %}>全局线索 · 全部时间，查询 GDELT 事件及中文热榜样本</span>
+      <span data-global-link{% if global_sample_active %} hidden{% endif %}><a href="{{ global_sample_url }}">查看全部时间的全局线索</a> <small>清除当前事件和筛选，纳入 GDELT 与中文热榜样本</small></span>
+    </div>
+    {% if graph_options.center %}<div class="graph-center-links"><a href="/events/{{ graph_options.center|urlencode }}?back={{ graph_url|urlencode }}">查看中心事件</a> · <a href="{{ clear_center_url }}">取消中心事件</a></div>{% endif %}
+  </section>
+  {% else %}
   <div class="graph-explorer-navigation">
     {% if endpoint %}
     <form class="inline graph-explorer-scope" action="{{ graph_page }}" method="get">
@@ -22,6 +67,7 @@
     </form>
     {% endif %}
   </div>
+  {% endif %}
   {% if endpoint %}
   {% if mode == 'focus' and selected %}
   <nav class="graph-explorer-mode" aria-label="焦点图视图">
@@ -31,7 +77,7 @@
   </nav>
   {% endif %}
   <div class="graph-explorer-toolbar">
-    <label for="graph-search">搜索节点</label>
+    <label for="graph-search">在图中找节点</label>
     <input id="graph-search" type="search" placeholder="{{ '人物或组织名称' if lens == 'people' else '事件、人物或地点' }}" autocomplete="off" maxlength="160">
     <div class="row" aria-label="视图操作">
       <button id="graph-zoom-out" class="ghost" type="button" aria-label="缩小" disabled>−</button>
@@ -57,7 +103,7 @@
     </section>
   </div>
   <noscript><p>请启用 JavaScript 查看节点和关系。</p></noscript>
-  <script type="module" src="/research-assets/graph-explorer.js?v=0.69.0"></script>
+  <script type="module" src="/research-assets/graph-explorer.js?v=0.85.0"></script>
   {% else %}
   <p>还没有可查看的焦点图。<a href="/focus?new=1">新建焦点</a></p>
   {% endif %}

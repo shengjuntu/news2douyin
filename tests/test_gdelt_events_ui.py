@@ -109,10 +109,10 @@ def test_official_candidates_and_legacy_local_bookmarks(gdelt_ui):
     official=client.get('/radar?source=gdelt')
     assert official.status_code==200 and '<h1>全球事件线索</h1>' in official.text
     local=client.get('/radar?source=local')
-    assert local.status_code==200 and 'data-radar data-facet-state=' in local.text
+    assert local.status_code==200 and 'data-current-view="list"' in local.text and 'data-facet-state="loading"' in local.text
     assert '<h1>已整理事件</h1>' in local.text
     bookmark=client.get('/radar?q=existing-search')
-    assert bookmark.status_code==200 and 'data-radar data-facet-state=' in bookmark.text
+    assert bookmark.status_code==200 and 'data-current-view="list"' in bookmark.text and 'data-facet-state="loading"' in bookmark.text
     assert 'name="source" value="local"' in local.text
     assert 'href="/radar?source=local"' in official.text
 

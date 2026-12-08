@@ -88,3 +88,25 @@ main:has(#graph-explorer) { max-width: 1520px; }
   #graph-canvas { height: clamp(280px, 54vh, 540px); }
   .graph-explorer-sidebar { max-height: none; }
 }
+
+.graph-query-panel { margin: 14px 0; padding: 14px 16px; background: var(--graph-panel); border: 1px solid var(--graph-edge); border-radius: 8px; }
+.graph-question-form, .graph-options-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.graph-question-form label { font-weight: 600; }
+.graph-question-form input { flex: 1 1 230px; min-width: 0; max-width: 50rem; }
+.graph-options { margin-top: 12px; }
+.graph-options label { display: inline-flex; gap: 6px; align-items: center; }
+.graph-options-row input, .graph-options-row select { max-width: 100%; }
+.graph-options-details summary, #graph-query-preview summary { cursor: pointer; color: var(--graph-muted); }
+.graph-options-details[open] .graph-options-row { margin-top: 6px; }
+#graph-query-preview pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 15rem; }
+#graph-query-preview, #graph-query-status, .graph-center-links { margin: 10px 0 0; }
+#graph-query-reset { float: right; margin: 6px 0; }
+.radar-event:target { outline: 2px solid #62d2e1; }
+
+.graph-scope-note { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 10px; }
+.graph-scope-note small { color: var(--graph-muted); }
+
+.graph-question-form { margin-top: 12px; }
+.graph-options { margin-top: 0; }
+
+.graph-page-controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }

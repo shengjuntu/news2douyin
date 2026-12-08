@@ -1,52 +1,116 @@
-const {chromium}=require('playwright-core');
-const assert=require('node:assert/strict');
-(async()=>{
- const base=process.env.N2D_QA_URL,out=process.env.N2D_QA_OUTPUT;
- const browser=await chromium.launch({executablePath:process.env.N2D_QA_CHROMIUM,headless:true,args:['--no-sandbox','--disable-dev-shm-usage','--disable-gpu','--disable-software-rasterizer']});
- const page=await browser.newPage({viewport:{width:1440,height:1080}}),errors=[],external=[];
- page.on('pageerror',e=>errors.push(e.message));page.on('request',r=>{if(!r.url().startsWith(base)&&/^https?:/.test(r.url()))external.push(r.url());});
- await page.goto(base+'/radar?period=all');
- assert.equal(await page.locator('header nav>a').count(),4);
- const first=page.locator('[data-radar-event="e_a"]');
- assert.match(await first.innerText(),/WorldNewsAPI/);assert.match(await first.innerText(),/GDELT GKG/);
- await first.locator('summary').click();assert.match(await first.innerText(),/报道媒体/);
- assert(await first.locator('a[href="/articles/a?revision=1"]').count());
- await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:out+'/sources.png',fullPage:true});
- await page.locator('[data-radar-view="network"]').click();
- await page.locator('[data-network-canvas] canvas').first().waitFor();
- await page.locator('[data-radar-network] .ng-list summary').click();
- await page.locator('[data-graph-node="e_a"]').click();
- assert.match(await page.locator('[data-radar-network] .ng-selection').innerText(),/WorldNewsAPI/);
- await page.locator('[data-graph-edge]').first().click();assert.match(await page.locator('.ng-selection').innerText(),/关联依据/);
- const canvas=page.locator('[data-network-canvas]');const before=await canvas.screenshot();
- await page.locator('[data-ng-action="zoom-in"]').click();await page.waitForTimeout(220);
- const after=await canvas.screenshot();assert(!before.equals(after),'zoom changes the rendered graph');assert.match(await page.locator('.ng-zoom').innerText(),/%/);
- await page.locator('[data-ng-action="circle"]').click();
- const rect=await canvas.boundingBox();await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);await page.mouse.down();await page.mouse.move(rect.x+rect.width/2+50,rect.y+rect.height/2+30,{steps:8});await page.mouse.up();
- await page.locator('[data-ng-action="expand"]').click();await page.locator('dialog.ng-dialog[open]').waitFor();assert(await page.locator('dialog.ng-dialog [data-ng-action=expand]').isDisabled());
- await page.screenshot({path:out+'/network-expanded.png',fullPage:true});
- await page.keyboard.press('Escape');assert.equal(await page.locator('dialog.ng-dialog[open]').count(),0);
- await page.locator('[data-radar-country-tools] summary').click();
- await page.locator('[data-radar-view="countries"]').click();await page.locator('[data-country-chart] svg').waitFor();
- await page.locator('.ng-list summary',{hasText:'国家关系'}).click();await page.locator('[data-country-relation]').first().click();
- assert.match(await page.locator('.country-selection').innerText(),/原文 r1/);
- const attack=page.locator('[data-country-chart] path[data-country-kind=attack][data-country-directed=true]');assert.equal(await attack.count(),2);await attack.first().focus();await page.keyboard.press('Enter');assert.match(await page.locator('.country-selection').innerText(),/袭击/);assert.match(await page.locator('.country-roles').first().innerText(),/行动者/);
- const meeting=page.locator('[data-country-chart] path[data-country-kind=meeting][data-country-directed=false]');assert.equal(await meeting.count(),5);await meeting.first().focus();await page.keyboard.press('Enter');assert.match(await page.locator('.country-selection').innerText(),/共同参与/);
- assert.match(await page.locator('.radar-channels a').last().getAttribute('href'),/view=countries/);
- const response=await page.request.get(base+'/api/radar/view?period=all&channel=conflict');assert(response.ok());const data=await response.json();assert.equal(data.total,2);assert.equal(data.countries.links.length,2);
- await page.evaluate(()=>scrollTo(0,0));await page.screenshot({path:out+'/countries.png',fullPage:true});
- await page.locator('[data-country-action="expand"]').click();await page.locator('dialog[data-radar-dialog][open]').waitFor();await page.locator('dialog[data-radar-dialog] [data-country-action="zoom-in"]').click();await page.keyboard.press('Escape');
- await page.locator('[data-radar-demo]').click();assert.equal(await page.locator('[data-radar-demo-banner]:visible').count(),1);assert.match(await page.locator('[data-country-chart]').innerText(),/甲国/);await page.locator('[data-radar-demo]').click();assert.equal(await page.locator('[data-radar-demo-banner]:visible').count(),0);
- await page.goto(base+'/radar?period=all&channel=conflict&view=countries');await page.locator('[data-country-chart] svg').waitFor();assert.equal(await page.locator('[data-radar-event]').count(),2);
- await page.goto(base+'/knowledge/browser');await page.locator('#browser-url').fill('http://ai03.example:13000');await page.getByRole('button',{name:'保存地址',exact:true}).click();await page.waitForFunction(()=>document.querySelector('#browser-message').textContent==='地址已保存。');assert.equal(await page.locator('#browser-open').getAttribute('href'),'http://ai03.example:13000');
- await page.goto(base+'/events/e_a');await page.locator('[data-network-canvas] canvas').first().waitFor({state:'attached'});
- const details=page.locator('[data-knowledge-graph]').locator('xpath=ancestor::details[1]');if(await details.count())await details.evaluate(d=>d.open=true);
- await page.locator('[data-ng-action="expand"]').click();await page.locator('dialog.ng-dialog[open]').waitFor();await page.keyboard.press('Escape');
- await page.setViewportSize({width:390,height:844});
- for(const path of ['/radar?period=all','/radar?period=all&view=network','/radar?period=all&channel=diplomacy&view=countries','/knowledge/browser']){
-  await page.goto(base+path);if(path.includes('view=network'))await page.locator('[data-network-canvas] canvas').first().waitFor();if(path.includes('view=countries'))await page.locator('[data-country-chart] svg').waitFor();
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+3),false,'overflow '+path);
- }
- await page.screenshot({path:out+'/mobile.png',fullPage:true});assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
- console.log(JSON.stringify({ok:true,checks:['mixed_sources','original_versions','interactive_network','zoom_and_pan','network_modal','country_chords','country_evidence','channel_scope','fictional_demo_isolation','browser_entry','event_graph','mobile'],pageErrors:errors,externalRequests:external}));await browser.close();
-})().catch(e=>{console.error(e);process.exitCode=1});
+const { chromium } = require('playwright-core');
+const assert = require('node:assert/strict');
+
+async function main() {
+  const base = process.env.N2D_QA_URL;
+  const output = process.env.N2D_QA_OUTPUT;
+  const browser = await chromium.launch({
+    executablePath: process.env.N2D_QA_CHROMIUM,
+    headless: true,
+    args: ['--no-sandbox', '--disable-dev-shm-usage'],
+  });
+  try {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1080 } });
+    const errors = [];
+    const external = [];
+    page.on('pageerror', error => errors.push(error.message));
+    page.on('request', request => {
+      if (/^https?:/.test(request.url()) && new URL(request.url()).origin !== new URL(base).origin)
+        external.push(request.url());
+    });
+
+    await page.goto(base + '/radar?source=local&period=all');
+    const event = page.locator('[data-radar-event="e_a"]');
+    assert.match(await event.innerText(), /WorldNewsAPI/);
+    assert.match(await event.innerText(), /GDELT GKG/);
+    await event.locator('summary').click();
+    assert.match(await event.innerText(), /报道媒体/);
+    assert.equal(await event.locator('a[href="/articles/a?revision=1"]').count(), 1);
+    assert.equal(await page.locator('header a[href="/graphs"]').count(), 0);
+    assert.equal(await page.locator('[data-radar-network], [data-country-chart]').count(), 0);
+    await page.screenshot({path: output + '/sources.png', fullPage: true});
+
+    const responseFor = (path, method) => page.waitForResponse(response =>
+      new URL(response.url()).pathname === path && response.request().method() === method);
+    const rooted = responseFor('/api/graphs', 'GET');
+    await event.locator('[data-event-graph]').click();
+    const snapshot = await (await rooted).json();
+    assert.equal(new URL(page.url()).searchParams.get('center'), 'e_a');
+    assert.equal(await page.locator('#graph-scope').inputValue(), 'organized');
+    assert.equal(snapshot.backend, 'falkordb', JSON.stringify(snapshot.reason));
+    assert(snapshot.nodes.some(node => node.id === 'Event:e_a'));
+    assert(snapshot.edges.some(edge => edge.kind === 'HAS_SOURCE' && edge.source === 'Event:e_a'));
+    await page.locator('#graph-nodes button').first().waitFor();
+    await page.locator('#graph-limit').selectOption('5000');
+    const larger = responseFor('/api/graphs', 'GET');
+    await page.locator('.graph-options button[type="submit"]').click();
+    const largeSnapshot = await (await larger).json();
+    assert.equal(largeSnapshot.node_limit, 5000);
+    assert(largeSnapshot.nodes.some(node => node.id === 'Event:e_a'));
+    const personEvidence = new URL('/api/graphs', base);
+    personEvidence.search = new URLSearchParams({
+      scope: 'organized', period: 'all', center: 'e_a', entity: 'Donald Trump', relation: 'people',
+    });
+    const personResponse = await page.request.get(personEvidence.href);
+    assert(personResponse.ok());
+    const person = await personResponse.json();
+    assert(person.nodes.some(node => node.id === 'Referent:person:donald-trump'));
+    for (const kind of ['HAS_SOURCE', 'DESCRIBES', 'HAS_ARGUMENT', 'REFERS_TO']) {
+      assert(person.edges.some(edge => edge.kind === kind), kind);
+    }
+
+    await page.locator('#graph-question').fill('查看事件的来源报道');
+    const result = responseFor('/api/graphs/query', 'POST');
+    await page.locator('#graph-query-submit').click();
+    const answer = await result;
+    assert.equal(answer.status(), 200, await answer.text());
+    await page.locator('#graph-query-preview').waitFor();
+    const preview = page.locator('#graph-query-preview');
+    if (!await preview.evaluate(element => element.open)) await preview.locator('summary').click();
+    assert.match(await page.locator('#graph-query-cypher').innerText(), /HAS_SOURCE/);
+    const filteredRows = page.locator('#graph-nodes button.graph-explorer-node');
+    await filteredRows.first().click();
+    assert((await page.locator('#graph-detail').innerText()).trim().length > 0);
+    await page.screenshot({path: output + '/relations.png', fullPage: true});
+    await page.locator('[data-radar-view="list"]').click();
+    await page.locator('[data-radar-event="e_a"]').waitFor();
+    assert.equal(new URL(page.url()).searchParams.get('period'), 'all');
+
+    const legacy = await page.request.get(base + '/api/radar/view?period=all&channel=conflict');
+    assert(legacy.ok());
+    const series = await legacy.json();
+    assert.equal(series.total, 2);
+    assert.equal(series.countries.links.length, 2);
+    await page.goto(base + '/radar?source=local&period=all&view=countries&channel=conflict');
+    assert.equal(new URL(page.url()).searchParams.get('view'), 'graph');
+    assert.equal(new URL(page.url()).searchParams.get('channel'), 'conflict');
+    await page.locator('#graph-explorer').waitFor();
+    await page.goto(base + '/graphs');
+    assert.equal(await page.locator('#graph-scope').inputValue(), 'global');
+    await page.goto(base + '/events/e_a');
+    await page.locator('[data-event-graph]').click();
+    assert.equal(new URL(page.url()).searchParams.get('center'), 'e_a');
+
+    await page.goto(base + '/knowledge/browser');
+    await page.locator('#browser-url').fill('http://ai03.example:13000');
+    await page.getByRole('button', {name: '保存地址', exact: true}).click();
+    await page.waitForFunction(() => document.getElementById('browser-message').textContent === '地址已保存。');
+    assert.equal(await page.locator('#browser-open').getAttribute('href'), 'http://ai03.example:13000');
+
+    await page.setViewportSize({width: 390, height: 844});
+    for (const path of ['/radar?source=local&period=all', '/radar?source=local&view=graph&period=all', '/knowledge/browser']) {
+      await page.goto(base + path);
+      if (path.includes('view=graph')) await page.locator('#graph-nodes button').first().waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 3), false, path);
+    }
+    await page.screenshot({path: output + '/mobile.png', fullPage: true});
+    assert.deepEqual(errors, []);
+    assert.deepEqual(external, []);
+    console.log(JSON.stringify({ok:true, checks:['mixed sources','pinned revisions','filtered graph','event center',
+      '5000-node budget','natural language query','Cypher preview','old bookmarks','mobile layout']}));
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch(error => {console.error(error); process.exitCode = 1;});

@@ -76,7 +76,7 @@ GROUPS = (
         ('index_loop', '事件雷达索引与提纲', '/knowledge'),
         ('read_loop', '规则抽取', '/knowledge'),
         ('model_loop', '模型抽取', '/knowledge'),
-        ('graph_loop', '全局图投影', '/graphs'),
+        ('graph_loop', '全局图投影', '/radar?source=local&view=graph&scope=global&period=all'),
         ('ngram_worker', 'GDELT 报道片段补证', '/radar?source=gdelt'),
         ('event_embeddings', '事件向量', '/radar/causes'),
         ('world_indexer', '世界事件索引', '/radar/world'),
