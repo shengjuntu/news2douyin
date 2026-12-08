@@ -1,0 +1,94 @@
+<section class="card flow-panel" id="data-flow" aria-labelledby="flow-heading">
+  <div class="flow-heading">
+    <h2 id="flow-heading">采集数据流</h2>
+    <a href="/admin/sources">来源与订阅</a>
+  </div>
+  <nav class="flow-tabs" aria-label="数据流视图">
+    <a href="/admin#data-flow" {% if not traffic %}aria-current="page"{% endif %}>系统结构</a>
+    {% for hours, label in [(1,'近 1 小时'),(24,'近 24 小时')] %}
+    <a href="/admin?view=flow&amp;hours={{ hours }}#data-flow" {% if traffic and traffic.hours == hours %}aria-current="page"{% endif %}>{{ label }}流量</a>
+    {% endfor %}
+  </nav>
+
+  {% if not traffic %}
+  <div class="flow-scroll">
+    <svg class="flow-diagram" viewBox="0 0 920 205" role="group" aria-labelledby="structure-title structure-desc">
+      <title id="structure-title">资料采集、订阅与研究的连接关系</title>
+      <desc id="structure-desc">定时、推送和手动触发采集，来源归档后登记变化。符合订阅的变化进入研究收件箱。</desc>
+      <defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#6dbbbd"/></marker></defs>
+      <g class="connections" marker-end="url(#arrow)">
+        <path d="M165 38 C204 38 187 38 222 38"/><path d="M165 101 C202 101 186 101 222 101"/>
+        <path d="M165 164 C202 164 186 164 222 164"/>
+        <path d="M362 38 C397 38 383 84 429 84"/><path d="M362 101H429"/>
+        <path d="M362 164 C397 164 383 118 429 118"/>
+        <path d="M561 101H619"/><path d="M744 101H791"/>
+      </g>
+      <g class="node">
+        <a href="/admin?view=flow&amp;hours=1#flow-resources"><text class="minor" x="292" y="13">统一调度 · 资源准入</text></a>
+        <a href="/profiles"><rect x="4" y="18" width="160" height="40"/><text x="84" y="43">NewsNow · 新闻 API</text></a>
+        <a href="/admin/sources#policy"><rect x="4" y="81" width="160" height="40"/><text x="84" y="106">商务部 · 海关总署</text></a>
+        <a href="/intake"><rect x="4" y="144" width="160" height="40"/><text x="84" y="169">GDELT</text></a>
+        <a href="/admin/sources#collection"><rect x="223" y="18" width="138" height="40"/><text x="292" y="43">定时 / 手动采集</text></a>
+        <a href="/admin/sources#policy"><rect x="223" y="81" width="138" height="40"/><text x="292" y="106">公告轮询</text></a>
+        <a href="/intake"><rect x="223" y="144" width="138" height="40"/><text x="292" y="169">实时 / 历史批次</text></a>
+        <a href="/admin?view=flow&amp;hours=24#flow-records"><rect class="ledger" x="431" y="69" width="130" height="64"/><text x="496" y="97">归档与观测</text><text class="minor" x="496" y="117">按来源与版本登记</text></a>
+        <a href="/admin/sources#rules"><rect x="621" y="81" width="122" height="40"/><text x="682" y="106">订阅匹配</text></a>
+        <a href="/admin?view=flow&amp;target=external_trade#flow-records"><rect x="793" y="81" width="123" height="40"/><text x="854" y="106">外贸研究收件箱</text></a>
+        <a href="/admin/sources#push"><text class="push" x="496" y="165">↑ 外部观测推送</text></a>
+      </g>
+    </svg>
+  </div>
+  {% else %}
+    {% if traffic.snapshot is none %}
+      <p class="desk-alert" role="status">资料流量暂时无法读取。可以查看下方任务检查点，稍后再刷新。</p>
+    {% else %}
+      {% if traffic.source or traffic.target %}
+        <p>当前线路　<strong>{{ traffic.flow_labels.get(traffic.source,traffic.source or '全部来源') }}</strong> → <strong>{{ traffic.flow_labels.get(traffic.target,traffic.target or '观测记录') }}</strong>
+          <a href="{{ traffic.flow_url(traffic.hours,anchor='data-flow') }}">清除筛选</a></p>
+      {% endif %}
+      {% if traffic.source_y %}
+      <div class="flow-scroll"><svg class="flow-diagram" viewBox="0 0 820 {{ traffic.height }}" role="group" aria-labelledby="flow-svg-title">
+        <title id="flow-svg-title">近 {{ traffic.hours }} 小时观测与研究投递。选择连接线可查看该线路记录。</title>
+        <text class="caption" x="36" y="17">来源</text><text class="caption" x="282" y="17">新增观测</text><text class="caption" x="652" y="17">投递目的地</text>
+        <g class="connections">
+          {% for s,y in traffic.source_y.items() %}
+          <a href="{{ traffic.flow_url(traffic.hours,s) }}"><title>{{ s }} 的观测</title>
+            <path class="hit" d="M184 {{ y }}H263"/><path class="wire" d="M184 {{ y }}H263"/></a>{% endfor %}
+          {% for e in traffic.edges if e.source in traffic.source_y %}{% set sy=traffic.source_y[e.source] %}{% set ty=traffic.target_y[e.target] %}
+          <a href="{{ traffic.flow_url(traffic.hours,e.source,e.target) }}"><title>{{ e.source }} → {{ e.target }} · {{ e.count }} 条目的地记录</title>
+            <path class="hit" d="M424 {{ sy }}C520 {{ sy }} 540 {{ ty }} 625 {{ ty }}"/><path class="wire" d="M424 {{ sy }}C520 {{ sy }} 540 {{ ty }} 625 {{ ty }}"/></a>
+          {% endfor %}
+        </g><g class="node">
+          {% for s,y in traffic.source_y.items() %}<a href="{{ traffic.flow_url(traffic.hours,s) }}"><title>{{ s }}</title>
+            <rect x="8" y="{{ y-17 }}" width="176" height="34"/><text x="96" y="{{ y+5 }}">{{ traffic.flow_labels.get(s,s)|truncate(22, True) }}</text>
+            <rect class="ledger" x="263" y="{{ y-17 }}" width="161" height="34"/><text x="343" y="{{ y+5 }}">{{ traffic.sources.get(s,{}).values()|sum }} 条版本记录</text></a>{% endfor %}
+          {% for t,y in traffic.target_y.items() %}<a href="{{ traffic.flow_url(traffic.hours,target=t) }}"><rect x="626" y="{{ y-17 }}" width="185" height="34"/><text x="718" y="{{ y+5 }}">{{ traffic.flow_labels.get(t,t)|truncate(22, True) }}</text></a>{% endfor %}
+        </g>
+      </svg></div>
+      {% if traffic.diagram_cut %}<p class="muted small">图中展示前 12 个有记录的来源；表中可查看其余线路。</p>{% endif %}
+      {% else %}<p>这一时段没有符合条件的新增观测或投递。</p>{% endif %}
+      {% if traffic.sources %}<div class="flow-readouts">{% for s,ks in traffic.sources.items() %}
+        <a href="{{ traffic.flow_url(traffic.hours,s) }}"><strong>{{ traffic.flow_labels.get(s,s) }}</strong> {% for k,n in ks.items() %}{{ traffic.flow_kinds.get(k,k) }} {{ n }}{% if k == 'gdelt_batch' %}（{{ (traffic.batch_rows[s]|string ~ ' 行') if traffic.batch_rows[s] is not none else '行数未统计' }}）{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</a>
+      {% endfor %}</div>{% endif %}
+      {% if traffic.edges %}<details class="desk-gap" open><summary>线路与投递状态</summary><ul class="flow-edges">
+        {% for e in traffic.edges %}<li><a href="{{ traffic.flow_url(traffic.hours,e.source,e.target) }}">{{ traffic.flow_labels.get(e.source,e.source) }} → {{ traffic.flow_labels.get(e.target,e.target) }}</a>
+          {% for state,count in e.states.items() %}<span>{{ traffic.flow_states.get(state,state) }} {{ count }}</span>{% endfor %}</li>{% endfor %}
+      </ul></details>{% else %}<p class="desk-meta">本次查询的研究投递记录为 0 条。</p>{% endif %}
+      <p class="desk-meta">按本地登记和投递时间统计。不同种类分别计数；未接入统一计量的旧任务可在下方查看运行检查点。</p>
+      <details class="desk-gap" id="flow-records" {% if traffic.source or traffic.target %}open{% endif %}><summary>资料与回执</summary>
+      {% if traffic.snapshot.recent %}<ol class="flow-records">{% for r in traffic.snapshot.recent %}
+        <li><div>{% if r.url|safe_url %}<a href="{{ r.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ r.title or r.subject_id }}</a>{% else %}{{ r.title or r.subject_id }}{% endif %}</div>
+        <small>{{ traffic.flow_labels.get(r.source,r.source) }} · {{ traffic.flow_kinds.get(r.kind,r.kind) }} · {{ '历史' if r.mode=='history' else '实时' }} · 登记 {{ r.recorded_at|local_ts('Asia/Shanghai', True) }}</small>
+        <div class="small">{{ r.reason or '无匹配订阅' }}{% if r.state %} · {{ traffic.flow_states.get(r.state,r.state) }}{% endif %} {{ r.detail or '' }}</div>
+        <details><summary>资料标识和时间</summary><p class="small">{{ r.evidence_ref }} · 版本 {{ r.version }} · 对象 {{ r.subject_id }}{% if r.received_at %} · 回执 {{ r.received_at|local_ts('Asia/Shanghai', True) }}{% endif %}</p></details></li>
+      {% endfor %}</ol>{% else %}<p>没有可展示的记录。</p>{% endif %}
+      {% if traffic.previous or traffic.following %}<nav class="row" aria-label="记录分页">{% if traffic.previous %}<a href="{{ traffic.previous }}">上一页</a>{% endif %}{% if traffic.following %}<a href="{{ traffic.following }}">下一页</a>{% endif %}</nav>{% endif %}
+      </details>
+    {% endif %}
+    <details class="desk-gap" id="flow-resources"><summary>采集资源占用与等待</summary>
+      {% if traffic.resources is none %}<p>资源计量暂不可读。</p>{% else %}<table><thead><tr><th>任务</th><th>资源状态</th><th>等待原因</th><th>获准 / 暂缓次数</th></tr></thead><tbody>
+        {% for r in traffic.resources %}<tr><td>{{ traffic.flow_labels.get(r.source,r.source) }} · {{ {'live':'实时','history':'历史','local':'本地','projection':'数据库投影'}.get(r.lane,r.lane) }}</td><td>{{ {'active':'占用中','waiting':'等待','idle':'空闲'}.get(r.state,r.state) }}</td><td>{{ r.reason or '—' }}</td><td>{{ r.grants }} / {{ r.deferrals }}</td></tr>{% endfor %}
+      </tbody></table>{% endif %}
+    </details>
+  {% endif %}
+</section>

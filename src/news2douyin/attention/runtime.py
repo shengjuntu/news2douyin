@@ -18,6 +18,7 @@ from uuid import uuid4
 from sqlalchemy import or_
 from sqlmodel import Session, select
 
+from ..scheduler.resources import permit
 from ..storage.articles import lock_news
 from ..storage.models import RunRecord, utc_now_iso
 from ..intake.runtime import ReceiverLock, ReceiverBusy
@@ -39,13 +40,22 @@ def _manifest(root, value):
     return relative.as_posix(), hashlib.sha256(target.read_bytes()).hexdigest()
 
 
-def enqueue_manifest(engine, storage_root, report, run_id=None):
+def enqueue_manifest(engine, storage_root, report, run_id=None, *, publish_changes=False):
     """Freeze an archive reference, without reading raw lists into PostgreSQL."""
     value = report.get('manifest_path') if isinstance(report, dict) else report
     path, digest = _manifest(storage_root, value)
     key = hashlib.sha256(json.dumps([path, digest], separators=(',', ':')).encode()).hexdigest()
+    # Parse complete archived boards outside SQL. Profiles can cap their search
+    # results; subscriptions can still see items beyond that limit.
+    observed_batch = None
+    if publish_changes and any(row.get('status') == 'success' for row in report.get('sources', [])):
+        from .lake import AttentionLake
+        observed_batch = AttentionLake(storage_root).read_manifest(path, digest)
     with Session(engine) as s:
         lock_news(s, 'attention-inbox')
+        if observed_batch:
+            from ..flow.producers import record_newsnow
+            record_newsnow(s, observed_batch)
         if not s.get(AttentionInbox, key):
             s.add(AttentionInbox(key=key, manifest_path=path, manifest_sha256=digest, run_id=run_id))
         s.commit()
@@ -178,7 +188,19 @@ class AttentionWorker:
             for start in range(0,len(topics),1000):
                 metrics.update(lake.metrics_many({key:value['item_keys'] for key,value in topics[start:start+1000]},
                                                 now=prepared['observed_at']))
-            self.publish(job, prepared, metrics)
+            with permit(self.engine, 'newsnow-projection', wait=True, stop=self.stop_event) as admitted:
+                if not admitted:
+                    # Shutdown while awaiting a write slot. Retain the source receipt for replay.
+                    with Session(self.engine) as s:
+                        lock_news(s, 'attention-inbox')
+                        row = s.get(AttentionInbox, job['key'])
+                        if row and row.lease == job['token'] and row.state == 'running':
+                            row.state, row.lease, row.lease_until = 'pending', '', 0
+                            row.attempts = max(0, row.attempts - 1)
+                            s.commit()
+                    self.state = 'idle'
+                    return
+                self.publish(job, prepared, metrics)
             self.error = ''; self.last_processed = utc_now_iso(); self.state = 'idle'
         except Exception as exc:
             self.error = type(exc).__name__ + ': ' + str(exc)[:400]; self.state = 'error'

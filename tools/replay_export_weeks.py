@@ -27,7 +27,8 @@ def main():
     args=parser.parse_args()
     if args.start.weekday() or not 1<=args.weeks<=104:
         parser.error('choose a Monday and 1 to 104 complete weeks')
-    if args.start+timedelta(weeks=args.weeks)>datetime.now(BEIJING).date():
+    final_week = args.start + timedelta(weeks=args.weeks - 1)
+    if edition.saturday_close(final_week.isoformat()) > datetime.now(timezone.utc):
         parser.error('last week is still open')
     by_day={}
     for file in args.input:
@@ -46,20 +47,25 @@ def main():
         weekly=WeeklyWorker(engine)
         for index in range(args.weeks):
             week=args.start+timedelta(weeks=index)
-            for offset in range(7):
-                day=week+timedelta(days=offset)
+            cutoff = edition.saturday_close(week.isoformat())
+            start = cutoff - timedelta(weeks=1)
+            day = start.astimezone(BEIJING).date()
+            while day <= cutoff.astimezone(BEIJING).date():
                 with Session(engine) as s:
                     for i,(row,observed) in enumerate(by_day.get(day,[])):
+                        if not start <= observed < cutoff:
+                            continue
                         s.add(SourceReport(key=f'{day}-{i}',provider=row.get('provider','archive'),batch='replay',
                             row_index=i,title=row['title'],url=row['url'],excerpt=row.get('excerpt',''),
                             published_at=row.get('published',''),observed_at=stamp(observed)))
                     s.commit()
                 request_day(engine,day.isoformat())
-                end=day_bounds_utc(day)[1]
-                while policy.step(end-timedelta(microseconds=1)):
+                scan_cutoff = min(day_bounds_utc(day)[1], cutoff) - timedelta(microseconds=1)
+                while policy.step(scan_cutoff):
                     pass
+                day += timedelta(days=1)
             request_week(engine,week.isoformat())
-            weekly.step(end+timedelta(hours=7))
+            weekly.step(cutoff)
             with Session(engine) as s:
                 record=edition.latest(s,week.isoformat())
                 if not record:

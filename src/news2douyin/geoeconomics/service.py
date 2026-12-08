@@ -1,6 +1,6 @@
 """Pre-shortlist intake and time-bounded views of policy evidence."""
 from collections import Counter
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import case, func
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -77,6 +77,9 @@ def scan(engine, storage_root, day, cutoff, checkpoint):
             checkpoint()
             with Session(engine) as session:
                 upsert_documents(session, buffer.values(), discover=False)
+                from ..flow.producers import record_gkg_reports
+                historical_scan = day < cutoff.astimezone(BEIJING).date() - timedelta(days=1)
+                record_gkg_reports(session, discovery, historical_scan=historical_scan)
                 append_many(session, discovery)
                 session.commit()
             buffer.clear()
@@ -135,7 +138,7 @@ def matter_history(session, matter, end_day):
         .order_by(Action.action_day.desc(), Action.day.desc(), Action.official.desc(), Action.key)).all()
 
 
-def _transitions(end_day, partner=''):
+def _transitions(end_day, partner='', *, before=''):
     # Statements and consultations evolve alongside the instrument itself.
     dimension = case(DIMENSIONS, value=Action.stage).label('dimension')
     keys = [Action.actor, Action.target, Action.matter]
@@ -145,6 +148,8 @@ def _transitions(end_day, partner=''):
                        partition_by=[*keys, dimension], order_by=order).label('previous'))
                 .join(Document, Document.key == Action.document)
                 .where(Action.official.is_(True), Action.day <= end_day))
+    if before:
+        sequence = sequence.where(Document.observed < before)
     if partner:
         sequence = sequence.where((Action.actor == partner) | (Action.target == partner))
     seq = sequence.subquery()

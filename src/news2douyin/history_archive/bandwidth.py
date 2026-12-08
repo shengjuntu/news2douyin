@@ -6,6 +6,7 @@ from time import monotonic, time
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select
 
+from ..scheduler.resources import AcquisitionResource
 from ..intake.models import FeedState
 from ..intake.service import runtime_enabled
 
@@ -27,12 +28,15 @@ class HistoryBandwidth:
 
     def _live_transfer(self):
         with Session(self.engine) as session:
-            return session.exec(select(FeedState.key).where(
+            if session.exec(select(AcquisitionResource.source).where(
+                    AcquisitionResource.lane == 'live', AcquisitionResource.active_until > time()).limit(1)).first():
+                return True
+            return runtime_enabled() and session.exec(select(FeedState.key).where(
                 FeedState.enabled.is_(True), FeedState.lease_until > time(),
                 FeedState.lease != '').limit(1)).first() is not None
 
     def charge(self, size, worker):
-        if not self.limit or not runtime_enabled():
+        if not self.limit:
             return 0
         now = monotonic()
         if now >= self.next_check:

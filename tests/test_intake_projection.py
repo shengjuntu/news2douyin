@@ -118,6 +118,11 @@ def test_external_connector_versions_and_checksum_guard(setup):
         versions=s.exec(select(ArticleVersion).order_by(ArticleVersion.revision)).all()
         assert json.loads(versions[0].payload_json)['content']=='One body'
         assert json.loads(versions[1].payload_json)['content']=='Revised body'
+        from news2douyin.flow.models import FlowObservation
+        changes = s.exec(select(FlowObservation).where(FlowObservation.source == 'industry_site')).all()
+        assert {o.evidence_ref for o in changes} == {original['key'], changed['key']}
+        assert {json.loads(o.attributes_json)['revision'] for o in changes} == {1, 2}
+        assert len({o.subject_id for o in changes}) == 1
     with pytest.raises(ValueError):IntakeDocument(**dict(payload,content_sha256='wrong'))
     with pytest.raises(ValueError):IntakeDocument(**dict(payload,uri='file:///etc/passwd'))
 

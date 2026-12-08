@@ -24,7 +24,8 @@ def test_trade_matter_routes_render_observations_and_immutable_handoff(tmp_path)
         session.commit()
 
     path = trade_review.PAGE
-    assert '贸易研究事项' in client.get('/workbench').text
+    assert '外贸周报' in client.get('/workbench').text
+    assert '贸易研究事项' in client.get('/workbench/export-weekly/references').text
     assert '出口政策研究' in client.get(path).text
     assert client.post(path + '/focus', data={'matter': MATTER, 'focus': FOCUS},
                        headers={'Origin': 'https://other.example'}).status_code == 403

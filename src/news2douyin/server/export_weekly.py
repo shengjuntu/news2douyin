@@ -4,15 +4,20 @@ from urllib.parse import urlencode
 
 from fastapi import Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlmodel import Session, select
 
 from ..digest.calendar import BEIJING
+from ..digest.markdown_text import _url
 from ..export_weekly import edition, needs, runtime, trade
 from ..export_weekly.models import ExportReading, ExportWeekEdition, ExportWeekJob, ExportWatch, ExportWatchSource
 from ..finance.service import stamp
+from ..flow.models import FlowDelivery, FlowObservation
+from ..flow.service import DEFAULT_KEY
 from ..geoeconomics.extract import identity
+from ..policy_sources.models import PolicySourceVersion
 from ..research import service as research
+from ..report.html_report import _md_to_html
 from ..storage.utils import dumps
 from ..storage.articles import lock_news
 from ..storage.utils import loads
@@ -28,9 +33,8 @@ def selected(value):
         start = edition.monday(date.fromisoformat(value))
     except ValueError:
         raise HTTPException(422, '请选择有效的周日期') from None
-    this_week = edition.monday(datetime.now(BEIJING).date())
-    if start >= this_week or start.year < 1979:
-        raise HTTPException(422, '请选择已经结束的一周')
+    if start > runtime.schedule(datetime.now(BEIJING)) or start.year < 1979:
+        raise HTTPException(422, '请选择已到周六交稿时间的期次')
     return start.isoformat()
 
 
@@ -53,17 +57,83 @@ def study_url(matter, week, revision):
 
 
 def register(app, engine, render):
+    def view(session, week, revision):
+        last = runtime.schedule(datetime.now(BEIJING)).isoformat()
+        week = selected(week) if week else (session.exec(select(ExportWeekEdition.week)
+            .where(ExportWeekEdition.week <= last).order_by(ExportWeekEdition.week.desc()).limit(1)).first() or last)
+        latest = edition.latest(session, week)
+        row = frozen(session, week, revision)[0] if revision else latest
+        issue = loads(row.payload, {}) if row else None
+        return dict(active='workbench', path=PAGE, week=week, last=last,
+                    latest=latest.revision if latest else 0, reviewed=row.reviewed if row else '',
+                    revision=row.revision if row else 0, published=row.published if row else '',
+                    job=session.get(ExportWeekJob, week), issue=issue)
+
     @app.get(PAGE)
-    def page(week: str = Query('', max_length=10), revision: int = Query(0,ge=0)):
-        last = (edition.monday(datetime.now(BEIJING).date())-timedelta(weeks=1)).isoformat()
+    def page(week: str = Query('', max_length=10), revision: int = Query(0, ge=0)):
+        with Session(engine) as session:
+            ctx = view(session, week, revision)
+            issue = ctx['issue']
+            body = issue['editor_body'] if issue and 'editor_body' in issue else edition.briefing(issue or {})
+            weeks = session.exec(select(ExportWeekEdition.week).distinct()
+                                 .order_by(ExportWeekEdition.week.desc()).limit(52)).all()
+            return render('export_weekly.html', **ctx, body=body, body_html=_md_to_html(body),
+                          weeks=weeks)
+
+    @app.post(PAGE + '/edit')
+    def edit(request: Request, week: str = Form(max_length=10), revision: int = Form(ge=1),
+             body: str = Form(min_length=1, max_length=200000)):
+        same_origin(request)
+        week = selected(week)
+        body = body.replace('\r\n', '\n').strip()
+        if not body:
+            raise HTTPException(422, '请填写周报正文')
+        with Session(engine) as session:
+            lock_news(session, 'export-week/' + week)
+            row, issue = frozen(session, week, revision)
+            latest = edition.latest(session, week)
+            if latest.revision != revision:
+                raise HTTPException(409, '本期已有新版本，请打开最新版后再编辑')
+            if issue.get('editor_body') != body:
+                frozen_issue = dict(issue, editor_body=body)
+                revision += 1
+                session.add(ExportWeekEdition(week=week, revision=revision, published=stamp(datetime.now(timezone.utc)),
+                                              payload=dumps(frozen_issue)))
+                session.commit()
+        return RedirectResponse(PAGE + '?' + urlencode(dict(week=week, revision=revision)), 303)
+
+    @app.get(PAGE + '/references')
+    def references(week: str = Query('', max_length=10), revision: int = Query(0, ge=0),
+                   q: str = Query('', max_length=160), before: int = Query(0, ge=0)):
         with Session(engine) as s:
-            if not week:
-                week = s.exec(select(ExportWeekEdition.week).order_by(ExportWeekEdition.week.desc()).limit(1)).first() or last
-            week = selected(week)
-            row = edition.latest(s, week)
-            current = row.revision if row else 0
-            if revision:
-                row, _ = frozen(s, week, revision)
+            ctx = view(s, week, revision)
+            issue = ctx['issue']
+            if issue and q.strip():
+                query = q.strip().casefold()
+                issue = dict(issue)
+                for key in ('items', 'updates', 'waiting', 'studies', 'findings'):
+                    issue[key] = [row for row in issue.get(key, ()) if query in dumps(row).casefold()]
+                ctx['issue'] = issue
+            cutoff = stamp(datetime.now(timezone.utc) - timedelta(days=7))
+            arrivals = (select(FlowObservation.title, FlowObservation.publisher, FlowObservation.kind,
+                           FlowObservation.url, FlowObservation.evidence_ref, FlowObservation.version,
+                           FlowDelivery.id, FlowDelivery.routed_at, FlowDelivery.reason)
+                       .join(FlowDelivery, FlowDelivery.obs_id == FlowObservation.id)
+                       .where(FlowDelivery.target == DEFAULT_KEY, FlowDelivery.routed_at >= cutoff))
+            if q.strip():
+                term = q.strip()
+                arrivals = arrivals.where(or_(FlowObservation.title.icontains(term, autoescape=True),
+                                             FlowObservation.publisher.icontains(term, autoescape=True),
+                                             FlowObservation.evidence_ref == term))
+            if before:
+                arrivals = arrivals.where(FlowDelivery.id < before)
+            deliveries = s.exec(arrivals.order_by(FlowDelivery.id.desc()).limit(31)).all()
+            policy_ids = [item.version for item in deliveries[:30]
+                          if item.kind in ('policy_notice', 'policy_attachment')]
+            archived = set(s.exec(select(PolicySourceVersion.key).where(
+                PolicySourceVersion.key.in_(policy_ids))).all()) if policy_ids else set()
+            next_page = (PAGE + '/references?' + urlencode(dict(week=ctx['week'], revision=ctx['revision'],
+                         q=q, before=deliveries[29].id)) if len(deliveries) > 30 else '')
             watches = s.exec(select(ExportWatch).order_by(ExportWatch.created.desc(), ExportWatch.key)
                              .limit(101)).all()
             keys = [w.key for w in watches[:100]]
@@ -84,9 +154,9 @@ def register(app, engine, render):
                     if any(trade.coverage_reason(live[watch.key].get(field) or {}) == CUSTOMS_SCOPE_PENDING
                            for field in ('baseline', 'target')):
                         status_overrides[watch.key] = '待复核海关原表汇总范围'
-            return render('export_weekly.html', status_overrides=status_overrides, active='workbench', path=PAGE, week=week, last=last, latest=current,
-                trade_public=trade_view_public_url(), job=s.get(ExportWeekJob,week), issue=loads(row.payload,{}) if row else None,
-                live=live, reviewed=row.reviewed if row else '', revision=row.revision if row else 0, published=row.published if row else '', markets=trade.markets(),
+            return render('export_weekly_references.html', **ctx, q=q, deliveries=deliveries[:30], next_page=next_page, archived=archived, reference_url=_url,
+                status_overrides=status_overrides,
+                trade_public=trade_view_public_url(), live=live, markets=trade.markets(),
                 watches=watches[:100], has_more=len(watches)>100, selections=selections,
                 format_amount=trade.format_amount, amount_value=trade.amount_value,
                 amount_series=trade.AMOUNT_SERIES, amount_label=trade.amount_label, source_label=edition.source_label,
@@ -97,6 +167,10 @@ def register(app, engine, render):
     def generate(request: Request, week: str = Form(max_length=10)):
         same_origin(request)
         week = selected(week)
+        with Session(engine) as session:
+            row = edition.latest(session, week)
+            if row and 'editor_body' in loads(row.payload, {}):
+                raise HTTPException(409, '本期已经人工编辑，请在现有稿件上继续修改')
         runtime.request_week(engine, week)
         app.state.export_weekly_worker.signal.set()
         return RedirectResponse(PAGE+'?week='+week,303)
@@ -174,7 +248,7 @@ def register(app, engine, render):
             needs.sync(s, existing, s.get(ExportWatchSource, key))
             s.commit()
         app.state.export_weekly_worker.signal.set()
-        return RedirectResponse(PAGE+'?week='+week+'#checks',303)
+        return RedirectResponse(PAGE+'/references?week='+week+'#checks',303)
 
     @app.post(PAGE+'/check')
     def check(request: Request, key: str = Form(max_length=40), week: str = Form(max_length=10)):
@@ -190,7 +264,7 @@ def register(app, engine, render):
             w.due = 0
             s.commit()
         app.state.export_weekly_worker.signal.set()
-        return RedirectResponse(PAGE+'?week='+week+'#checks',303)
+        return RedirectResponse(PAGE+'/references?week='+week+'#checks',303)
 
     @app.post(PAGE+'/finish')
     def finish(request: Request, key: str = Form(max_length=40), week: str = Form(max_length=10)):
@@ -206,7 +280,7 @@ def register(app, engine, render):
                 s.flush()
                 needs.sync(s, row, None)
                 s.commit()
-        return RedirectResponse(PAGE+'?week='+week+'#checks',303)
+        return RedirectResponse(PAGE+'/references?week='+week+'#checks',303)
 
     @app.post(PAGE+'/research')
     def new_case(request: Request, week: str = Form(max_length=10), revision: int = Form(ge=1),

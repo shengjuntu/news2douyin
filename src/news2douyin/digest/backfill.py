@@ -197,6 +197,7 @@ def publish_available(engine, day):
 def _reconcile_batch(session, part, receipt, stored):
     if stored is not None and stored.sha256 and stored.sha256 != receipt['sha256']:
         raise ValueError('archive checksum conflicts with intake ledger')
+    newly_archived = stored is None or stored.state != 'archived'
     if stored is None:
         stored = IntakeBatch(key=part.key, feed=part.feed, stamp=part.stamp)
     for name,value in receipt.items():
@@ -204,6 +205,9 @@ def _reconcile_batch(session, part, receipt, stored):
     stored.state = 'archived'
     stored.last_error = ''
     session.add(stored)
+    if newly_archived:
+        from ..flow.producers import record_intake_batch
+        record_intake_batch(session, stored, mode='history')
     part.state = 'done'
     part.error = ''
     part.completed_at = receipt['completed_at']
@@ -285,7 +289,11 @@ def _acquire_part(engine, lake, day, token, part, stop, now):
         expected_sha=stored.sha256 if stored and stored.completed_at else ''
     try:
         if not path.exists():
-            intake.download(part.feed,part.stamp,path,expected_md5,expected_bytes,stop=stop)
+            from ..scheduler.resources import permit
+            with permit(engine, 'gdelt-repair') as admitted:
+                if not admitted:
+                    return False
+                intake.download(part.feed,part.stamp,path,expected_md5,expected_bytes,stop=stop)
         try:
             if expected_sha and hashes(path)[0]!=expected_sha:
                 raise ValueError('archive checksum conflicts with intake ledger')
@@ -356,7 +364,8 @@ def step(engine, storage_root, *, now=None, stop=None):
         return False
     stamp, token, state = value
     try:
-        _run_step(engine, storage_root, stamp, token, state, now, stop)
+        if _run_step(engine, storage_root, stamp, token, state, now, stop) is False:
+            return False
     except (SQLAlchemyError, InterruptedError):
         # The owning receiver handles DB backoff and reacquires leases.
         raise
@@ -388,7 +397,7 @@ def _run_step(engine, storage_root, stamp, token, state, now, stop):
                         DailyRepairPart.state.in_(('pending','retry')), DailyRepairPart.next_at<=now)
                         .order_by(DailyRepairPart.stamp,DailyRepairPart.feed).limit(1)).first()
         if part:
-            _acquire_part(engine,Lake(storage_root),day,token,part,stop,now)
+            return _acquire_part(engine,Lake(storage_root),day,token,part,stop,now)
         else:
             with Session(engine) as s:
                 lock_news(s,'daily:repair:'+stamp)

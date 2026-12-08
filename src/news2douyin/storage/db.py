@@ -120,6 +120,10 @@ def load_models() -> None:
     from ..extraction import models as extraction_models
     from ..knowledge import models as knowledge_models
     from ..workbench import models as workbench_models
+    from ..flow import models as flow_models
+    from ..flow import external as external_observation_models
+    from ..scheduler import resources as scheduler_resources
+    from ..export_weekly import research_events as trade_research_events
     from ..intake import models as intake_models
     from ..intake import official_models
     from ..selection import ngram_models
@@ -189,6 +193,10 @@ def init_db(engine, *, phase_callback=None) -> None:
                 raise RuntimeError('SQLite migration is incomplete; resume and verify migration before starting the service')
     with phase('database.schema'):
         create_schema(engine)
+    from ..flow.service import ensure_defaults
+    with phase('database.flow_subscriptions'), Session(engine) as session:
+        ensure_defaults(session)
+        session.commit()
     from ..export_weekly.needs import reconcile_customs_scopes
     from ..trade_needs.service import initialize as init_trade_needs
     with phase('database.trade_needs'):

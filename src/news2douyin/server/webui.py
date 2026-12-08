@@ -155,6 +155,9 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
         return render('profiles.html', active='profiles', profiles=profiles, jobs=jobs, selected=selected, gdelt=gdelt_profile_codes(),
                       today=calendar_day(), timezone=timezone_name(),newsnow_catalog=SOURCE_CATALOG,newsnow_default_sources=DEFAULT_SOURCES)
 
+    from . import flow
+    flow.register(app, engine, render)
+
     from .operations import OperationsOverview
     operations = OperationsOverview(engine, app.state)
 
@@ -164,7 +167,14 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
         return JSONResponse(operations.snapshot(), headers={'Cache-Control': 'private, no-store'})
 
     @app.get('/admin', response_class=HTMLResponse)
-    def page_dashboard(view: str = ''):
+    def page_dashboard(view: str = '', hours: int = Query(24, ge=1, le=24),
+                       source: str = Query('', max_length=128), target: str = Query('', max_length=128),
+                       offset: int = Query(0, ge=0, le=10000)):
+        if view == 'flow':
+            if hours not in (1, 24):
+                raise HTTPException(422, '请选择最近一小时或二十四小时')
+            ctx = flow.traffic_context(engine, hours, source, target, offset)
+            return render('operations.html', active='home', overview=operations.snapshot(), traffic=ctx)
         if view != 'collection':
             return render('operations.html', active='home', overview=operations.snapshot())
         with session_scope(engine) as session:

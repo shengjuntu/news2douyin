@@ -33,6 +33,11 @@ DEFINITIONS = [
      {'product_id': S, 'q': S}, []),
     (market_data.OBSERVATIONS_TOOL, '最多查询90日的 TradeView 原生观测并保存为课题可引用快照。使用统计日期及最新修订值。',
      {'series_id': S, 'start': S, 'end': S}, ['series_id', 'start', 'end']),
+    ('research_follow_trade_series', '外贸研究专用。引用本课题的公告或税则原文及明确 HS 码，登记中国出口相关月度贸易查询。已归档可核统计随结果返回；新值由 TradeView 采到后再唤醒本事项。',
+     {'query': schema({'metric': S, 'reporter_code': {'type': 'integer'}, 'partner_code': {'type': 'integer'},
+                       'flow_code': S, 'classification_code': S, 'cmd_code': S, 'period': S, 'source': S,
+                       'currency': S}, ['metric','reporter_code','partner_code','flow_code','classification_code','cmd_code','period']),
+      'source_id': S, 'paragraph_id': S, 'quote': S}, ['query','source_id','paragraph_id','quote']),
     ('research_save_question', '新增或更新研究问题；answered 必须关联判断，证据不足用 gap。',
      {'key': S, 'text': S, 'status': {'type': 'string', 'enum': ['open', 'researching', 'answered', 'gap']}, 'answer': S, 'claim_ids': ARRAY}, ['key', 'text']),
     ('research_save_claim', '保存待审核判断和精确原文摘录。不得把搜索摘要或其他课题资料当作证据。',
@@ -164,7 +169,8 @@ class ResearchTools:
                     raise ValueError('本轮已达到8次商品查询上限，请整理已有观测')
             s.add(run)
             s.add(ResearchToolCall(call_id=call_id, run_id=run_id, tool=name))
-            label = {'research_search': ('申请外部检索：' if args.get('scope') == 'web' else '本地检索：') + args.get('query', ''), 'research_read_source': '读取资料正文',
+            label = {'research_search': ('申请外部检索：' if args.get('scope') == 'web' else '本地检索：') + (args['query'] if name == 'research_search' else ''), 'research_read_source': '读取资料正文',
+                     'research_follow_trade_series': '登记可核对的月度贸易观测',
                      'research_save_question': '更新研究问题', 'research_save_claim': '保存证据判断', 'research_save_report': '保存研究报告',
                      market_data.SERIES_TOOL: '查询商品序列', market_data.OBSERVATIONS_TOOL: '读取商品观测'}[name]
             svc.activity(s, case.case_id, 'tool_started', label, run_id)
@@ -206,6 +212,9 @@ class ResearchTools:
                                        published_at=article.published_at, kind='search_snippet' if lead else 'news_snapshot', provenance=provenance)
                     row = svc.add_source(s, case, **fetched)
                     result = self.page(row)
+                elif name == 'research_follow_trade_series':
+                    from ..export_weekly.research_series import follow
+                    result = follow(s, case, run, args)
                 elif name == 'research_save_question':
                     result = svc.save_question(s, case, args)
                 elif name == 'research_save_claim':

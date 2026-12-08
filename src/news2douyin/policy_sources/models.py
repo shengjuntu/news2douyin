@@ -3,6 +3,12 @@ from sqlalchemy import Index
 from sqlmodel import Field, SQLModel
 
 
+class PolicySourceSchedule(SQLModel, table=True):
+    source_key: str = Field(primary_key=True, max_length=40)
+    enabled: bool
+    interval_minutes: int
+
+
 class PolicySourceRun(SQLModel, table=True):
     source_key: str = Field(primary_key=True, max_length=40)
     checked_at: str = ''

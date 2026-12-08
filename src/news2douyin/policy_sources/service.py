@@ -13,7 +13,7 @@ from ..geoeconomics.service import archive_notice
 from ..storage.articles import lock_news
 from ..trade_discovery.ingress import append, policy_evidence
 from . import fetch
-from .models import PolicySourceDocument, PolicySourceJob, PolicySourceRun, PolicySourceVersion
+from .models import PolicySourceDocument, PolicySourceJob, PolicySourceRun, PolicySourceSchedule, PolicySourceVersion
 from .registry import SOURCES, notice_source
 
 
@@ -38,7 +38,29 @@ def schedule_enabled():
     return os.getenv('NEWS2DOUYIN_POLICY_SOURCES_AUTO', '').strip().lower() in ('1','true','yes','on')
 
 
-def _queue(session, source, kind, url, now, *, title='', parent='', notice='', manual=False):
+def schedule_settings(session, source_key):
+    override = session.get(PolicySourceSchedule, source_key)
+    if override is None:
+        return dict(enabled=schedule_enabled(), interval_minutes=int(MIN_REVISIT.total_seconds() // 60), mode='default')
+    return dict(enabled=override.enabled, interval_minutes=override.interval_minutes,
+                mode='on' if override.enabled else 'off')
+
+
+def set_schedule(session, source_key, *, mode, interval_minutes):
+    if source_key not in SOURCES or mode not in ('default', 'on', 'off') or not 5 <= interval_minutes <= 10080:
+        raise ValueError('请选择已登记的政策来源，检查间隔须为 5 至 10080 分钟')
+    lock_news(session, QUEUE_LOCK)
+    override = session.get(PolicySourceSchedule, source_key)
+    if mode == 'default':
+        if override is not None:
+            session.delete(override)
+        return
+    row = override or PolicySourceSchedule(source_key=source_key)
+    row.enabled, row.interval_minutes = mode == 'on', interval_minutes
+    session.add(row)
+
+
+def _queue(session, source, kind, url, now, *, title='', parent='', notice='', manual=False, revisit=MIN_REVISIT):
     stamp = at(now)
     document_id = ident(kind, source.key, url, parent) if kind != 'index' else ''
     job_key = ident(kind, source.key, (document_id or 'index'))
@@ -47,7 +69,7 @@ def _queue(session, source, kind, url, now, *, title='', parent='', notice='', m
         return row
     if row is not None and not manual and row.url == url:
         last = datetime.fromisoformat(row.updated_at)
-        if last + MIN_REVISIT > now:
+        if last + revisit > now:
             return row
     if row is None:
         row = PolicySourceJob(key=job_key,source_key=source.key,kind=kind,url=url,document_id=document_id,
@@ -172,7 +194,7 @@ def source_status(session):
         result.append(dict(source_key=key,label=source.label,index_url=source.index_url,
             checked_at=row.checked_at if row else '',last_success=row.last_success if row else '',
             error=(row.error or (job.error if job else '')) if row else (job.error if job else ''),
-            found=row.found if row else 0,enabled=schedule_enabled(),state=job.state if job else 'idle'))
+            found=row.found if row else 0,**schedule_settings(session, key),state=job.state if job else 'idle'))
     return result
 
 
@@ -283,6 +305,8 @@ def commit_capture(session, job, capture, root, source, now):
             extraction_error=capture.extraction_error,policy_document_key=policy_key)
         session.add(row)
         doc.latest_version_id, doc.title, doc.updated_at = row.key,row.title,at(now)
+        from ..flow.producers import record_policy
+        record_policy(session, doc, row, source, base_notice)
         evidence = policy_evidence(doc, row)
     if job.kind != 'reparse':
         doc.state,doc.error = 'ready',''

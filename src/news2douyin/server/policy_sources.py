@@ -109,7 +109,7 @@ def register(app, engine, storage_root, render):
         previous = urlencode({'source': source, 'offset': offset - PAGE_SIZE}) if offset >= PAGE_SIZE else ''
         following = urlencode({'source': source, 'offset': offset + PAGE_SIZE}) if len(rows) > PAGE_SIZE else ''
         return render('policy_evidence.html', active='workbench', path=PAGE, sources=statuses, notices=rows[:PAGE_SIZE],
-                      source=source, queued=queued, automatic=sources.schedule_enabled(), previous=previous,
+                      source=source, queued=queued, automatic=any(item['enabled'] for item in statuses), previous=previous,
                       following=following)
 
     @app.post(PAGE + '/queue')

@@ -10,6 +10,7 @@ from news2douyin.candidates.service import record_reports
 from news2douyin.geoeconomics import service as geoeconomics
 from news2douyin.geoeconomics.models import PolicyDocument
 from news2douyin.intake.lake import Lake
+from news2douyin.flow.models import FlowObservation, FlowSubscription, FlowDelivery, FlowMaterialHead
 from news2douyin.policy_sources.models import PolicySourceDocument, PolicySourceVersion
 from news2douyin.storage.db import create_schema, make_engine
 from news2douyin.trade_discovery import ingress
@@ -29,7 +30,8 @@ def engine(request, tmp_path):
     url = f'sqlite:///{tmp_path}/ingress.db' if request.param == 'sqlite' else request.getfixturevalue('postgres_url')
     db = make_engine(url)
     SQLModel.metadata.create_all(db, tables=[SourceReport.__table__, PolicyDocument.__table__,
-        PolicySourceDocument.__table__, PolicySourceVersion.__table__, DiscoveryInput.__table__])
+        PolicySourceDocument.__table__, PolicySourceVersion.__table__, DiscoveryInput.__table__,
+        FlowObservation.__table__, FlowSubscription.__table__, FlowDelivery.__table__, FlowMaterialHead.__table__])
     try:
         yield db
     finally:
@@ -46,6 +48,9 @@ def test_native_report_first_archive_is_replayed_in_exact_range(engine):
                        provider='press', batch='batch-1', observed_at=START)
         session.commit()
     with Session(engine) as session:
+        observations = session.exec(select(FlowObservation).order_by(FlowObservation.id)).all()
+        assert {o.evidence_ref for o in observations} == {one, noise, later}
+        assert len(observations) == 3  # same-URL correction returns to the first headline; replay is silent
         consumed = [ingress.snapshot(row) for row in ingress.after(session)]
         assert {row.ref_id for row in consumed} == {one, later}
         assert {row.body for row in consumed} == {report['content']}
@@ -65,6 +70,52 @@ def test_native_report_first_archive_is_replayed_in_exact_range(engine):
         replayed = [ingress.snapshot(row).ref_id for row in ingress.after(session)]
         assert replayed.count(one) == replayed.count(later) == replayed.count(historical.key) == 1
         assert noise not in replayed
+
+
+def test_preupgrade_report_refresh_publishes_new_pointer_and_rolls_back_together(engine):
+    old = SourceReport(key='preupgrade', provider='worldnewsapi', batch='old', row_index=0,
+                       url=POLICY, title=TITLE, content='Original.', observed_at=START)
+    first = dict(url=POLICY, title=TITLE, content='Original.')
+    with Session(engine) as session:
+        session.add(old)
+        session.commit()
+        current, = record_reports(session, [first], provider='worldnewsapi', batch='new', observed_at=END)
+        session.commit()
+        record_reports(session, [first], provider='worldnewsapi', batch='same', observed_at=END)
+        session.commit()
+        changed, = record_reports(session, [dict(first, content='Correction.')], provider='worldnewsapi',
+                                  batch='corrected', observed_at=END)
+        session.rollback()
+        observation, = session.exec(select(FlowObservation)).all()
+        assert observation.evidence_ref == current
+        assert session.get(SourceReport, changed) is None
+
+
+@pytest.mark.parametrize('kind', ['article', 'newsnow_item'])
+def test_unversioned_sources_emit_reversions_and_ignore_delayed_replays(engine, kind):
+    from news2douyin.flow.producers import record_newsnow
+
+    def send(session, ordinal, label, delivery):
+        clock = f'2025-07-02T00:0{ordinal}:00Z'
+        when = f'2025-07-02T01:0{delivery}:00Z'
+        if kind == 'article':
+            record_reports(session, [dict(url=POLICY, title=label, fetched_at=clock)],
+                           provider='press', batch=str(delivery), observed_at=when)
+        else:
+            board = dict(status='success', kind='hottest', source_id='news', snapshot_reported_at=clock,
+                         archive_sha256=str(delivery), archive_ref=f'{delivery}.json', observed_at=when)
+            item = dict(native_id='same-story', title=label, observed_list_position=1, excerpt='',
+                        canonical_url=POLICY, url=POLICY)
+            record_newsnow(session, dict(sources=[dict(board, items=[item])]))
+        session.commit()
+
+    with Session(engine) as session:
+        for index, (clock, title) in enumerate(((1, 'Policy A'), (2, 'Policy B'), (1, 'Policy A'),
+                                                (3, 'Policy A'), (5, 'Policy A'), (4, 'Policy B'))):
+            send(session, clock, title, index)
+        changes = session.exec(select(FlowObservation).order_by(FlowObservation.id)).all()
+        assert [change.title for change in changes] == ['Policy A', 'Policy B', 'Policy A']
+        assert len({change.version for change in changes}) == 3
 
 
 def test_historical_policy_seeds_retain_artifact_and_document_ancestry(engine):
@@ -121,6 +172,9 @@ def test_raw_gkg_discovers_non_china_measures_without_altering_geo_projection(tm
             assert [item.ref_id for item in snapshots] == [f'gkg:gkg_english:{stamp}:{ordinal}' for ordinal in (1, 2)]
             assert all(item.observed_at == START for item in snapshots)
             assert snapshots[0].url == POLICY + '/1'
+            changes = session.exec(select(FlowObservation).where(FlowObservation.kind == 'gdelt_article')).all()
+            assert {(change.evidence_ref, change.mode) for change in changes} == {
+                (event.ref_id, 'live') for event in snapshots}
     finally:
         db.dispose()
 

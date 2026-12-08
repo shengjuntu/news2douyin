@@ -36,6 +36,9 @@ def test_market_recall_uses_the_prefilter_and_keeps_location_uncertain(tmp_path)
     engine = create_engine(f'sqlite:///{tmp_path / "radar.sqlite"}')
     SourceReport.__table__.create(engine)
     DiscoveryInput.__table__.create(engine)
+    from news2douyin.flow.models import FlowSubscription, FlowObservation, FlowDelivery, FlowMaterialHead
+    for table in (FlowSubscription, FlowObservation, FlowDelivery, FlowMaterialHead):
+        table.__table__.create(engine)
     start = datetime(2026, 11, 23, 0, tzinfo=timezone.utc)
     end = start + timedelta(days=1)
     in_window = (start + timedelta(minutes=15)).isoformat()

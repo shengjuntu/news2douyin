@@ -4,6 +4,7 @@ import threading
 from loguru import logger
 from sqlmodel import Session
 
+from ..scheduler.resources import AcquisitionDeferred
 from ..storage.utils import loads
 from .control import TaskCancelled, TaskLeaseLost, TaskWorkerStopping
 from .service import TaskContext, TaskService
@@ -87,7 +88,9 @@ class TaskWorker:
             logger.warning(f'Task ownership lost: {task.task_id}')
         except Exception as exc:
             try:
-                if isinstance(exc, TaskCancelled):
+                if isinstance(exc, AcquisitionDeferred):
+                    context.defer_acquisition(exc.source)
+                elif isinstance(exc, TaskCancelled):
                     context.terminate('cancelled', str(exc))
                 elif isinstance(exc, TaskWorkerStopping):
                     context.terminate('queued', str(exc), interrupted=True)

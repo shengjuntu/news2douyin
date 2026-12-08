@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from contextlib import ExitStack
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Optional
@@ -10,6 +11,7 @@ from loguru import logger
 from sqlalchemy import inspect
 from sqlmodel import Session, select
 
+from ..scheduler.resources import AcquisitionDeferred, provider_permit
 from .profiles import PROFILE_FIELDS, normalize_profile_dict, load_profile_file
 from .providers.gdelt import fetch_news as fetch_gdelt, query_for as gdelt_query
 from .providers import gkg,newsnow
@@ -135,6 +137,22 @@ def run_collection(session: Session, profile_name: str, *, storage_root: str | P
     from ..search.dates import calendar_day, timezone_name
     profile['timezone'] = timezone_name(profile.get('timezone', ''))
     profile['date_str'] = calendar_day(profile.get('date_str', ''), profile['timezone'])
+    raw_items = control.checkpoint('raw') if control else None
+    provider = profile.get('provider', 'worldnewsapi')
+    # Never wait while holding profile/read locks, or create a run for a deferred transfer.
+    session.commit()
+    with ExitStack() as acquisition:
+        if raw_items is None:
+            admitted = acquisition.enter_context(provider_permit(
+                session.get_bind(), provider, wait=control is None, check=control.check if control else None))
+            if not admitted:
+                raise AcquisitionDeferred(provider)
+        return _collect_admitted(session, profile, profile_name, storage_root, trigger_type,
+                                 job_id, control, raw_items, acquisition)
+
+
+def _collect_admitted(session, profile, profile_name, storage_root, trigger_type, job_id,
+                      control, raw_items, acquisition):
     run_dir = _make_run_dir(storage_root)
     run_key = str(run_dir.relative_to(Path(storage_root))) if Path(storage_root) in run_dir.parents else run_dir.name
     scope_id = control.task_id if control else run_key
@@ -153,7 +171,6 @@ def run_collection(session: Session, profile_name: str, *, storage_root: str | P
 
         if control:
             control.progress('fetching')
-        raw_items = control.checkpoint('raw') if control else None
         if provider=='newsnow':
             from .newsnow_archive import persist_batch,save_stage,load_stage
             newsnow_report=(control.checkpoint('newsnow_report') or {}) if control else {}
@@ -165,6 +182,7 @@ def run_collection(session: Session, profile_name: str, *, storage_root: str | P
                 session.commit()
                 try:
                     batch=newsnow.fetch_batch(profile,check_cancel=control.check if control else None)
+                    acquisition.close()
                 except newsnow.NewsNowUnavailable as exc:
                     newsnow_report=persist_batch(storage_root,run_dir,exc.batch)
                     diagnostics=dict(newsnow=newsnow_report,fetched=0,kept=0,counts={})
@@ -190,7 +208,9 @@ def run_collection(session: Session, profile_name: str, *, storage_root: str | P
                 # observation; replace the orphaned report from that window.
                 if control:control.save_checkpoint('newsnow_report',newsnow_report,replace=True)
             else:
+                session.commit()
                 raw_items = list(fetcher(profile))
+                acquisition.close()
             if control:
                 control.save_checkpoint('raw',save_stage(storage_root,run_dir,'raw',raw_items) if provider=='newsnow' else raw_items)
         if provider=='newsnow' and newsnow_report and trigger_type!='profile_test':
@@ -200,7 +220,7 @@ def run_collection(session: Session, profile_name: str, *, storage_root: str | P
             from ..attention.runtime import enqueue_manifest
             if control:control.fence(session)
             run_id=run.id;session.commit()
-            enqueue_manifest(session.get_bind(),storage_root,newsnow_report,run_id)
+            enqueue_manifest(session.get_bind(),storage_root,newsnow_report,run_id, publish_changes=True)
         if control:
             control.fence(session)
         write_jsonl(run_dir / 'raw.jsonl', raw_items)

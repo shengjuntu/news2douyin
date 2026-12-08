@@ -99,7 +99,14 @@ def test_two_independent_feeds_start_latest_then_replay_all_quarters(engine,tmp_
         assert s.get(FeedState,'gkg_translation').next_batch==NEXT
     assert service.status(engine,tmp_path)['counters']['rows']==3
     assert worker.step('gkg_english',now=1101)
-    with Session(engine) as s:assert s.get(FeedState,'gkg_english').last_complete==latest
+    with Session(engine) as s:
+        assert s.get(FeedState,'gkg_english').last_complete==latest
+        from news2douyin.flow.models import FlowObservation
+        receipts = s.exec(select(FlowObservation).where(FlowObservation.kind=='gdelt_batch')).all()
+        by_key = {receipt.subject_id: receipt.mode for receipt in receipts}
+        assert by_key['gkg_english_'+NEXT] == 'history'
+        assert by_key['gkg_english_'+latest] == 'live'
+        assert len(receipts) == len(by_key) == 4
 
 
 def test_429_retry_after_never_moves_checkpoint_or_allows_gap_reset(engine,tmp_path,monkeypatch):

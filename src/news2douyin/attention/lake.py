@@ -182,7 +182,7 @@ class AttentionLake:
         db.execute('CREATE INDEX IF NOT EXISTS attention_source_time ON attention_observations(source_id, observed_ts)')
         db.execute('CREATE INDEX IF NOT EXISTS attention_content_time ON attention_observations(content_key, observed_ts)')
 
-    def _manifest(self, manifest_path, expected_sha256):
+    def _manifest(self, manifest_path, expected_sha256, *, include_publication_time=False):
         path, body = self._read(manifest_path, expected_sha256, MAX_MANIFEST_BYTES)
         report = _decode(body)
         if not isinstance(report, dict) or report.get('schema_version') != 1:
@@ -277,6 +277,8 @@ class AttentionLake:
                         native_id=meta['item_id'][:512], title=item['title'], url=item['url'], canonical_url=url,
                         excerpt=item['content'][:1000], observed_list_position=position,
                         position_kind='returned_list_position', raw_metric_text=meta['heat_text'][:256], metric_raw=metrics)
+                    if include_publication_time:
+                        value['published_at'] = item['published_at']
                     row['items'].append(value)
                 semantic = dict(source_id=source, list_size=row['list_size'], items=row['items'])
                 row['content_key'] = _hash(semantic)
@@ -288,6 +290,11 @@ class AttentionLake:
         observed = max((row['observed_at'] for row in normalized if row['observed_at']), default='')
         receipt = _hash([path.relative_to(self.root).as_posix(), expected_sha256.lower()])
         return dict(receipt=receipt, observed_at=observed, sources=normalized), path
+
+    def read_manifest(self, manifest_path, expected_sha256):
+        """Read a verified, complete input batch without opening the derived lake."""
+        batch, _ = self._manifest(manifest_path, expected_sha256, include_publication_time=True)
+        return batch
 
     def ingest_manifest(self, manifest_path, expected_sha256):
         """Verify complete archived lists, then atomically append derived observations.

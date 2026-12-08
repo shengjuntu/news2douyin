@@ -46,7 +46,9 @@ def test_discovery_workbench_evidence_reviews_and_mode_comparison(tmp_path, monk
     app.state.trade_discovery_worker = SimpleNamespace(wake=lambda: acknowledged.append('wake'))
     client = TestClient(app)
 
-    assert ui.PAGE in client.get('/workbench').text
+    workbench = client.get('/workbench').text
+    assert '/workbench/export-weekly' in workbench and ui.PAGE not in workbench
+    assert ui.PAGE in client.get('/workbench/export-weekly/references').text
     home = client.get(ui.PAGE)
     assert home.status_code == 200 and '新旧模型并行对照' in home.text
     assert '待核市场 印度、欧盟' in home.text and '扫描位置 7' in home.text

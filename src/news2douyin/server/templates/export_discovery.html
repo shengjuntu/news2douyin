@@ -4,7 +4,7 @@
 {% macro market_list(items) %}{% for market in items %}{{ region_label(market) }}{% if not loop.last %}、{% endif %}{% endfor %}{% endmacro %}
 <div class="row" style="justify-content:space-between">
   <div><a href="/workbench">研究工作台</a><h1>出口线索发现</h1></div>
-  <div class="row"><a href="/workbench/export-weekly">中国出口周报</a><a href="/workbench/trade-needs">贸易数据需求</a></div>
+  <div class="row"><a href="/workbench/export-weekly">外贸周报</a><a href="/workbench/trade-needs">贸易数据需求</a></div>
 </div>
 {% if error %}<p class="desk-error" role="alert">{{ error }}</p>{% endif %}
 {% if notice %}<p role="status">{{ notice }}</p>{% endif %}

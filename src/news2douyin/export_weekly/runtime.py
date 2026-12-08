@@ -21,8 +21,8 @@ LEASE = 'export-weekly-worker'
 
 def schedule(now):
     local = now.astimezone(BEIJING)
-    week = edition.monday(local.date()) - timedelta(weeks=1)
-    if local.weekday() == 0 and local.hour < 7:
+    week = edition.monday(local.date())
+    if now < edition.saturday_close(week.isoformat()):
         week -= timedelta(weeks=1)
     return week
 
@@ -139,7 +139,7 @@ class WeeklyWorker:
                     s.connection(execution_options={'isolation_level':'REPEATABLE READ'})
                 else:
                     s.connection().exec_driver_sql('BEGIN')
-                data = edition.compose(s, week, checkpoint)
+                data = edition.compose(s, week, checkpoint, window=edition.edition_window(s, week))
         except LeaseLost:
             raise
         except Exception:
@@ -158,7 +158,7 @@ class WeeklyWorker:
             lease.confirm(s)
             old = edition.latest(s, week)
             payload = dumps(data)
-            if not old or old.payload != payload:
+            if not old or (old.payload != payload and 'editor_body' not in loads(old.payload, {})):
                 s.add(ExportWeekEdition(week=week,revision=old.revision+1 if old else 1,
                                         published=stamp(now),payload=payload))
             job = s.get(ExportWeekJob, week)
@@ -210,7 +210,7 @@ class WeeklyWorker:
                                ('period','percent','from_china_usd','total_imports_usd','evidence'))
                     data['share']['observed'] = prior_share.get('observed',stamp(now)) if same else stamp(now)
                 payload = dumps(data)
-                if not old or old.payload != payload:
+                if not old or (old.payload != payload and 'editor_body' not in loads(old.payload, {})):
                     s.add(ExportReading(watch=row.key, version=old.version+1 if old else 1,
                                         observed=stamp(now), payload=payload))
                 available = trade.amount_value(data['target']) is not None

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from hashlib import sha256
 
 import pytest
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from news2douyin.geoeconomics.models import PolicyDocument
 from news2douyin.policy_sources import fetch, service
@@ -92,6 +92,10 @@ def test_worker_archives_versioned_notice_separately_from_attachment(tmp_path, m
         assert first['sha256'] == sha256(original).hexdigest()
         assert (first['published_at'], first['issued_on'], first['effective_on']) == (
             '2025-12-31', '2025-12-30', '2026-01-01')
+        from news2douyin.flow.models import FlowObservation
+        observations = session.exec(select(FlowObservation)).all()
+        assert {(item.kind, item.evidence_ref, item.subject_id) for item in observations} == {
+            ('policy_notice', first['id'], doc['id']), ('policy_attachment', table['id'], doc['id'])}
         assert table['notice_id'] == doc['id']
         assert table['parent_version_id'] == first['id']
         assert service.read_artifact(tmp_path, table)[0].read_bytes() == text_table

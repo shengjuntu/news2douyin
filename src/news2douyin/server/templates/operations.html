@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block title %}后台运行概览 · news2douyin{% endblock %}
-{% block graph_libraries %}{% endblock %}
+{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/flow.css">{% endblock %}
 {% macro stamp(at) %}{% if at %}<time datetime="{{ at }}">{{ at|local_ts('Asia/Shanghai', True) }}</time>{% else %}—{% endif %}{% endmacro %}
 {% block content %}
 <h1>后台运行概览</h1>
 <p class="desk-meta">采样 {{ stamp(overview.checked_at) }} · 北京时间　<a href="/admin">刷新</a>　<a href="/admin?view=collection">采集任务与统计</a></p>
+{% include 'flow_panel.html' %}
 {% for group in overview.groups %}
 <details class="card desk-gap" {% if group.key in ('intake','focus') %}open{% endif %}>
   <summary><strong>{{ group.label }}</strong>{% if group.unavailable %} <span class="badge warn">部分指标暂不可读</span>{% endif %}{% if group.rows|selectattr('alarm')|list %} <span class="badge warn">有异常</span>{% endif %}</summary>

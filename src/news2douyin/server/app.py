@@ -123,6 +123,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.action_vectors.start()
         with startup.phase('workers.semantic_map'):
             app.state.semantic_map_worker.start()
+        with startup.phase('workers.trade_research_events'):
+            app.state.trade_event_worker.start()
         with startup.phase('workers.export_weekly'):
             app.state.export_weekly_worker.start()
         with startup.phase('workers.country_policy'):
@@ -143,6 +145,7 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
         finally:
             app.state.finance_worker.stop()
             app.state.export_weekly_worker.stop()
+            app.state.trade_event_worker.stop()
             app.state.trade_observation_worker.stop()
             app.state.trade_discovery_worker.stop()
             app.state.policy_source_worker.stop()
@@ -239,6 +242,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     from .research import register_research_routes
     with startup.phase('application.research_routes'):
         register_research_routes(app, engine, storage_root)
+    from ..export_weekly.research_events import TradeResearchEventWorker
+    app.state.trade_event_worker = TradeResearchEventWorker(engine, app.state.research)
     from .focus_mcp import register_focus_mcp
     register_focus_mcp(app, engine)
     from ..desk.runtime import DeskWorker
@@ -356,6 +361,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
                 raise HTTPException(status_code=404, detail='run not found')
             return _run_to_dict(row)
 
+    from .observations import register as register_observation_routes
+    register_observation_routes(app, engine)
     from .news import register_news_routes
     register_news_routes(app, engine)
     from .interop import register as register_interop

@@ -124,16 +124,20 @@ def record_reports(session: Session, items: Iterable[dict], *, provider: str, ba
                              country=country, observed_at=recorded_at, published_at=_instant(item.get('published_at')),
                              provenance_json=_json(reference)))
     if accepted:
+        from ..flow.producers import record_report_changes
+        if session.get_bind().dialect.name == 'postgresql':
+            from ..storage.articles import lock_news
+            lock_news(session, 'flow:collected:' + provider)
+        received_at = recorded_at if observed_at else datetime.now(timezone.utc).isoformat()
+
         discovery = []
         statement = insert(SourceReport).on_conflict_do_nothing(index_elements=['key'])
         for offset in range(0, len(accepted), 100):
             chunk = accepted[offset:offset + 100]
-            eligible = {row['key']: evidence for row in chunk if (evidence := report_evidence(row))}
-            if eligible:
-                inserted = session.execute(statement.values(chunk).returning(SourceReport.key)).scalars().all()
-                discovery.extend(eligible[key] for key in inserted if key in eligible)
-            else:
-                session.execute(statement, chunk)
+            inserted = set(session.execute(statement.values(chunk).returning(SourceReport.key)).scalars())
+            fresh = [row for row in chunk if row['key'] in inserted]
+            record_report_changes(session, fresh, received_at)
+            discovery.extend(evidence for row in fresh if (evidence := report_evidence(row)))
         append_many(session, discovery)
     return [row['key'] for row in accepted]
 

@@ -1,5 +1,5 @@
 """Compose a closed Beijing week using only observations known by its cutoff."""
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 import re
 from sqlalchemy import func
 from sqlmodel import select
@@ -30,6 +30,36 @@ def bounds(week):
     return day_bounds_utc(start)[0], day_bounds_utc(start + timedelta(days=6))[1]
 
 
+def saturday_close(week):
+    saturday = date.fromisoformat(week) + timedelta(days=5)
+    return datetime.combine(saturday, time(18), BEIJING).astimezone(timezone.utc)
+
+
+def edition_window(session, week):
+    """Keep immutable archived windows and bridge a pre-upgrade Monday-based edition."""
+    existing = latest(session, week)
+    if existing:
+        saved = loads(existing.payload, {})
+        if saved.get('cutoff') and saved.get('from'):
+            return moment(saved['from']), moment(saved['cutoff'])
+        return bounds(week)
+    end = saturday_close(week)
+    start = end - timedelta(days=7)
+    previous = (date.fromisoformat(week) - timedelta(weeks=1)).isoformat()
+    prior = latest(session, previous)
+    if prior:
+        prior_end = loads(prior.payload, {}).get('cutoff')
+        start = moment(prior_end) if prior_end else bounds(previous)[1]
+    # When filling an older missing issue preceding a legacy edition, cover
+    # the complete intervening weekend, up to that edition's known start.
+    next_week = (date.fromisoformat(week) + timedelta(weeks=1)).isoformat()
+    following = latest(session, next_week)
+    if following:
+        following_start = loads(following.payload, {}).get('from')
+        end = moment(following_start) if following_start else bounds(next_week)[0]
+    return start, end
+
+
 def latest(session, week):
     return session.exec(select(ExportWeekEdition).where(ExportWeekEdition.week == week)
                         .order_by(ExportWeekEdition.revision.desc()).limit(1)).first()
@@ -53,9 +83,10 @@ def impact_context(title, actor='', target='', channel=''):
     return '竞争与替代待核', '先查中国是否向同一目的市场供应可替代商品，再观察订单或进口份额是否变化。'
 
 
-def discover(session, week, checkpoint):
-    start, end = bounds(week)
-    last = (date.fromisoformat(week) + timedelta(days=6)).isoformat()
+def discover(session, week, checkpoint, *, window=None):
+    start, end = window or bounds(week)
+    first = start.astimezone(BEIJING).date().isoformat()
+    last = (end - timedelta(microseconds=1)).astimezone(BEIJING).date().isoformat()
     # These tokens identify already published evidence, including before later regenerations.
     old = set()
     earlier = session.exec(select(ExportWeekEdition.payload).where(ExportWeekEdition.week < week,
@@ -84,10 +115,10 @@ def discover(session, week, checkpoint):
         if len(pool)>32:
             del pool[min(pool, key=lambda k: (pool[k][0], k))]
 
-    change = _transitions(last)
+    change = _transitions(last, before=stamp(end))
     stmt = (select(PolicyAction, PolicyDocument.url).join(change, change.c.key == PolicyAction.key)
             .join(PolicyDocument, PolicyDocument.key == PolicyAction.document)
-            .where(change.c.day >= week, change.c.pos == 1))
+            .where(change.c.observed >= stamp(start), change.c.pos == 1))
     for action, url in session.exec(stmt):
         offer('policy', action.issue, action.quote, url, action.day, action.matter, STAGES[action.stage],
               identity(action.matter, action.stage, action.day, action.target), actor=action.actor, target=action.target)
@@ -101,7 +132,7 @@ def discover(session, week, checkpoint):
             offer('lead', title, excerpt, url, when.astimezone(BEIJING).date().isoformat(),
                   key, label, indirect=is_indirect(title, excerpt))
 
-    for payload in session.exec(select(FinanceEdition.payload).where(FinanceEdition.day >= week, FinanceEdition.day <= last,
+    for payload in session.exec(select(FinanceEdition.payload).where(FinanceEdition.day >= first, FinanceEdition.day <= last,
             FinanceEdition.published < stamp(end))):
         issue = loads(payload, {})
         for key in issue.get('order', {}).get('trade', []):
@@ -115,19 +146,21 @@ def discover(session, week, checkpoint):
         stmt = stmt.where(SourceReport.title.op('~*')(pattern))
     else:
         stmt = stmt.where(SourceReport.title.op('REGEXP')('(?i)'+pattern))
-    for offset in range(7):
+    day_start = start
+    while day_start < end:
         checkpoint()
-        day_start = start + timedelta(days=offset)
+        day_end = min(day_start + timedelta(days=1), end)
         daily = stmt.where(SourceReport.observed_at >= stamp(day_start),
-                           SourceReport.observed_at < stamp(day_start + timedelta(days=1)))
+                           SourceReport.observed_at < stamp(day_end))
         for batch in session.exec(daily).partitions():
             for row in batch:
                 lead(*row)
             checkpoint()
+        day_start = day_end
     stmt = (select(WorldProgress.story_id, WorldProgress.card_json, WorldProgress.observed_at, WorldStorySource.url)
             .join(WorldStorySource, WorldStorySource.progress_key == WorldProgress.key)
             .where(WorldProgress.observed_at >= start.isoformat(), WorldProgress.observed_at < end.isoformat(),
-                   WorldProgress.day >= week, WorldProgress.day <= last, WorldStorySource.ordinal == 0).execution_options(yield_per=500))
+                   WorldProgress.day >= first, WorldProgress.day <= last, WorldStorySource.ordinal == 0).execution_options(yield_per=500))
     for batch in session.exec(stmt).partitions():
         checkpoint()
         for story, raw, observed, url in batch:
@@ -158,12 +191,13 @@ def watch_info(w, selection=None):
     return info
 
 
-def compose(session, week, checkpoint):
+def compose(session, week, checkpoint, *, window=None):
     from ..trade_review.service import packets_for_week
 
-    start, end = bounds(week)
-    items = discover(session, week, checkpoint)
-    last = (date.fromisoformat(week) + timedelta(days=6)).isoformat()
+    start, end = window or bounds(week)
+    items = discover(session, week, checkpoint, window=(start, end))
+    first = start.astimezone(BEIJING).date().isoformat()
+    last = (end - timedelta(microseconds=1)).astimezone(BEIJING).date().isoformat()
     known = session.exec(select(ExportWatch, ExportWatchSource)
                          .outerjoin(ExportWatchSource, ExportWatchSource.watch == ExportWatch.key)
                          .where(ExportWatch.created < stamp(end))
@@ -191,7 +225,7 @@ def compose(session, week, checkpoint):
         if readings and readings[0].observed >= stamp(start) and (has_data or current.get('share') or prior.get('share')):
             updates.append(dict(**info, data=current, version=readings[0].version, observed=readings[0].observed,
                 prior=prior or None))
-    scans = session.exec(select(func.count()).select_from(PolicyScan).where(PolicyScan.day >= week,
+    scans = session.exec(select(func.count()).select_from(PolicyScan).where(PolicyScan.day >= first,
         PolicyScan.day <= last, PolicyScan.state == 'ready')).one()
     issue = dict(week=week, end=last, items=items, updates=updates, waiting=waiting, policy_days=scans)
     checkpoint()
@@ -209,6 +243,12 @@ def compose(session, week, checkpoint):
             matter = row['key'] if row['key'] in available else matches.get(row['key'])
             if matter:
                 row['study'] = matter
+    if window:
+        from .research_events import weekly_findings
+        issue.update(format_version=2, **{'from': stamp(start), 'cutoff': stamp(end)})
+        findings = weekly_findings(session, stamp(start), stamp(end))
+        if findings:
+            issue['findings'] = findings
     return issue
 
 
@@ -262,7 +302,96 @@ def study_summary(packet):
     return dict(readings=readings, comparisons=descriptions)
 
 
+def briefing(issue):
+    """Build readable sections by matter from this edition's frozen references only."""
+    from urllib.parse import urlsplit
+
+    sections = {}
+
+    def section(key, title):
+        return sections.setdefault(key, dict(title=title, lines=[], links=[]))
+
+    def link(block, url, label):
+        url = _url(url)
+        if url and all(ref[0] != url for ref in block['links']):
+            block['links'].append((url, label or urlsplit(url).hostname))
+
+    for finding in issue.get('findings', ()):
+        block = section(finding['matter_id'], finding['title'])
+        if finding.get('summary'):
+            prefix = '阶段性结论：' if finding.get('completeness') != 'complete' else ''
+            block['lines'].append(prefix + finding['summary'])
+        block['lines'].extend('待核实：' + gap for gap in finding.get('gaps', ()) if gap)
+        for ref in finding.get('references', ()):
+            link(block, ref.get('url'), ref.get('title'))
+    for item in issue.get('items', ()):
+        block = section(item.get('study') or item['key'], item['title'])
+        if item.get('excerpt') and item['excerpt'] != item['title']:
+            block['lines'].append(item['excerpt'])
+        if item.get('question'):
+            block['lines'].append('待核实：' + item['question'])
+        link(block, item.get('url'), item.get('stage') or '事件出处')
+    for row in issue.get('updates', ()):
+        block = section(row.get('study') or row['matter'], row['title'])
+        values = []
+        for point in (row['data']['baseline'], row['data']['target']):
+            values.append(f"{point['period']} 为 {format_amount(point)}")
+            for file in (point.get('evidence') or {}).get('files', ()):
+                if file.get('filename'):
+                    reference = f"原表《{file['filename']}》"
+                    if file.get('source_row'):
+                        reference += f"第 {file['source_row']} 行"
+                    values[-1] += f"（{reference}）"
+        block['lines'].append(f"中国对{row['market']}出口，{row['classification']} / HS {row['hs']}，" +
+                              '，'.join(values) + '。')
+        if row.get('mechanism'):
+            block['lines'].append('待验证：' + row['mechanism'])
+        link(block, row.get('url'), '事件出处')
+    for packet in issue.get('studies', ()):
+        block = section(packet['matter']['id'], packet['matter']['title'])
+        block['lines'].extend(h['title'] + '（待验证）：' + h['reason'] for h in packet['hypotheses'])
+        summary = study_summary(packet)
+        block['lines'].extend(summary['readings'] + summary['comparisons'])
+        block['lines'].extend('待核实：' + gap for gap in packet.get('gaps', ())[:2])
+        for ref in packet['evidence']:
+            link(block, ref.get('url'), ref.get('label'))
+    for row in issue.get('waiting', ()):
+        block = section(row.get('study') or row['matter'], row['title'])
+        if row.get('target'):
+            reason = coverage_reason(row['target']) or waiting_status(row['target'])
+        else:
+            reason = '等待统计发布'
+        block['lines'].append(f"后续核对{row['market']} {row['classification']} / HS {row['hs']} "
+                              f"在 {row['target_period']} 的数据。{reason}")
+        link(block, row.get('url'), '事件出处')
+    lines = []
+    displayed = list(sections.values())[:8]
+    if len(displayed) > 1:
+        lines.append('本期关注　' + '、'.join(_md(block['title']) for block in displayed[:3]) + '。')
+    for block in displayed:
+        lines.append('## ' + _md(block['title']))
+        lines.extend(_md(line, 2400) for line in dict.fromkeys(block['lines']))
+        if block['links']:
+            lines.append('依据　' + '、'.join(_md_link(url, label) for url, label in block['links']))
+    if len(sections) > len(displayed):
+        lines.append(f"更多 {len(sections) - len(displayed)} 项材料见本期原始资料参考。")
+    return '\n\n'.join(lines) or '本期尚未取得可写入周报的新进展。'
+
+
 def markdown(issue, revision, *, reviewed=''):
+    if issue.get('format_version') == 2 or 'editor_body' in issue:
+        first = moment(issue.get('from'))
+        end = moment(issue.get('cutoff'))
+        bounds = (first.astimezone(BEIJING).strftime('%Y-%m-%d %H:%M') + ' 至 ' +
+                  end.astimezone(BEIJING).strftime('%Y-%m-%d %H:%M') if first and end
+                  else f"{issue['week']} 至 {issue['end']}")
+        body = issue['editor_body'] if 'editor_body' in issue else briefing(issue)
+        status = '已复核 ' + reviewed if reviewed else '待复核'
+        return f"# 国际事件与中国出口影响周报\n\n{bounds}（北京时间） · 第 {revision} 版 · {status}\n\n{body}\n"
+    return legacy_markdown(issue, revision, reviewed=reviewed)
+
+
+def legacy_markdown(issue, revision, *, reviewed=''):
     lines = ['# 国际事件与中国出口影响周报', '',
              f"{issue['week']} 至 {issue['end']}（北京时间） · 第 {revision} 版 · {('已复核 '+reviewed) if reviewed else '待复核'}", '',
              '## 本周新变化', '']

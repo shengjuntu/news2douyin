@@ -15,6 +15,7 @@ from sqlmodel import Session, select
 
 from ..intake.runtime import ReceiverBusy, ReceiverLock
 from ..intake.service import IntakeHTTPError
+from ..scheduler.resources import permit
 from ..storage.articles import lock_news
 from . import audit, catalog, convert
 from .bandwidth import HistoryBandwidth
@@ -111,6 +112,10 @@ class ArchiveWorker:
 
     def is_set(self):
         return self.stop_event.is_set() or self.pause_event.is_set()
+
+    def _check_download(self):
+        if self.is_set():
+            raise InterruptedError('历史归档已暂停')
 
     def _job(self, session, key, start, end, mentions, *, case_key='', node_key=''):
         if start < FIRST or end > _today() or end < start:
@@ -223,8 +228,9 @@ class ArchiveWorker:
     def _prepare(self, job):
         track = self._track_transfer(phase='catalog')
         try:
-            packages = catalog.list_packages(job.date_from, job.date_to, _kinds(job.mentions),
-                                             cache_dir=self.root / 'catalog', stop=self, progress=track)
+            with permit(self.engine, 'gdelt-history', wait=True, check=self._check_download):
+                packages = catalog.list_packages(job.date_from, job.date_to, _kinds(job.mentions),
+                                                 cache_dir=self.root / 'catalog', stop=self, progress=track)
         except (catalog.ArchiveTransferError, IntakeHTTPError):
             self.waiting_transfer = self.transfer
             raise
@@ -336,8 +342,9 @@ class ArchiveWorker:
                              phase='downloading', updated_at=time(), received_bytes=0,
                              expected_bytes=part.size, speed_bps=None)
         try:
-            catalog.download_package(package, self._staged(part), stop=self,
-                                     progress=lambda received, total: track(part.key, received, total))
+            with permit(self.engine, 'gdelt-history', wait=True, check=self._check_download):
+                catalog.download_package(package, self._staged(part), stop=self,
+                                         progress=lambda received, total: track(part.key, received, total))
         except (catalog.ArchiveTransferError, IntakeHTTPError):
             self.waiting_transfer = self.transfer
             raise
@@ -424,6 +431,8 @@ class ArchiveWorker:
                 relative = published.parquet.relative_to(self.root).as_posix()
                 if not session.get(HistoryPublication, relative):
                     session.add(HistoryPublication(path=relative, group_key=group.key))
+                    from ..flow.producers import record_history_batch
+                    record_history_batch(session, group, published, relative)
                 session.merge(HistoryPublicationCheck(path=relative, file_signature=audit.file_signature(published.parquet),
                                                        invalid_rows=published.invalid_rows))
                 ready = list(session.exec(select(HistoryPart).where(HistoryPart.key.in_(selected))))

@@ -285,6 +285,14 @@ def step(engine,storage_root,feed=None,now=None,stop=None):
         if feed:query=query.where(FeedState.key==feed)
         selected=s.exec(query.order_by(FeedState.updated_at,FeedState.key).limit(1)).first()
     if not selected:return False
+    from ..scheduler.resources import permit
+    with permit(engine, 'gdelt-live') as admitted:
+        if not admitted:
+            return False
+        return _receive(engine, storage_root, selected, now, realtime, stop)
+
+
+def _receive(engine, storage_root, selected, now, realtime, stop):
     with Session(engine,expire_on_commit=False) as s:
         lock_news(s,'intake:feed:'+selected)
         item=s.get(FeedState,selected)
@@ -402,6 +410,8 @@ def step(engine,storage_root,feed=None,now=None,stop=None):
             stored=s.get(IntakeBatch,key)
             for name,value in result.items():setattr(stored,name,value)
             stored.state='archived';stored.last_error='';s.add(stored)
+            from ..flow.producers import record_intake_batch
+            record_intake_batch(s, stored, mode='live' if target == item.latest_available else 'history')
             schedule.settle(s,current,target)
             current.latest_available=item.latest_available
             current.latest_md5=item.latest_md5;current.latest_bytes=item.latest_bytes;current.manifest_checked=item.manifest_checked

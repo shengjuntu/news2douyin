@@ -14,6 +14,7 @@ from sqlalchemy import func
 from sqlmodel import Session,select
 
 from news2douyin.collect import service as collect
+from news2douyin.flow.models import FlowObservation
 from news2douyin.server.app import create_app
 from news2douyin.storage.models import Article,ArticleVersion,ArticleEventLink,Event,RunRecord
 from news2douyin.tasks.control import TaskWorkerStopping
@@ -116,6 +117,7 @@ def test_repeated_and_reordered_cached_lists_do_not_create_fake_article_versions
     with Session(application.state.engine) as session:
         assert count(session,Article)==count(session,ArticleVersion)==3
         assert count(session,Event)==0
+        assert count(session,FlowObservation) == 3  # cosmetic moves within top three do not re-alert
     snapshots=list(storage.rglob('newsnow-snapshots.json'))
     assert len(snapshots)==3
     payloads=[value for value in archive_texts(storage) if 'question-1' in value and 'question-2' in value]
@@ -146,6 +148,9 @@ def test_capacity_does_not_skip_tail_source_and_raw_snapshots_keep_all_rows(app,
     assert upstream.calls==['zhihu','cls']
     with Session(application.state.engine) as session:
         domains={row.source_domain for row in session.exec(select(Article))}
+        entire_boards = session.exec(select(FlowObservation).where(FlowObservation.kind=='newsnow_item')).all()
+        assert len(entire_boards) == 3  # also publishes the item beyond profile.max_items
+        assert all((storage / observed.evidence_ref).is_file() for observed in entire_boards)
     assert domains=={'www.zhihu.com','www.cls.cn'}
     body='\n'.join(archive_texts(storage))
     assert 'question-1' in body and 'question-2' in body and '2534448' in body

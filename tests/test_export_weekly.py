@@ -93,7 +93,7 @@ def test_weekly_lifecycle_peer_outage_publication_and_revisions(desk,peer,monkey
             s.add(SourceReport(key=key,provider='wire',batch='',row_index=0,url='https://wire.test/'+key,
                 title=title,observed_at=seen))
         s.commit()
-    assert '中国出口周报' in client.get('/workbench').text
+    assert '外贸周报' in client.get('/workbench').text
     issue=make(week,'2023-07-24T02:00')
     assert len(issue['items'])==1 and issue['items'][0]['indirect']
     item=issue['items'][0]['key']
@@ -195,9 +195,9 @@ def test_schedule_and_retry_are_durable(desk,monkeypatch):
     app, client=desk
     worker=app.state.export_weekly_worker
     monkeypatch.setenv('NEWS2DOUYIN_EXPORT_WEEKLY_AUTO','1')
-    assert runtime.schedule(clock('2023-07-23T22:59'))==date(2023,7,10)
-    assert runtime.schedule(clock('2023-07-23T23:00'))==date(2023,7,17)
-    # A restart after missed Mondays catches up one week per step.
+    assert runtime.schedule(clock('2023-07-22T09:59'))==date(2023,7,10)
+    assert runtime.schedule(clock('2023-07-22T10:00'))==date(2023,7,17)
+    # A restart after missed Saturday cutoffs catches up one week per step.
     assert worker.step(clock('2023-07-24T01:00'))
     again=runtime.WeeklyWorker(app.state.engine)
     for _ in range(3):

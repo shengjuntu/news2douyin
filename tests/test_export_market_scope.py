@@ -79,7 +79,7 @@ def test_invalid_legacy_watch_withdrawal_live_and_archive(desk, monkeypatch):
         [waiting] = issue['waiting']
         assert waiting['baseline']['amount'] is None and waiting['target']['amount'] is None
         assert '116' in trade.coverage_reason(waiting['target'])
-    response = client.get(PAGE, params={'week': week})
+    response = client.get(PAGE + '/references', params={'week': week})
     assert response.status_code == 200
     assert '671,356' not in response.text and '须重新登记' in response.text
     assert client.get(PAGE + '/download', params=frozen).content == initial

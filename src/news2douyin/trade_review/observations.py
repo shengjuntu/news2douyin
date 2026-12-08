@@ -84,6 +84,31 @@ def requests(session, matter_id, *, need_id='', limit=120):
     return [dict(need_id=row.key, query=json.loads(row.query)) for row in rows]
 
 
+def _notify_matters(session, row, payload, previous):
+    """Route a changed statistical vintage to the matters following that series."""
+    from ..flow.service import publish_many
+
+    def reported(value):
+        return (value['coverage']['local'] == 'verified' and value['coverage']['record'] == 'present'
+                and value['value'] is not None and bool(value['evidence'].get('files')))
+
+    # A formerly reported value can be retracted. Missing-series heartbeats
+    # should never spend a research run, but a retraction is worth checking.
+    if not reported(payload) and (previous is None or not reported(json.loads(previous.payload))):
+        return
+    matters = session.exec(select(TradeSubscription.matter_id).where(
+        TradeSubscription.need_id == row.need_id, TradeSubscription.active.is_(True)).distinct())
+    query = payload['query']
+    publish_many(session, (dict(
+        kind='trade_observation', source='tradeview', publisher=query['source'],
+        subject_id=matter + '/' + row.need_id, version=str(row.version),
+        title=f"{query['period']} · {query['classification_code']} {query['cmd_code']} · {query['metric']}",
+        evidence_ref=f'trade-observation:{row.need_id}:{row.version}', observed_at=row.observed_at,
+        attributes={'matter_id': matter, 'need_id': row.need_id, 'period': query['period'],
+                    'value': payload['value'], 'unit': payload['unit'], 'reported': reported(payload)}
+    ) for matter in matters))
+
+
 def record(session, matter_id, need_id, response, *, observed_at):
     """Append one change to a shared request; the caller owns the write transaction."""
     lock_news(session, LOCK_NAME)
@@ -100,6 +125,7 @@ def record(session, matter_id, need_id, response, *, observed_at):
     row = TradeObservationVersion(need_id=need_id, version=1 if previous is None else previous.version+1,
                                   observed_at=observed_at, fingerprint=fingerprint, payload=_encode(payload))
     session.add(row)
+    _notify_matters(session, row, payload, previous)
     return _native_snapshot(row), True
 
 

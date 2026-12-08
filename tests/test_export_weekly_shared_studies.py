@@ -86,7 +86,7 @@ def test_weekly_study_link_and_handoff_use_the_frozen_observation(desk, monkeypa
     assert frozen['observations'][0]['payload']['value'] == 0
     assert '0.00 美元' in old_markdown.decode()
     assert datetime.fromisoformat(frozen['as_of']) == requested[-1][1]
-    page = client.get(PAGE, params={'week': first_week, 'revision': 1})
+    page = client.get(PAGE + '/references', params={'week': first_week, 'revision': 1})
     assert 'matter=source%3Ashared-rice&amp;week=2023-08-28&amp;revision=1' in page.text
 
     vintages.append((clock('2023-09-08T00:00'), 175))

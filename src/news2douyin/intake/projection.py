@@ -509,7 +509,10 @@ def project_step(engine,storage_root,limit=None,*,time_budget_ms=None,now=None,o
             prepared.append((raw,document,error))
         timings['prepare']=round((perf_counter()-tick)*1000,3)
         phase='sql_lock';tick=perf_counter()
-        with Session(engine) as s:
+        from ..scheduler.resources import permit
+        with permit(engine, 'gdelt-projection') as admitted, Session(engine) as s:
+            if not admitted:
+                return False
             lock_news(s,'intake:projection-turn','intake:batch:'+key)
             batch=s.get(IntakeBatch,key)
             if not batch or batch.state!='archived' or batch.projected_offset!=offset:return True
@@ -706,7 +709,7 @@ def import_document(engine,payload):
         article,version=_upsert(s,document,locked=True)
         from ..candidates.service import record_reports
 
-        record_reports(s, [dict(url=document.uri, title=document.title, content=document.content,
+        reports = record_reports(s, [dict(url=document.uri, title=document.title, content=document.content,
             content_kind=document.metadata.get('content_kind','text'), country=document.country,
             **_document_language(document),
             fetched_at=document.observed_at, published_at=document.published_at)],
@@ -718,7 +721,11 @@ def import_document(engine,payload):
             source_record_id=document.record_id,status='projected',article_key=article.article_key,
             revision=version.revision if version else 0,
             envelope_json=json.dumps(document.model_dump(exclude={'content'}),ensure_ascii=False))
-        s.add(receipt);counter.projected+=1;counter.updated=utc_now_iso();s.add(counter)
+        s.add(receipt)
+        if not reports:
+            from ..flow.producers import record_connector_receipt
+            record_connector_receipt(s, document, receipt)
+        counter.projected+=1;counter.updated=utc_now_iso();s.add(counter)
         s.flush();result=dict(_receipt_data(receipt),reused=False)
         s.commit();return result
 

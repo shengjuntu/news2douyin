@@ -18,6 +18,7 @@ import pytest
 from sqlmodel import Session, select
 
 from news2douyin.history_archive import catalog, convert, service
+from news2douyin.flow.models import FlowObservation, FlowDelivery
 from news2douyin.history_archive.models import HistoryGroup, HistoryPart, HistoryPublication
 from news2douyin.history_archive.search import find_leads
 from news2douyin.server.app import create_app
@@ -273,6 +274,11 @@ def test_archive_failed_source_retry_preserves_published_parts(archive_app, monk
     calls = Counter(name for name in transport.calls if name.endswith('.zip'))
     assert calls[failed] == 2 and all(count == 1 for name, count in calls.items() if name != failed)
     assert len(service.query_groups(engine, OLD, NEW)) == 4
+    with Session(engine) as session:
+        receipts = session.exec(select(FlowObservation)).all()
+        assert {o.evidence_ref for o in receipts} == {item['path'] for item in service.query_groups(engine, OLD, NEW)}
+        assert all(o.mode == 'history' and o.kind == 'gdelt_batch' for o in receipts)
+        assert not session.exec(select(FlowDelivery)).first()
     assert committed.issubset({item['path'] for item in service.query_groups(engine, OLD, NEW)})
     assert final['progress']['ready_bytes'] == sum(map(len, transport.archives.values()))
 

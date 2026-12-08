@@ -12,6 +12,7 @@ from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
+from ..scheduler.resources import JoinedCollectionRequest, acquisition_retry_at
 from ..storage.models import (CollectJob, RunRecord, ScheduleOccurrence, TaskRecord,
                               TaskEvent, TaskCheckpoint, TaskItem, utc_now_iso)
 from ..storage.utils import dumps, loads
@@ -60,6 +61,34 @@ def update_schedule(session, task):
             session.add(job)
 
 
+def _join_acquisition(session, profile, scheduled, key, request_hash, max_attempts):
+    # A manual request and a scheduled occurrence may share the same not-yet-read
+    # source snapshot. Keep separate schedules, filters, trial runs and retries distinct.
+    if profile.get('provider') not in ('newsnow', 'worldnewsapi', 'gdelt', 'gkg'):
+        return None
+    candidate = select(TaskRecord).where(
+        TaskRecord.profile_name == profile['name'], TaskRecord.profile_json == dumps(profile),
+        TaskRecord.max_attempts == max_attempts, TaskRecord.attempts <= 1,
+        TaskRecord.status.in_(('queued', 'running')),
+        TaskRecord.stage.in_(('queued', 'waiting_resource', 'starting', 'fetching')))
+    if scheduled:
+        candidate = candidate.where(TaskRecord.trigger_type == 'manual', TaskRecord.occurrence_key.is_(None))
+    else:
+        candidate = candidate.where(TaskRecord.occurrence_key.is_not(None))
+    task = session.exec(candidate.order_by(TaskRecord.queued_at).limit(1).with_for_update()).first()
+    if not task:
+        return None
+    if scheduled:
+        task.job_id, task.occurrence_key = scheduled['job_id'], scheduled['occurrence_key']
+        session.add(ScheduleOccurrence(**scheduled, status=task.status))
+    elif key:
+        session.add(JoinedCollectionRequest(key=key, task_id=task.task_id, request_hash=request_hash))
+    add_event(session, task, 'collection_request_joined')
+    update_schedule(session, task)
+    session.commit()
+    return task_dict(task)
+
+
 class TaskService:
     def __init__(self, engine):
         self.engine = engine
@@ -100,8 +129,18 @@ class TaskService:
                 old = session.exec(select(TaskRecord).where(TaskRecord.idempotency_key == key)).first()
                 if old:
                     return task_dict(old) if scheduled else self._same_request(old, request_hash)
+                joined = session.get(JoinedCollectionRequest, key)
+                if joined:
+                    if joined.request_hash != request_hash:
+                        raise TaskConflict('idempotency_key was already used for a different request')
+                    return task_dict(session.get(TaskRecord, joined.task_id))
             if scheduled:
                 if session.get(ScheduleOccurrence, scheduled['occurrence_key']):
+                    joined = session.exec(select(TaskRecord).where(
+                        TaskRecord.job_id == scheduled['job_id'],
+                        TaskRecord.occurrence_key == scheduled['occurrence_key'])).first()
+                    if joined:
+                        return task_dict(joined)
                     return None  # Legacy occurrence: do not guess whether its effects ran.
                 job = session.get(CollectJob, scheduled['job_id'])
                 if not job or not job.enabled or job.schedule_type == 'archived' or job.profile_name != profile_name:
@@ -123,6 +162,10 @@ class TaskService:
             if profile.get('provider')=='gkg':
                 from ..collect.providers.gkg import batch, scheduled_batch
                 profile['gkg_batch'] = scheduled_batch(profile, local) if scheduled else batch(profile)
+            if not trial:
+                joined = _join_acquisition(session, profile, scheduled, key, request_hash, max_attempts)
+                if joined:
+                    return joined
             task = TaskRecord(task_id=uuid4().hex, profile_name=profile_name,
                               profile_json=dumps(profile), request_hash=request_hash,
                               idempotency_key=key, max_attempts=max_attempts)
@@ -210,12 +253,13 @@ class TaskService:
 
     def claim(self, lease_seconds=30):
         with Session(self.engine) as session:
-            ids = list(session.exec(select(TaskRecord.task_id).where(TaskRecord.status == 'queued')
+            ids = list(session.exec(select(TaskRecord.task_id).where(
+                       TaskRecord.status == 'queued', TaskRecord.lease_until <= time.time())
                        .order_by(TaskRecord.queued_at, TaskRecord.task_id).limit(20)))
             for task_id in ids:
                 now, owner = time.time(), uuid4().hex
                 result = session.exec(update(TaskRecord).where(TaskRecord.task_id == task_id,
-                         TaskRecord.status == 'queued').values(status='running', stage='starting',
+                         TaskRecord.status == 'queued', TaskRecord.lease_until <= now).values(status='running', stage='starting',
                          lease_owner=owner, lease_until=now + lease_seconds,
                          attempts=TaskRecord.attempts + 1, started_at=utc_now_iso(),
                          finished_at=None, error_text=None, run_id=None))
@@ -373,6 +417,21 @@ class TaskContext:
         if run is not None:
             session.add(run)
         self.service._finish(session, task, 'succeeded')
+
+    def defer_acquisition(self, source):
+        # claim() uses lease_until as the first eligible time for a queued task.
+        # Release this worker immediately so another source can make progress.
+        with Session(self.service.engine) as session:
+            task = self.fence(session, allow_cancel=True, allow_stop=True)
+            task.attempts = max(0, task.attempts - 1)
+            if task.status == 'cancel_requested':
+                self.service._finish(session, task, 'cancelled')
+            else:
+                task.status, task.stage = 'queued', 'waiting_resource'
+                task.lease_owner, task.lease_until = None, acquisition_retry_at(session, source)
+                add_event(session, task, 'waiting_resource')
+                update_schedule(session, task)
+            session.commit()
 
     def terminate(self, status, error=None, interrupted=False):
         with Session(self.service.engine) as session:
