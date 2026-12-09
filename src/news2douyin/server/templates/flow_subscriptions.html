@@ -1,0 +1,59 @@
+{% extends 'base.html' %}
+{% block title %}订阅与分发 · news2douyin{% endblock %}
+{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/flow.css">{% endblock %}
+{% block content %}
+{% set tab = 'subscriptions' %}{% include 'flow_strategy_tabs.html' %}
+{% if message %}<p role="status" class="desk-alert">{{ message }}</p>{% endif %}
+<section id="rules">
+<div class="flow-heading"><h2>已登记的订阅</h2><a class="action-link" href="/admin/subscriptions?new=1#rule">新建订阅</a></div>
+<table><thead><tr><th>名称</th><th>触发方式</th><th>选择策略</th><th>去向</th><th>状态</th></tr></thead><tbody>
+{% for rule in rules %}
+<tr><th><a href="/admin/subscriptions?key={{ rule.key|urlencode }}#rule">{{ rule.label }}</a></th><td>观测入库时</td><td>字段条件{% if rule.python_filter %} + <a href="/admin/strategies?key={{ rule.python_filter.key|urlencode }}&amp;version={{ rule.python_filter.version }}#version">{{ rule.python_filter.key }} v{{ rule.python_filter.version }}</a>{% endif %}</td>
+<td><a href="{{ '/radar/finance' if rule.target=='daily_finance' else '/workbench/export-weekly' }}">{{ flow_labels.get(rule.target,rule.target) }}</a></td><td>{{ '已启用' if rule.enabled else '已暂停' }}</td></tr>{% endfor %}
+<tr><th><a href="/admin/daily-radar">每日精选</a></th><td>按日汇总</td><td>{% if daily.error %}{{ daily.error }}{% else %}{{ daily.key }} · 选 {{ daily.limit }} 条{% endif %}</td><td><a href="/radar">每日期次</a></td><td>{{ '自动生成' if daily.enabled else '手动生成' }}</td></tr>
+</tbody></table>
+<p class="desk-meta"><a href="/admin?view=flow&amp;hours=24#flow-records">查看逐条投递与回执</a></p>
+{% if failures %}<details class="desk-gap"><summary>策略执行失败记录</summary><table><thead><tr><th>订阅</th><th>策略</th><th>最近失败</th><th>累计次数</th><th>原因</th></tr></thead><tbody>{% for f in failures %}<tr><td><a href="/admin/subscriptions?key={{ f.subscription_key|urlencode }}#rule">{{ f.subscription_key }}</a></td><td>{{ f.strategy_key }} v{{ f.version }}</td><td>{{ f.last_failed_at|local_ts('Asia/Shanghai',True) }} · #{{ f.observation_id }}</td><td>{{ f.count }}</td><td>{{ f.detail }}</td></tr>{% endfor %}</tbody></table></details>{% endif %}
+</section>
+{% if edit %}
+<section id="rule" class="card">
+<h2>{{ ('编辑 · ' ~ selected.label) if selected.key else '新建研究订阅' }}</h2>
+{% if error %}<p class="desk-error" role="alert">{{ error }}</p>{% endif %}
+<form method="post" action="/admin/subscriptions#rule" class="desk-form">
+<input type="hidden" name="revision" value="{{ revision }}">
+<div class="flow-fields">
+<label>订阅编号 <input name="key" value="{{ selected.key }}" maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}" {% if revision %}readonly{% endif %} placeholder="export-policy" required></label>
+<label>名称 <input name="label" value="{{ selected.label }}" maxlength="150" required></label>
+</div>
+<label>投递目标 <select name="target">{% for k,v in [('external_trade','外贸研究收件箱'),('daily_finance','每日财经候选')] %}<option value="{{ k }}" {% if selected.target==k %}selected{% endif %}>{{ v }}</option>{% endfor %}</select></label>
+<p class="desk-meta">填入的各项须同时满足。同一栏的多个值用逗号或换行分隔。</p>
+<div class="flow-fields">
+<label>采集来源 <textarea name="sources" rows="2" placeholder="mofcom, newsnow">{{ selected.sources|join(', ') }}</textarea></label>
+<label>观测类型 <textarea name="kinds" rows="2" placeholder="policy_notice, policy_attachment">{{ selected.kinds|join(', ') }}</textarea></label>
+<label>发布机构 <textarea name="publishers" rows="2">{{ selected.publishers|join(', ') }}</textarea></label>
+<label>标题 / 摘录关键词 <textarea name="terms" rows="2">{{ selected.terms|join(', ') }}</textarea></label>
+</div>
+<label>跟踪特定对象（来源中的对象编号）<textarea name="subjects" rows="2">{{ selected.subjects|join(', ') }}</textarea></label>
+<details><summary>可用渠道与类型</summary>
+<p>渠道：{% for k in ['mofcom','gacc','gdelt','newsnow','worldnewsapi'] %}{{ flow_labels[k] }} <code>{{ k }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<p>{% for k,v in flow_kinds.items() %}{{ v }} <code>{{ k }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p></details>
+{% set bound = selected.python_filter|default({}) %}
+{% if filters or bound %}
+<label>Python 过滤器 <select name="strategy_ref"><option value="">只用字段条件</option>{% for f in filters %}<option value="{{ f.key }}@{{ f.version }}" {% if bound and bound.key==f.key and bound.version==f.version %}selected{% endif %}>{{ f.label }} · {{ f.key }} · v{{ f.version }}</option>{% endfor %}</select></label>
+<label>策略参数（JSON） <textarea name="params" rows="2" maxlength="8192">{{ params_text }}</textarea></label>
+<label>策略管理令牌 <input type="password" name="admin_token" autocomplete="off" placeholder="使用或移除 Python 策略时填写"></label>
+{% else %}<p><a href="/admin/strategies">登记 Python 过滤器</a></p>{% endif %}
+<div class="row">{% for k,v in [('enabled','启用订阅'),('trade_only','仅具体贸易措施或供给、物流变化'),('include_history','包括新入库的历史资料')] %}<label><input type="checkbox" name="{{ k }}" value="true" {% if selected[k] %}checked{% endif %}> {{ v }}</label>{% endfor %}</div>
+<button name="action" value="preview" class="ghost">试跑最近七天</button> <button name="action" value="save">保存订阅</button>
+</form>
+{% if report is not none %}
+<div class="flow-preview" role="status"><h3>试跑结果</h3><p>最近七天已检查 {{ report.total_examined }} 条版本记录，命中 {{ report.matched }} 条。{% if report.truncated %}已达到样本上限，只检查了最近 {{ report.total_examined }} 条。{% endif %}本次试跑未投递。</p>
+{% if report.errors %}<p role="alert" class="desk-error">执行失败 {{ report.errors }} 条</p>{% endif %}
+{% for caption, records in [('命中示例',report.samples), ('未命中示例',report.unmatched_samples),('执行失败',report.error_samples)] %}{% if records %}
+<details class="desk-gap" {% if loop.first %}open{% endif %}><summary>{{ caption }}</summary><ol class="flow-records">{% for row in records %}<li>
+{% if row.url|safe_url %}<a href="{{ row.url|safe_url }}" target="_blank" rel="noopener noreferrer">{{ row.title or row.subject_id }}</a>{% else %}{{ row.title or row.subject_id }}{% endif %}
+<div class="small">{{ flow_kinds.get(row.kind,row.kind) }} · {{ row.source }} · {{ row.reason }}</div></li>{% endfor %}</ol></details>{% endif %}{% endfor %}</div>
+{% endif %}
+</section>
+{% endif %}
+{% endblock %}

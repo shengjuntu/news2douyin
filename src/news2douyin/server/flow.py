@@ -13,7 +13,7 @@ from sqlalchemy import literal, union_all
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session, select
 
-from ..flow import service
+from ..flow import service, strategies
 from ..flow.models import FlowObservation
 from ..intake import service as intake
 from ..intake.feeds import FEEDS
@@ -22,14 +22,17 @@ from ..policy_sources import service as policy
 from ..storage.articles import lock_news
 from ..storage.models import CollectJob, CollectProfile, ProfileState
 from .research import same_origin
+from .strategy_admin_ui import parse_params, register_strategies
+from .strategy_auth import require_admin
 
 SOURCE_PAGE = '/admin/sources'
+SUBSCRIPTIONS = '/admin/subscriptions'
 PAGE_SIZE = 25
 SLUG = r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
 LABELS = {'mofcom': '商务部', 'gacc': '海关总署', 'gdelt': 'GDELT', 'gkg': 'GDELT GKG',
           'gdelt-live': 'GDELT 实时', 'gdelt-repair': 'GDELT 缺口回补', 'gdelt-history': 'GDELT 历史归档',
           'policy-mofcom': '商务部', 'policy-gacc': '海关总署', 'newsnow-projection': 'NewsNow 榜单投影',
-          'gdelt-projection': 'GDELT 数据投影', 'newsnow': 'NewsNow', 'worldnewsapi': 'World News API', 'external_trade': '外贸研究'}
+          'gdelt-projection': 'GDELT 数据投影', 'newsnow': 'NewsNow', 'worldnewsapi': 'World News API', 'external_trade': '外贸研究', 'daily_finance': '每日财经候选'}
 KINDS = {'policy_notice': '公告版本', 'policy_attachment': '附件版本', 'article': '报道版本',
          'newsnow_item': '榜单变化', 'gdelt_batch': '归档批次', 'gdelt_article': 'GKG 报道',
          'external_observation': '外部观测'}
@@ -143,43 +146,89 @@ def _revision(rule):
 
 
 def register(app, engine, render):
-    def settings(session, *, key='', draft=None, revision=None, report=None, message='', error='', status=200):
+    register_strategies(app, engine, render)
+
+    def settings(session, *, key='', edit=False, draft=None, revision=None, report=None, message='', error='',
+                 status=200, params_text=None):
         rules = service.subscriptions(session)
         saved = next((r for r in rules if r['key'] == key), None)
+        if key and saved is None and draft is None:
+            raise HTTPException(404, '订阅不存在')
         selected = draft or saved or _blank()
         revision = _revision(saved) if revision is None else revision
-        page = render('flow_sources.html', active='home', rules=rules, selected=selected, report=report,
-                      message=message, error=error, revision=revision, flow_labels=LABELS, flow_kinds=KINDS, **_source_inventory(session))
+        selected_filter = selected.get('python_filter') or {}
+        if params_text is None:
+            params_text = json.dumps(selected_filter.get('params', {}), ensure_ascii=False, indent=2)
+        filters = [r for r in strategies.catalog(session) if r['implementation'] == 'python' and r['state'] == 'published']
+        page = render('flow_subscriptions.html', active='subscriptions', rules=rules, selected=selected, report=report,
+                      edit=edit or bool(key or draft), filters=filters, params_text=params_text,
+                      daily=strategies.daily_settings(), failures=service.filter_failures(session, limit=20),
+                      message=message, error=error, revision=revision, flow_labels=LABELS, flow_kinds=KINDS)
         page.status_code = status
         page.headers['Cache-Control'] = 'private, no-store'
         return page
 
     @app.get(SOURCE_PAGE)
     def sources(key: str = Query('', max_length=128), saved: bool = False):
+        if key:
+            return RedirectResponse(SUBSCRIPTIONS + '?' + urlencode({'key': key, 'saved': int(saved)}) + '#rule', 303)
         with Session(engine) as session:
-            return settings(session, key=key, message='设置已保存。' if saved else '')
+            return render('flow_sources.html', active='home', message='设置已保存。' if saved else '',
+                          flow_labels=LABELS, **_source_inventory(session))
+
+    @app.get(SUBSCRIPTIONS)
+    def subscriptions(key: str = Query('', max_length=128), new: bool = False, saved: bool = False,
+                      strategy: str = Query('', max_length=128), version: int | None = Query(None, ge=1)):
+        with Session(engine) as session:
+            draft = None
+            if strategy or version is not None:
+                if key or not new or not strategy or not version:
+                    raise HTTPException(422, '为新订阅选择策略时须指定策略和版本')
+                try:
+                    row = strategies.resolve(session, dict(key=strategy, version=version))
+                except ValueError as exc:
+                    raise HTTPException(422, str(exc)) from None
+                draft = dict(_blank(), python_filter=dict(key=row.key, version=row.version, params={}))
+            return settings(session, key=key, edit=new, draft=draft, message='设置已保存。' if saved else '')
 
     @app.post(SOURCE_PAGE + '/subscriptions')
+    @app.post(SUBSCRIPTIONS)
     def subscription(request: Request, key: str = Form(pattern=SLUG), label: str = Form(min_length=1, max_length=150),
                      action: Literal['save', 'preview'] = Form(), enabled: bool = Form(False),
                      revision: str = Form('', max_length=64),
                      include_history: bool = Form(False), trade_only: bool = Form(False),
                      sources: str = Form('', max_length=6000), kinds: str = Form('', max_length=6000),
                      publishers: str = Form('', max_length=8000), terms: str = Form('', max_length=8000),
-                     subjects: str = Form('', max_length=24000)):
+                     subjects: str = Form('', max_length=24000), strategy_ref: str = Form('', max_length=160),
+                     params: str = Form('{}', max_length=8192), admin_token: str = Form(''),
+                     target: Literal['external_trade', 'daily_finance'] | None = Form(None)):
         same_origin(request)
+
         def values(text):
             return [item.strip() for item in text.replace('，', '\n').replace(',', '\n').splitlines() if item.strip()]
-        rule = dict(label=label, target='external_trade', enabled=enabled, sources=values(sources),
+
+        rule = dict(label=label, target=target or 'external_trade', enabled=enabled, sources=values(sources),
                     kinds=values(kinds), publishers=values(publishers), terms=values(terms),
                     subjects=values(subjects), include_history=include_history, trade_only=trade_only)
         with Session(engine) as session:
             try:
+                if action == 'save':
+                    lock_news(session, 'flow-rule/' + key)
+                existing = next((r for r in service.subscriptions(session) if r['key'] == key), None)
+                if target is None and existing:
+                    rule['target'] = existing['target']
+                if strategy_ref or (existing and existing.get('python_filter')):
+                    require_admin(request, admin_token)
+                if strategy_ref:
+                    strategy, separator, version = strategy_ref.rpartition('@')
+                    if not separator or not version.isascii() or not version.isdigit():
+                        raise ValueError('请选择已发布的策略版本')
+                    rule['python_filter'] = dict(key=strategy, version=int(version), params={})
+                    rule['python_filter']['params'] = parse_params(params)
                 if action == 'preview':
                     report = service.preview(session, key, rule=rule, hours=168, limit=25)
-                    return settings(session, draft=dict(key=key, **rule), revision=revision, report=report)
-                lock_news(session, 'flow-rule/' + key)
-                existing = next((r for r in service.subscriptions(session) if r['key'] == key), None)
+                    return settings(session, draft=dict(key=key, **rule), revision=revision, report=report,
+                                    params_text=params)
                 if _revision(existing) != revision:
                     return settings(session, draft=dict(key=key, **rule), revision=revision, status=409,
                                     error='该编号已有订阅或订阅在编辑期间发生改变，请重新打开后核对。')
@@ -187,8 +236,9 @@ def register(app, engine, render):
                 session.commit()
             except ValueError as exc:
                 session.rollback()
-                return settings(session, draft=dict(key=key, **rule), revision=revision, error=str(exc), status=422)
-        return RedirectResponse(SOURCE_PAGE + '?' + urlencode({'key': key, 'saved': 1}) + '#rule', 303)
+                return settings(session, draft=dict(key=key, **rule), revision=revision, error=str(exc),
+                                status=422, params_text=params)
+        return RedirectResponse(SUBSCRIPTIONS + '?' + urlencode({'key': key, 'saved': 1}) + '#rule', 303)
 
     @app.post(SOURCE_PAGE + '/policy/{source_key}')
     def policy_schedule(request: Request, source_key: str, mode: Literal['default', 'on', 'off'] = Form(),

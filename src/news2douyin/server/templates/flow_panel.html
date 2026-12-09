@@ -1,7 +1,7 @@
 <section class="card flow-panel" id="data-flow" aria-labelledby="flow-heading">
   <div class="flow-heading">
     <h2 id="flow-heading">采集数据流</h2>
-    <a href="/admin/sources">来源与订阅</a>
+    <nav class="row" aria-label="来源与订阅"><a href="/admin/sources">采集来源</a><a href="/admin/subscriptions">订阅与分发</a></nav>
   </div>
   <nav class="flow-tabs" aria-label="数据流视图">
     <a href="/admin#data-flow" {% if not traffic %}aria-current="page"{% endif %}>系统结构</a>
@@ -12,16 +12,17 @@
 
   {% if not traffic %}
   <div class="flow-scroll">
-    <svg class="flow-diagram" viewBox="0 0 920 205" role="group" aria-labelledby="structure-title structure-desc">
+    <svg class="flow-diagram" viewBox="0 0 920 244" role="group" aria-labelledby="structure-title structure-desc">
       <title id="structure-title">资料采集、订阅与研究的连接关系</title>
-      <desc id="structure-desc">定时、推送和手动触发采集，来源归档后登记变化。符合订阅的变化进入研究收件箱。</desc>
+      <desc id="structure-desc">定时、推送和手动触发采集，来源归档后登记变化。观测按订阅规则送入外贸研究收件箱或每日财经候选。每日精选另按日读取报道与 GKG 归档并选集。</desc>
       <defs><marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#6dbbbd"/></marker></defs>
       <g class="connections" marker-end="url(#arrow)">
         <path d="M165 38 C204 38 187 38 222 38"/><path d="M165 101 C202 101 186 101 222 101"/>
         <path d="M165 164 C202 164 186 164 222 164"/>
         <path d="M362 38 C397 38 383 84 429 84"/><path d="M362 101H429"/>
         <path d="M362 164 C397 164 383 118 429 118"/>
-        <path d="M561 101H619"/><path d="M744 101H791"/>
+        <path d="M561 101H619"/><path d="M744 101C765 101 760 72 791 72"/><path d="M744 101C765 101 760 130 791 130"/>
+        <path d="M561 213H619"/><path d="M744 213H791"/>
       </g>
       <g class="node">
         <a href="/admin?view=flow&amp;hours=1#flow-resources"><text class="minor" x="292" y="13">统一调度 · 资源准入</text></a>
@@ -32,8 +33,12 @@
         <a href="/admin/sources#policy"><rect x="223" y="81" width="138" height="40"/><text x="292" y="106">公告轮询</text></a>
         <a href="/intake"><rect x="223" y="144" width="138" height="40"/><text x="292" y="169">实时 / 历史批次</text></a>
         <a href="/admin?view=flow&amp;hours=24#flow-records"><rect class="ledger" x="431" y="69" width="130" height="64"/><text x="496" y="97">归档与观测</text><text class="minor" x="496" y="117">按来源与版本登记</text></a>
-        <a href="/admin/sources#rules"><rect x="621" y="81" width="122" height="40"/><text x="682" y="106">订阅匹配</text></a>
-        <a href="/admin?view=flow&amp;target=external_trade#flow-records"><rect x="793" y="81" width="123" height="40"/><text x="854" y="106">外贸研究收件箱</text></a>
+        <a href="/admin/subscriptions"><rect x="621" y="81" width="122" height="40"/><text x="682" y="106">订阅匹配</text></a>
+        <a href="/admin?view=flow&amp;target=external_trade#flow-records"><rect x="793" y="52" width="123" height="40"/><text x="854" y="77">外贸研究收件箱</text></a>
+        <a href="/admin?view=flow&amp;target=daily_finance#flow-records"><rect x="793" y="110" width="123" height="40"/><text x="854" y="135">每日财经候选</text></a>
+        <a href="/admin/daily-radar"><rect x="403" y="193" width="158" height="40"/><text x="482" y="218">当日报道与 GKG 归档</text></a>
+        <a href="/admin/strategies"><rect x="621" y="193" width="122" height="40"/><text x="682" y="218">按日排名选集</text></a>
+        <a href="/radar"><rect x="793" y="193" width="123" height="40"/><text x="854" y="218">每日精选</text></a>
         <a href="/admin/sources#push"><text class="push" x="496" y="165">↑ 外部观测推送</text></a>
       </g>
     </svg>

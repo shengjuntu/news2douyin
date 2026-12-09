@@ -207,7 +207,7 @@ class SelectionPlan:
         return result
 
 
-def create_selection(strategy: str = DEFAULT_STRATEGY, limit: int = 100, options: dict | None = None) -> SelectionPlan:
+def _resolve_selection(strategy=DEFAULT_STRATEGY, limit=100, options=None):
     if type(limit) is not int or limit < 1:
         raise ValueError('selection.limit must be a positive integer')
     if not isinstance(strategy, str) or not strategy.strip():
@@ -226,10 +226,17 @@ def create_selection(strategy: str = DEFAULT_STRATEGY, limit: int = 100, options
     if builtin:
         if options:
             raise ValueError(f'{strategy!r} does not accept selection.options')
-        return SelectionPlan(strategy, builtin.version, limit, encoded, builtin.requires_coarse)
+        return encoded, builtin, None
     if not matching:
         raise ValueError(f'unknown selection strategy {strategy!r}')
-    plugin = matching[0].load()(json.loads(encoded))
+    return encoded, None, matching[0]
+
+
+def create_selection(strategy: str = DEFAULT_STRATEGY, limit: int = 100, options: dict | None = None) -> SelectionPlan:
+    encoded, builtin, entry = _resolve_selection(strategy, limit, options)
+    if builtin:
+        return SelectionPlan(strategy, builtin.version, limit, encoded, builtin.requires_coarse)
+    plugin = entry.load()(json.loads(encoded))
     if type(getattr(plugin, 'api_version', None)) is not int or plugin.api_version != API_VERSION:
         raise ValueError(f'{strategy!r} must implement selection API v{API_VERSION}')
     if not isinstance(getattr(plugin, 'version', None), str) or not plugin.version.strip():
@@ -242,10 +249,10 @@ def create_selection(strategy: str = DEFAULT_STRATEGY, limit: int = 100, options
     return SelectionPlan(strategy, plugin.version, limit, encoded, coarse, plugin)
 
 
-def load_selection(path: str | Path | None = None) -> SelectionPlan:
+def _settings(path: str | Path | None = None) -> dict:
     config_path = path if path is not None else os.environ.get(CONFIG_ENV)
     if not config_path:
-        return create_selection()
+        return {}
     with Path(config_path).open('rb') as handle:
         config = tomllib.load(handle)
     if set(config) != {'selection'} or not isinstance(config['selection'], dict):
@@ -254,7 +261,18 @@ def load_selection(path: str | Path | None = None) -> SelectionPlan:
     unknown = settings.keys() - {'strategy', 'limit', 'options'}
     if unknown:
         raise ValueError(f'unknown selection settings: {sorted(unknown)}')
-    return create_selection(**settings)
+    return settings
+
+
+def configured_selection(path: str | Path | None = None) -> tuple[str, int]:
+    """Validate settings and resolve metadata without loading third-party code."""
+    settings = _settings(path)
+    _resolve_selection(**settings)
+    return settings.get('strategy', DEFAULT_STRATEGY), settings.get('limit', 100)
+
+
+def load_selection(path: str | Path | None = None) -> SelectionPlan:
+    return create_selection(**_settings(path))
 
 
 def select_top_n(candidates: Iterable[Candidate], *, day: date, cutoff: datetime, n: int = 100,

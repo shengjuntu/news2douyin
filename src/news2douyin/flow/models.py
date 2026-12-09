@@ -66,3 +66,28 @@ class FlowDelivery(SQLModel, table=True):
     detail: str = ''
     routed_at: str
     received_at: str = ''
+
+
+class FlowFilterFailure(SQLModel, table=True):
+    """Bounded diagnostic: one aggregate for each subscription and pinned version."""
+    subscription_key: str = Field(primary_key=True)
+    strategy_key: str = Field(primary_key=True)
+    version: int = Field(primary_key=True)
+    observation_id: int = Field(sa_column=Column(BigInteger, nullable=False))
+    count: int = Field(sa_column=Column(BigInteger, nullable=False))
+    detail: str
+    last_failed_at: str = Field(index=True)
+
+
+class FlowFilterVersion(SQLModel, table=True):
+    """Code and display name are immutable; only trial and publication metadata change."""
+    key: str = Field(primary_key=True, max_length=128)
+    version: int = Field(primary_key=True)
+    label: str
+    source: str
+    digest: str = Field(max_length=64)
+    state: str = 'draft'
+    created_at: str
+    tested_at: str = ''
+    sample_count: int = 0
+    published_at: str = ''

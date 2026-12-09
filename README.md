@@ -1,10 +1,10 @@
-# news2douyin 0.85.0 · 事件雷达和研究工作台
+# news2douyin 0.86.0 · 事件雷达和研究工作台
 
 在「事件雷达 → 已整理事件」可以从列表切换到关系图，按当前筛选查事件，也可以用中文查询报道、人物和机构的关联。[关系图查询](docs/GRAPH-EXPLORER.md)
 
 「研究工作台 → 外贸周报」按事件跟踪中国出口相关变化，每周六北京时间 18:00 起生成可编辑、可导出的周报。「原始资料参考」集中列出政策、贸易观测及研究依据。[外贸周报](docs/EXPORT-WEEKLY.md)
 
-「运行管理 → 后台运行概览」可查看采集结构与实际流量。在「来源与订阅」配置来源或试跑筛选规则。[升级与来源接入](docs/SOURCE-FLOW.md)
+「运行管理 → 后台运行概览」可查看采集结构与实际流量。在「运行管理 → 订阅与分发」查看逐条投递和按日选集。策略库支持上传 Python 过滤器、用近期资料试跑和发布固定版本。[策略库使用说明](docs/SUBSCRIPTION-STRATEGIES.md) · [升级与来源接入](docs/SOURCE-FLOW.md)
 
 「事件雷达 → 世界态势 → 全球态势简报」可按日整理重要进展和地区概览，支持 Markdown 导出。[全球态势简报](docs/WORLD-BRIEF.md)
 
@@ -95,7 +95,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.85.0/news2douyin-0.85.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.86.0/news2douyin-0.86.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

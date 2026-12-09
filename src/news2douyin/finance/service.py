@@ -13,6 +13,7 @@ from ..digest.calendar import day_bounds_utc
 from ..digest.sources import iter_official_day
 from ..selection.source_content import source_url
 from ..storage.utils import dumps, loads
+from . import subscriptions
 from .feeds import REPORTS
 from .models import FinanceDocument, FinanceEvidence
 from .policy import Shortlist, classify
@@ -70,7 +71,7 @@ def _from_candidate(row):
                      reference=reference)
 
 
-def build(engine, storage_root, day, cutoff, checkpoint):
+def build(engine, storage_root, day, cutoff, checkpoint, *, receipts=None):
     shortlist = Shortlist()
     stats = dict(cls=0, wallstreetcn=0, trade_matches=0, domestic_matches=0)
     def consider(item):
@@ -80,9 +81,12 @@ def build(engine, storage_root, day, cutoff, checkpoint):
                 stats[view + '_matches'] += 1
             if matched:
                 shortlist.add(item, matched)
+            return bool(matched)
+        return False
 
     report_keys = visit_inputs(engine, storage_root, day, cutoff, checkpoint, stats, consider,
                               lambda title: bool(classify(title)))
+    subscriptions.visit(engine, day, cutoff, checkpoint, consider, stats, receipts)
     cards, order = shortlist.finish()
     return dict(cards=cards, order=order, reports=report_keys, stats=stats)
 

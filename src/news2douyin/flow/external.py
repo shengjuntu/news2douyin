@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field as Validate, field_validator
-from sqlmodel import Field, SQLModel
+from sqlmodel import Field, SQLModel, select
 
 from ..storage.models import utc_now_iso
 
@@ -62,6 +62,50 @@ def _json(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
+def _payload_key(source, measurement, subject_id, version):
+    identity = [source, measurement, subject_id, version]
+    return hashlib.sha256(_json(identity).encode()).hexdigest()
+
+
+def filter_input_batches(session, observations):
+    """Supply verified push data to predicates transiently and only for their candidate observations."""
+    if not any(item['kind'] == 'external_observation' for item in observations):
+        yield observations
+        return
+    for start in range(0, len(observations), 100):
+        batch = observations[start:start + 100]
+        keyed = {}
+        for index, item in enumerate(batch):
+            if item['kind'] != 'external_observation':
+                continue
+            attrs = item['attributes']
+            # Only the immutable external payload is authoritative for data.
+            if 'data' in attrs:
+                batch[index] = {**item, 'attributes': {k: v for k, v in attrs.items() if k != 'data'}}
+            measurement, separator, subject = item['subject_id'].partition(':')
+            if (not item['source'].startswith('external.') or not separator or not subject
+                    or measurement != attrs.get('measurement')):
+                continue
+            identity = (item['source'].removeprefix('external.'), measurement, subject, item['version'])
+            key = _payload_key(*identity)
+            if item['evidence_ref'] == 'external:' + key:
+                keyed[key] = index, identity
+        if keyed:
+            rows = session.exec(select(ExternalObservationPayload.key, ExternalObservationPayload.document)
+                                .where(ExternalObservationPayload.key.in_(keyed)))
+            for key, raw in rows:
+                try:
+                    doc = json.loads(raw)
+                except (ValueError, RecursionError):
+                    continue
+                index, identity = keyed[key]
+                if (isinstance(doc, dict) and isinstance(doc.get('data'), dict) and
+                        tuple(doc.get(k) for k in ('source', 'measurement', 'subject_id', 'version')) == identity):
+                    item = batch[index]
+                    batch[index] = {**item, 'attributes': {**item['attributes'], 'data': doc['data']}}
+        yield batch
+
+
 def record(session, item: ObservationInput):
     from sqlalchemy.dialects.postgresql import insert as pg_insert
     from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -71,7 +115,7 @@ def record(session, item: ObservationInput):
     # Observation time, delivery mode and retransmissions do not change a source's own revision.
     content = {key: value for key, value in document.items() if key not in ('observed_at', 'mode')}
     digest = hashlib.sha256(_json(content).encode()).hexdigest()
-    key = hashlib.sha256(_json([item.source, item.measurement, item.subject_id, item.version]).encode()).hexdigest()
+    key = _payload_key(item.source, item.measurement, item.subject_id, item.version)
     insert = pg_insert if session.get_bind().dialect.name == 'postgresql' else sqlite_insert
     statement = insert(ExternalObservationPayload).values(
         key=key, digest=digest, document=_json(document), created_at=utc_now_iso()

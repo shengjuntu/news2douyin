@@ -16,6 +16,11 @@ SOURCES = {
     'wallstreetcn': '华尔街见闻 · NewsNow',
     'gdelt': 'GDELT Events',
     'gkg': 'GDELT GKG',
+    'mofcom_policy': '商务部公告',
+    'gacc': '海关总署',
+    'newsnow': 'NewsNow',
+    'worldnewsapi': 'World News API',
+    'subscription': '订阅来源',
     'unctad': '联合国贸发会议（UNCTAD）',
     'worldbank': '世界银行',
 }

@@ -7,3 +7,4 @@ recursive-include tests *.py *.json
 recursive-include examples *.md *.mp4 *.srt *.jsonl
 recursive-include examples/topn_plugin *.py *.toml
 recursive-include deploy *.yaml Dockerfile
+include examples/subscription_filter.py

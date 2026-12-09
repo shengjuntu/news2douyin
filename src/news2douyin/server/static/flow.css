@@ -28,3 +28,6 @@
 .flow-records small,.flow-records summary {color:#a5b9c3}
 .flow-fields textarea,#rule textarea {resize:vertical}
 .flow-preview {border-top:1px solid #43505c;margin-top:16px}
+
+#version pre,#upload pre {max-width:100%;overflow:auto}
+#upload code {overflow-wrap:anywhere}

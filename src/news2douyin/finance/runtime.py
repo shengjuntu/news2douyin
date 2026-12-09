@@ -3,6 +3,7 @@
 import logging
 import os
 from datetime import date, datetime, timedelta, timezone
+from tempfile import SpooledTemporaryFile
 from threading import Event, Thread
 
 from sqlmodel import Session, select
@@ -12,7 +13,7 @@ from ..digest.calendar import BEIJING
 from ..storage.articles import lock_news
 from ..storage.models import utc_now_iso
 from ..storage.utils import dumps
-from . import feeds, service
+from . import feeds, service, subscriptions
 from .models import FinanceEdition, FinanceFeed
 
 log = logging.getLogger(__name__)
@@ -124,10 +125,11 @@ class FinanceWorker:
                     feeds.refresh(self.engine, key)
             if not due:
                 return False
-            self._build(due, now, lease, checkpoint)
+            with SpooledTemporaryFile(max_size=262144, mode='w+t', encoding='ascii') as receipts:
+                self._build(due, now, lease, checkpoint, receipts)
             return True
 
-    def _build(self, day, now, lease, checkpoint):
+    def _build(self, day, now, lease, checkpoint, receipts):
         with Session(self.engine) as session:
             lock_news(session, 'lease/' + LEASE_KEY, 'finance-edition/' + day)
             lease.confirm(session)
@@ -139,7 +141,7 @@ class FinanceWorker:
             session.commit()
         try:
             cutoff = datetime.now(timezone.utc)
-            result = service.build(self.engine, self.storage_root, date.fromisoformat(day), cutoff, checkpoint)
+            result = service.build(self.engine, self.storage_root, date.fromisoformat(day), cutoff, checkpoint, receipts=receipts)
             checkpoint()
         except (LeaseLost, Interrupted):
             raise
@@ -164,4 +166,5 @@ class FinanceWorker:
             row.published = utc_now_iso()
             row.revision += 1
             row.payload = dumps(result)
+            subscriptions.acknowledge(session, receipts, day)
             session.commit()

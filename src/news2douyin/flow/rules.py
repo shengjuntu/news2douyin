@@ -58,18 +58,23 @@ def checked_list(items, key):
     return result
 
 
-def definition(*, kinds=(), sources=(), publishers=(), subjects=(), terms=(), include_history=False, trade_only=False):
+def definition(*, kinds=(), sources=(), publishers=(), subjects=(), terms=(), include_history=False, trade_only=False,
+               python_filter=None):
     if not isinstance(include_history, bool) or not isinstance(trade_only, bool):
         raise ValueError('历史回放和涉贸筛选须为布尔值')
     rule = dict(kinds=checked_list(kinds, 'kinds'), sources=checked_list(sources, 'sources'),
                 publishers=checked_list(publishers, 'publishers'), subjects=checked_list(subjects, 'subjects'),
                 terms=checked_list(terms, 'terms'), include_history=include_history, trade_only=trade_only)
-    if not any(rule[key] for key in (*DIMENSIONS, 'terms', 'trade_only')):
+    if python_filter is not None:
+        from .strategies import normalize_ref
+        rule['python_filter'] = normalize_ref(python_filter)
+    if not rule.get('python_filter') and not any(rule[key] for key in (*DIMENSIONS, 'terms', 'trade_only')):
         raise ValueError('请选择至少一项订阅条件')
     return rule
 
 
-def match(rule, item, *, following=False):
+def match_fields(rule, item, *, following=False):
+    """Return the field-gate reason, ahead of optional Python evaluation."""
     if item['mode'] == 'history' and not rule['include_history']:
         return ''
     reasons = []
@@ -95,16 +100,26 @@ def match(rule, item, *, following=False):
         if not signal:
             return ''
         reasons.append(signal)
-    return ' · '.join(reasons)
+    return ' · '.join(reasons) or ('Python 过滤' if rule.get('python_filter') else '')
+
+
+def match(rule, item, *, following=False):
+    """Compatibility for callers applying a standalone v1 field rule."""
+    if rule.get('python_filter'):
+        raise ValueError('含 Python 的订阅请通过订阅路由或试跑接口评估')
+    return match_fields(rule, item, following=following)
 
 
 class RuleIndex:
     def __init__(self, subscriptions):
         self.by_field = defaultdict(lambda: defaultdict(list))
         self.generic = []
+        self.trade_rule = None
         for rule in subscriptions:
             if not rule['enabled']:
                 continue
+            if rule['key'] == 'external_trade' and rule['target'] == 'external_trade':
+                self.trade_rule = rule
             # One selective positive dimension is sufficient to shortlist a rule;
             # match() then checks all its fields and content.
             field = next((name for name in DIMENSIONS if rule[name]), None)
@@ -114,7 +129,7 @@ class RuleIndex:
             else:
                 self.generic.append(rule)
 
-    def matches(self, item, followed):
+    def coarse_matches(self, item, followed):
         candidates = list(self.generic)
         for field, mapping in self.by_field.items():
             candidates.extend(mapping.get(item[field], ()))
@@ -122,6 +137,13 @@ class RuleIndex:
             following = (rule['key'] == 'external_trade' and rule['target'] == 'external_trade'
                          and item['kind'] in ('policy_notice', 'policy_attachment')
                          and (item['source'], item['subject_id']) in followed)
-            reason = match(rule, item, following=following)
+            reason = match_fields(rule, item, following=following)
             if reason:
                 yield rule, reason
+
+    def matches(self, item, followed):
+        """Compatibility path for indexes containing the original field rules."""
+        for rule, reason in self.coarse_matches(item, followed):
+            if rule.get('python_filter'):
+                raise ValueError('含 Python 的订阅请通过订阅路由或试跑接口评估')
+            yield rule, reason

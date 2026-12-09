@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}策略库 · 订阅与分发 · news2douyin{% endblock %}
+{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/flow.css">{% endblock %}
+{% block content %}
+{% set tab = 'strategies' %}{% include 'flow_strategy_tabs.html' %}
+{% if error %}<p role="alert" class="desk-error">{{ error }}</p>{% endif %}
+{% if selected %}
+<section id="version" class="card">
+<div class="flow-heading"><h2>{{ selected.label }} · v{{ selected.version }}</h2><a href="/admin/strategies">全部策略</a></div>
+<p>{{ selected.key }} · {{ '已发布' if selected.state=='published' else '草稿' }}
+{% if selected.tested_at %} · 最近试跑 {{ selected.tested_at|local_ts('Asia/Shanghai',True) }} · {{ selected.sample_count }} 条{% endif %}</p>
+<details><summary>查看这个版本的代码</summary><pre><code>{{ selected.source }}</code></pre></details>
+<form class="desk-form" method="post" action="/admin/strategies/{{ selected.key|urlencode }}/{{ selected.version }}/trial#version">
+<h3>在真实观测上试跑</h3><div class="flow-fields"><label>采集来源 <input name="source" maxlength="128" value="{{ source }}" placeholder="全部来源"></label>
+<label>最近样本数 <input type="number" min="1" max="25" name="limit" value="{{ limit }}" required></label></div>
+<label>策略参数（JSON） <textarea name="params" rows="2" maxlength="8192">{{ params }}</textarea></label>
+<label>策略管理令牌 <input type="password" name="admin_token" autocomplete="off"></label>
+<button class="ghost">试跑此版本</button>
+{% if selected.state=='draft' and selected.sample_count %}<button formaction="/admin/strategies/{{ selected.key|urlencode }}/{{ selected.version }}/publish">发布 v{{ selected.version }}</button>{% endif %}
+</form>
+{% if report %}<div role="status"><h3>检查 {{ report.examined }} 条，命中 {{ report.matched }} 条</h3>
+{% if report.samples %}<table><thead><tr><th>观测</th><th>来源</th><th>判断</th><th>理由</th></tr></thead><tbody>{% for r in report.samples %}
+<tr><td>{{ r.title or ('#' ~ r.id) }}</td><td>{{ r.source }}</td><td>{{ '命中' if r.matched else '未命中' }}</td><td>{{ r.reason }}</td></tr>{% endfor %}</tbody></table>
+{% else %}<p>这个范围内尚无已登记的观测。</p>{% endif %}</div>{% endif %}
+{% if selected.state=='published' %}<p><a href="/admin/subscriptions?new=1&amp;strategy={{ selected.key|urlencode }}&amp;version={{ selected.version }}#rule">新建订阅并引用此策略</a></p>
+{% elif not selected.sample_count %}<p class="desk-meta">至少完成一次有样本的试跑后可以发布。</p>{% endif %}
+</section>
+{% endif %}
+<section class="card">
+<h2>逐条过滤</h2><table><thead><tr><th>策略</th><th>版本</th><th>实现</th><th>状态</th><th>使用情况</th></tr></thead><tbody>
+{% for r in catalog if r.kind=='filter' %}<tr><th>{% if r.implementation=='python' %}<a href="/admin/strategies?key={{ r.key|urlencode }}&amp;version={{ r.version }}#version">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}<div class="muted small">{{ r.key }}</div></th>
+<td>{{ r.version }}</td><td>{{ 'Python' if r.implementation=='python' else '字段条件' }}</td><td>{{ {'draft':'草稿','published':'已发布','built_in':'内置'}.get(r.state,r.state) }}</td><td>{{ '订阅正在使用' if r.active else '—' }}</td></tr>{% endfor %}
+</tbody></table>
+<details id="upload" class="desk-gap" {% if error and not selected %}open{% endif %}><summary>上传 Python 过滤器</summary>
+{% if not operator_configured %}<p role="status" class="desk-alert">上传前，请在服务环境中设置 <code>NEWS2DOUYIN_STRATEGY_ADMIN_TOKEN</code> 并重启服务。</p>{% endif %}
+<form method="post" action="/admin/strategies/upload" enctype="multipart/form-data" class="desk-form">
+<div class="flow-fields"><label>策略编号 <input name="key" maxlength="128" pattern="[A-Za-z0-9][A-Za-z0-9._:\-]{0,127}" required placeholder="export-policy"></label>
+<label>名称 <input name="label" maxlength="150" required placeholder="中国出口许可"></label></div>
+<label>Python 文件（UTF-8，最多 16 KiB） <input type="file" name="file" accept=".py" required></label>
+<details><summary>查看可上传的函数示例</summary>
+<pre><code>def match(observation, params):
+    keyword = params.get("keyword", "出口许可")
+    if keyword in observation.get("title", ""):
+        return True, "标题含指定关键词"
+    return False, "标题未命中"</code></pre>
+<p class="desk-meta">函数接收观测和 JSON 参数，返回判断及理由。可读取标题、来源、类型、发布机构和 attributes 字段。支持条件判断和基本字符串操作。</p></details>
+<label>策略管理令牌 <input type="password" name="admin_token" autocomplete="off"></label>
+<button>登记为草稿</button> <span class="desk-meta">同一编号可登记新版本。</span>
+</form></details></section>
+<section class="card"><h2>按窗口选集</h2><table><thead><tr><th>策略</th><th>版本</th><th>来源</th><th>使用情况</th></tr></thead><tbody>
+{% for r in catalog if r.kind=='selection' %}<tr><th>{{ r.label }} <span class="small muted">{{ r.key }}</span></th><td>{{ r.version or '—' }}</td><td>{{ '已安装插件' if r.implementation=='entry_point' else '内置' }}</td><td>{% if r.active %}<a href="/admin/daily-radar">每日精选正在使用</a>{% else %}—{% endif %}</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}
