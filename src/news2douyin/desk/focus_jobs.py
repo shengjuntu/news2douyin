@@ -625,13 +625,17 @@ def _judge_step(engine):
                             event=event_key, reason='模型判断与该问题相关；不表示事实已被证实',
                             generation='focus-'+str(scope_version)))
                     from ..knowledge.service import note_change
+                    if not route.get('historical'):
+                        from ..standing.focus import capture
+                        capture(s, watch_key, event_key)
                     generation = stable_id(scope_version, digest, decision)
                     note_change(s, watch_key, event_key, 'updated' if manual else 'added',
                                 current.title, generation)
                     today = utc_now_iso()[:10]
-                    if (decision == 'core' and w.enabled and w.auto_research
+                    if (decision == 'core'
                             and w.last_auto_day != today and current.priority >= 2
-                            and current.seen >= w.created and not route.get('historical')):
+                            and current.seen >= w.created and not route.get('historical')
+                            and desk.automatic_reviews_enabled(s,w)):
                         desk.make_review(s, w, event_key, 'signal-'+today)
                         w.last_auto_day = today
                         w.next_review = desk.iso_after(w.review_days)

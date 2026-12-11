@@ -1,0 +1,11 @@
+{% extends 'base.html' %}
+{% block title %}官方核验样本 · {{ w.name }}{% endblock %}
+{% block content %}
+  <a href="/focus/{{ w.key|urlencode }}?view=standing#standing-research">返回持续研究 · {{ w.name }}</a>
+  <h1>{{ document.title }}</h1>
+  <p>核验时间 <time datetime="{{ check.checkedAt }}">{{ check.checkedAt|local_ts('Asia/Shanghai', true) }}</time>（北京时间）
+     · <a href="{{ document.url|safe_url }}">打开官方来源</a></p>
+  {% if check.detail %}<p class="desk-meta">{{ check.detail }}</p>{% endif %}
+  <h2>本次核验留存的原文</h2>
+  <pre style="white-space:pre-wrap;overflow-wrap:anywhere">{{ document.text }}</pre>
+{% endblock %}

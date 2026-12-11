@@ -344,7 +344,9 @@ def test_postgres_two_projectors_commit_receipts_and_cursor_once(pg_app, monkeyp
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(lambda _: project_step(app.state.engine, storage,
                 limit=2, time_budget_ms=60000), range(2)))
-        assert results == [True, True]
+        # A contender can be deferred by the same-source admission slot or
+        # enter after the winner commits and see the advanced cursor.
+        assert all(type(progressed) is bool for progressed in results) and any(results)
     with Session(app.state.engine) as session:
         assert session.get(IntakeBatch, key).projected_offset == 2
         assert count(session, IntakeProjectionReceipt) == count(session, ArticleVersion) == 2

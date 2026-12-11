@@ -274,6 +274,8 @@ def _adopt(session, lead, task, watch, proof, instant):
                 branch='核心进展', reason=proof['reason'], first_seen=instant))
         if not member or added or upgraded:
             from ..knowledge.service import note_change
+            from ..standing.focus import capture
+            capture(session, watch.key, event_key)
             note_change(session, watch.key, event_key, 'updated' if member else 'added', quote,
                         stable_id(watch.version, lead.key, revision.revision))
         service.enqueue_graph(session, 'watch/'+watch.key)

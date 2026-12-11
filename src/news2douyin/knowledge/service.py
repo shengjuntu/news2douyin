@@ -116,6 +116,9 @@ def reconcile(s, metrics, edges, generation):
                 if not old or (old.reason,old.branch,old.relevance)!=(reason,branch,relevance):
                     s.merge(WatchEvent(watch=w.key,event=key,choice='auto',reason=reason,
                         branch=branch,relevance=relevance,first_seen=old.first_seen if old else utc_now_iso()))
+                    if not old:
+                        from ..standing.focus import capture
+                        capture(s, w.key, key)
                     note_change(s,w.key,key,'related' if not direct else 'added',card.title,generation)
                     changed=True
             elif old:

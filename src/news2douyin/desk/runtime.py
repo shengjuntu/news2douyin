@@ -211,11 +211,16 @@ class DeskWorker:
     def review_step(self):
         now=utc_now_iso()
         with Session(self.engine,expire_on_commit=False) as s:
-            due=s.exec(select(Watch.key).where(Watch.enabled==True,Watch.auto_research==True,Watch.next_review<=now).limit(1)).first()
+            from ..standing.models import StandingMission
+            delegated = select(StandingMission.key).where(
+                StandingMission.key == Watch.key, StandingMission.enabled.is_(True)).exists()
+            due=s.exec(select(Watch.key).where(Watch.enabled==True,Watch.auto_research==True,
+                                              Watch.next_review<=now, ~delegated)
+                       .order_by(Watch.next_review, Watch.key).limit(1)).first()
             if due:
                 lock_news(s,'watch:'+due)
                 w=s.get(Watch,due)
-                if w.enabled and w.auto_research and w.next_review<=now:
+                if desk.automatic_reviews_enabled(s,w) and w.next_review<=now:
                     evt=s.exec(select(RadarEntry.key).join(WatchEvent,WatchEvent.event==RadarEntry.key)
                         .where(WatchEvent.watch==due,WatchEvent.choice!='exclude',desk.current_membership(),~WatchEvent.reason.startswith('背景'))
                         .order_by(RadarEntry.seen.desc(),RadarEntry.key).limit(1)).first()
@@ -262,7 +267,7 @@ class DeskWorker:
             if not item or item.status!='pending':return
             w=s.get(Watch,item.watch)
             from .focus_lifecycle import is_deleted
-            if not w or is_deleted(s,item.watch) or (item.automatic and (not w.enabled or not w.auto_research or w.version!=item.scope_version)):
+            if not w or is_deleted(s,item.watch) or (item.automatic and (not desk.automatic_reviews_enabled(s,w) or w.version!=item.scope_version)):
                 item.status='cancelled';item.message='焦点设置已更新';s.add(item);s.commit();return
             keys=[]
             frozen=None
@@ -289,7 +294,7 @@ class DeskWorker:
             if not row or row.status!='pending':return
             current=s.get(Watch,w.key)
             from .focus_lifecycle import is_deleted
-            if not current or is_deleted(s,w.key) or (row.automatic and (not current.enabled or not current.auto_research or current.version!=row.scope_version)):
+            if not current or is_deleted(s,w.key) or (row.automatic and (not desk.automatic_reviews_enabled(s,current) or current.version!=row.scope_version)):
                 state,message='cancelled','焦点设置已更新'
             row.status,row.message=state,message
             s.add(row);desk.enqueue_graph(s,'watch/'+w.key);s.commit()

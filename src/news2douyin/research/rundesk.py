@@ -94,6 +94,23 @@ def submit_once(client, key, path, payload, *, allow_send=True):
     return receipt.get('response')
 
 
+def register_application(client, config, content):
+    """Register only the existing news application and recover its binding."""
+    docker = config.get('runtime_mode') == 'docker'
+    result = client.request('POST', '/applications/news2douyin/connect', {
+        'name': '新闻研究', 'description': '研究选定新闻的历史背景、来源、争议和影响；通过业务工具保存证据与报告。研究任务须包含 news2douyin 的 run_id。',
+        'entryUrl': config['callback_url'], 'installationId': config['installation_id'],
+        'instanceId': config.get('instance_id', ''), 'workspaceId': config.get('workspace_id', ''),
+        'defaults': {} if docker else {'skills': {'news-research': {'SKILL.md': content}},
+                     'mcp': {'news2douyin-research': {'url': config['callback_url'] + '/mcp/research',
+                             'http_headers': {'Authorization': 'Bearer ' + config['mcp_token']},
+                             'enabled': True, 'tool_timeout_sec': 90}}}})
+    app = result['application']
+    config.update(instance_id=app['instanceId'], workspace_id=app['workspaceId'],
+                  managed_by_rundesk=True, connection_status=result['status'],
+                  setup_message=result['message'], management_path=result['managementPath'])
+
+
 def bootstrap(settings, client_factory=RunDeskClient):
     # Network initialization may call this service's MCP endpoint, which reads
     # settings for authentication. Never hold the settings read lock across I/O.
@@ -111,18 +128,7 @@ def bootstrap(settings, client_factory=RunDeskClient):
         if docker and config.get('docker_permissions') == 'full-access' and 'mcp-server-approval-policy' not in meta.get('capabilities', []):
             raise ValueError('Docker 完整访问与 MCP 持续授权需要 RunDesk 0.47.1 或更新版本；请先升级 RunDesk')
         content = files('news2douyin.research').joinpath('news-research.md').read_text(encoding='utf-8')
-        result = client.request('POST', '/applications/news2douyin/connect', {
-            'name': '新闻研究', 'description': '研究选定新闻的历史背景、来源、争议和影响；通过业务工具保存证据与报告。研究任务须包含 news2douyin 的 run_id。',
-            'entryUrl': config['callback_url'], 'installationId': config['installation_id'],
-            'instanceId': config.get('instance_id', ''), 'workspaceId': config.get('workspace_id', ''),
-            'defaults': {} if docker else {'skills': {'news-research': {'SKILL.md': content}},
-                         'mcp': {'news2douyin-research': {'url': config['callback_url'] + '/mcp/research',
-                                 'http_headers': {'Authorization': 'Bearer ' + config['mcp_token']},
-                                 'enabled': True, 'tool_timeout_sec': 90}}}})
-        app = result['application']
-        config.update(instance_id=app['instanceId'], workspace_id=app['workspaceId'],
-                      managed_by_rundesk=True, connection_status=result['status'],
-                      setup_message=result['message'], management_path=result['managementPath'])
+        register_application(client, config, content)
         settings.write(config)
         if docker:
             setup_docker(settings, client, content)

@@ -94,6 +94,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.research.start()
         # start() launches graph/index work in a worker thread. No graph
         # readiness poll or remote graph call is added to HTTP startup.
+        with startup.phase('workers.standing_research'):
+            app.state.standing_worker.start()
         with startup.phase('workers.desk'):
             app.state.desk.start()
         with startup.phase('workers.intake_receiver'):
@@ -143,6 +145,7 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
         try:
             yield
         finally:
+            app.state.standing_worker.stop()
             app.state.finance_worker.stop()
             app.state.export_weekly_worker.stop()
             app.state.trade_event_worker.stop()
@@ -242,6 +245,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     from .research import register_research_routes
     with startup.phase('application.research_routes'):
         register_research_routes(app, engine, storage_root)
+    from ..standing.runtime import StandingWorker
+    app.state.standing_worker = StandingWorker(engine, app.state.research)
     from ..export_weekly.research_events import TradeResearchEventWorker
     app.state.trade_event_worker = TradeResearchEventWorker(engine, app.state.research)
     from .focus_mcp import register_focus_mcp

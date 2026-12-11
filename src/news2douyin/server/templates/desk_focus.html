@@ -57,6 +57,7 @@
       {% if w.kind == '人物' %}<a href="?view=person"{% if view=='person' %} aria-current="page"{% endif %}>人物进展</a>{% endif %}
       <a href="?view=leads"{% if view=='leads' %} aria-current="page"{% endif %}>候选报道</a>
       <a href="?view=graph"{% if view=='graph' %} aria-current="page"{% endif %}>焦点图谱</a>
+      <a href="?view=standing"{% if view=='standing' %} aria-current="page"{% endif %}>持续研究</a>
       <a href="?view=archive"{% if view=='archive' %} aria-current="page"{% endif %}>研究档案</a>
     </nav>
     <section class="card focus-tracking" id="focus-tracking" aria-label="跟踪进度">
@@ -212,6 +213,8 @@
         {% if more_leads %}<a href="?{{ paging }}&offset={{ offset }}&lead_offset={{ lead_offset+12 }}#focus-leads">下一页 →</a>{% endif %}
       </nav>
     </section>
+    {% elif view=='standing' %}
+    {% include 'focus_standing.html' %}
     {% elif view=='person' %}
     {% include 'focus_person_summary.html' %}
     {% elif view=='events' %}

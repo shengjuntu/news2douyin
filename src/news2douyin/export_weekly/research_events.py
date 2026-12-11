@@ -336,22 +336,71 @@ class TradeResearchEventWorker:
         return _instruction(row, source)
 
 
-def _report_references(session, sections, seed):
+def _report_references(session, case_id, sections, seed=None):
     refs = []
     cited = list(dict.fromkeys(key for section in sections for key in section.get('claim_ids', [])))
     if cited:
-        claims = session.exec(select(ResearchClaim).where(ResearchClaim.claim_id.in_(cited))).all()
+        claims = session.exec(select(ResearchClaim).where(ResearchClaim.case_id == case_id, ResearchClaim.claim_id.in_(cited))).all()
         source_ids = {ref['source_id'] for claim in claims for ref in json.loads(claim.evidence_json)}
         if source_ids:
-            sources = session.exec(select(ResearchSource).where(ResearchSource.source_id.in_(source_ids))
+            sources = session.exec(select(ResearchSource).where(ResearchSource.case_id == case_id, ResearchSource.source_id.in_(source_ids))
                                    .order_by(ResearchSource.source_id).limit(24))
             for source in sources:
                 provenance = json.loads(source.provenance_json)
                 refs.append(dict(title=source.title, source=source.kind, evidence_ref=source.source_id,
                                  version=provenance.get('version') or source.content_hash, url=source.url))
-    refs.append(dict(title=seed.title, source=seed.source, evidence_ref=seed.evidence_ref,
-                     version=seed.version, url=seed.url))
+    if seed is not None:
+        refs.append(dict(title=seed.title, source=seed.source, evidence_ref=seed.evidence_ref,
+                         version=seed.version, url=seed.url))
     return refs
+
+
+def _finding(report, sections, matter, observed_at, refs):
+    return dict(matter_id=matter, case_id=report.case_id, run_id=report.run_id,
+                report_id=report.report_id, title=report.title, completeness=report.completeness,
+                created_at=report.created_at, observed_at=observed_at,
+                summary='\n\n'.join(str(s['body']).strip() for s in sections if s.get('body'))[:2400],
+                gaps=json.loads(report.gaps_json), references=refs,
+                path=f'/api/research/cases/{report.case_id}/reports/{report.report_id}/download')
+
+
+def _standing_findings(session, start, end, limit):
+    from ..standing.action_models import StandingAction
+    from ..standing.models import StandingMission
+
+    rows = session.exec(select(ResearchReport, StandingAction)
+        .select_from(StandingAction)
+        .join(StandingMission, StandingMission.key == StandingAction.mission_key)
+        .join(ResearchRun, ResearchRun.run_id == StandingAction.run_id)
+        .join(ResearchReport, (ResearchReport.report_id == StandingAction.report_id) &
+              (ResearchReport.run_id == ResearchRun.run_id) & (ResearchReport.case_id == StandingAction.case_id))
+        .where(StandingMission.include_in_export_weekly.is_(True),
+               StandingAction.kind == 'investigate', StandingAction.state == 'delivered',
+               StandingAction.updated_at >= start, StandingAction.updated_at < end,
+               ResearchReport.created_at < end, ResearchRun.status.in_(('completed', 'partial')),
+               lifecycle.visible(StandingAction.case_id))
+        .order_by(StandingAction.updated_at.desc(), ResearchReport.report_id).limit(limit))
+    findings = []
+    for report, action in rows:
+        receipt = json.loads(action.result_json)
+        judgment = (receipt.get('judgment') or '').strip()
+        evidence = [item for item in receipt.get('evidence', ()) if item.get('report_id') == report.report_id
+                    and item.get('source_id') and item.get('paragraph_id') and item.get('quote')]
+        if not judgment or not evidence:
+            continue
+        ids = {item['source_id'] for item in evidence}
+        sources = {item.source_id: item for item in session.exec(select(ResearchSource).where(
+            ResearchSource.source_id.in_(ids), ResearchSource.case_id == report.case_id))}
+        refs = []
+        for item in evidence:
+            source = sources.get(item['source_id'])
+            if source:
+                refs.append(dict(title=source.title, url=source.url, source=source.kind,
+                                 evidence_ref=source.source_id, version=source.content_hash,
+                                 paragraph_id=item['paragraph_id'], quote=item['quote']))
+        if refs:
+            findings.append(_finding(report, [{'body': judgment}], 'standing:' + action.key, action.updated_at, refs))
+    return findings
 
 
 def weekly_findings(session, start, end, limit=30):
@@ -361,14 +410,16 @@ def weekly_findings(session, start, end, limit=30):
             value = value.isoformat()
         return service.timestamp(value).isoformat(timespec='seconds').replace('+00:00', 'Z')
 
+    start, end = bound(start), bound(end)
+    limit = min(100, max(1, limit))
     ranked = (select(ResearchReport.report_id.label('report_id'), TradeEventResearch.delivery_id.label('delivery_id'),
                      func.row_number().over(partition_by=TradeEventResearch.matter_id,
                          order_by=(ResearchReport.created_at.desc(), ResearchReport.version.desc())).label('rank'))
               .select_from(TradeEventResearch)
               .join(ResearchRun, ResearchRun.run_id == TradeEventResearch.run_id)
               .join(ResearchReport, ResearchReport.run_id == ResearchRun.run_id)
-              .where(ResearchRun.finished_at >= bound(start), ResearchRun.finished_at < bound(end),
-                     ResearchReport.created_at < bound(end),
+              .where(ResearchRun.finished_at >= start, ResearchRun.finished_at < end,
+                     ResearchReport.created_at < end,
                      ResearchRun.status.in_(('completed', 'partial')), lifecycle.visible(TradeEventResearch.case_id))
               .subquery())
     rows = session.exec(select(ResearchReport, TradeEventResearch, FlowObservation)
@@ -377,14 +428,15 @@ def weekly_findings(session, start, end, limit=30):
         .join(FlowDelivery, FlowDelivery.id == TradeEventResearch.delivery_id)
         .join(FlowObservation, FlowObservation.id == FlowDelivery.obs_id)
         .where(ranked.c.rank == 1).order_by(ResearchReport.created_at.desc(), ResearchReport.report_id)
-        .limit(min(100, max(1, limit))))
+        .limit(limit))
     findings = []
     for report, work, obs in rows:
         sections = json.loads(report.sections_json)
-        findings.append(dict(matter_id=work.matter_id, case_id=work.case_id, run_id=work.run_id,
-            report_id=report.report_id, title=report.title, completeness=report.completeness,
-            created_at=report.created_at, observed_at=obs.observed_at,
-            summary='\n\n'.join(str(s['body']).strip() for s in sections if s.get('body'))[:2400],
-            gaps=json.loads(report.gaps_json), references=_report_references(session, sections, obs),
-            path=f'/api/research/cases/{work.case_id}/reports/{report.report_id}/download'))
-    return findings
+        refs = _report_references(session, report.case_id, sections, obs)
+        findings.append(_finding(report, sections, work.matter_id, obs.observed_at, refs))
+    standing = _standing_findings(session, start, end, limit)
+    if standing:
+        seen = {row['report_id'] for row in findings}
+        findings.extend(row for row in standing if row['report_id'] not in seen)
+        findings.sort(key=lambda row: (row['created_at'], row['report_id']), reverse=True)
+    return findings[:limit]

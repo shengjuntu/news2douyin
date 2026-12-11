@@ -184,6 +184,7 @@ def update_event(s,key,watches):
             s.delete(link)
     else:
         old_sources=current.sources if current else ''
+        old_content = (current.title, current.material) if current else None
         card=s.merge(snapshot(s,event))
         for w in watches:
             before=s.get(WatchEvent,(w.key,key))
@@ -192,6 +193,10 @@ def update_event(s,key,watches):
             from .focus_models import FocusDefinition
             natural=s.get(FocusDefinition,w.key)
             if before or after:enqueue_graph(s,'watch/'+w.key)
+            if after and after.choice != 'exclude' and (not before or card.sources != old_sources
+                    or (card.title, card.material) != old_content):
+                from ..standing.focus import capture_radar_change
+                capture_radar_change(s, w.key, key, initial_snapshot=bool(before) and old_content is None)
             if natural and (not after or after.choice!='include'):
                 # Automatic natural-topic membership is published later by
                 # the judgement worker. Its notifications/research trigger
@@ -202,9 +207,10 @@ def update_event(s,key,watches):
                 from ..extraction.schema import stable_id
                 note_change(s,w.key,key,'updated' if before else 'added',card.title,stable_id(card.sources))
             today=utc_now_iso()[:10]
-            if (w.enabled and w.auto_research and w.last_auto_day!=today and after
+            if (w.last_auto_day!=today and after
                     and after.choice!='exclude' and not after.reason.startswith('背景')
-                    and card.priority>=2 and card.seen>=w.created and card.sources!=old_sources):
+                    and card.priority>=2 and card.seen>=w.created and card.sources!=old_sources
+                    and automatic_reviews_enabled(s,w)):
                 make_review(s,w,key,'signal-'+today)
                 w.last_auto_day=today;w.next_review=iso_after(w.review_days);s.add(w)
     enqueue_graph(s,'event/'+key)
@@ -271,6 +277,9 @@ def save_watch(s,scope:Scope,key=None,expected=None,seed=''):
     if key:w.version+=1
     if not key or w.auto_research!=scope.auto_research or w.review_days!=scope.review_days or w.enabled!=scope.enabled:
         w.next_review=iso_after(scope.review_days)
+    if not scope.enabled:
+        from ..standing.focus import pause_for_focus
+        pause_for_focus(s, w.key)
     for field,value in scope.model_dump().items():setattr(w,field,value)
     s.add(w);s.flush()
     from .focus_models import FocusBackfill, FocusFilterPolicy, FocusLeadReplay
@@ -322,6 +331,8 @@ def link_event(s,key,event_key,action,*,commit=True):
     require_event(s,event_key)
     event_key=canonical_event(s,event_key)
     link=s.get(WatchEvent,(key,event_key))
+    was_member = bool(link and link.choice != 'exclude' and s.exec(select(WatchEvent.event).where(
+        WatchEvent.watch == key, WatchEvent.event == event_key, current_membership())).first())
     if action=='auto':
         if link:s.delete(link);s.flush()
         card=s.get(RadarEntry,event_key)
@@ -340,6 +351,11 @@ def link_event(s,key,event_key,action,*,commit=True):
             s.exec(delete(PointMaterial).where(PointMaterial.event==event_key,
                 PointMaterial.point.in_(select(FocusPoint.key).where(FocusPoint.watch==key))))
     else:raise ValueError('无效关联操作')
+    if not was_member and action in ('auto', 'include'):
+        if s.exec(select(WatchEvent.event).where(WatchEvent.watch == key, WatchEvent.event == event_key,
+                WatchEvent.choice != 'exclude', current_membership())).first():
+            from ..standing.focus import capture
+            capture(s, key, event_key)
     enqueue_graph(s,'watch/'+key)
     if commit:s.commit()
 
@@ -424,6 +440,15 @@ def focus_entries(s,key,offset=0,limit=30,*,order='recent',branch='',day='',date
     stmt=focus_entry_query(s,key,branch=branch,day=day,date_basis=date_basis)
     total=count_keys(s,stmt,RadarEntry.key,name='desk.focus_entries.count')
     return total,focus_entry_rows(s,stmt,offset,limit,order)
+
+
+def automatic_reviews_enabled(session, watch):
+    """Only one automatic research scheduler should own a focus at a time."""
+    if not watch.enabled or not watch.auto_research:
+        return False
+    from ..standing.models import StandingMission
+    mission = session.get(StandingMission, watch.key)
+    return not (mission and mission.enabled)
 
 
 def make_review(s,w,event_key,trigger,cutoff=''):

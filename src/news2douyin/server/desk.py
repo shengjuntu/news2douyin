@@ -73,6 +73,8 @@ def register_desk(app,engine,render):
     register_focus_init(app,engine)
     from .focus_updates import register as register_focus_updates
     register_focus_updates(app, db, render)
+    from . import focus_standing
+    focus_standing.register(app, db, render)
     from . import focus_reading
     focus_reading.register(app, db)
     from .gdelt_events import register as register_gdelt_events
@@ -186,7 +188,7 @@ def register_desk(app,engine,render):
               policy_day:str=Query('',max_length=10),hotspot:str=Query('',max_length=128),risk:str=Query('',max_length=76),
               day:str=Query('',max_length=10),
               date_basis:Literal['observed','occurred']='observed',
-              view:Literal['events','leads','archive','people','graph','person']='events',
+              view:Literal['events','leads','archive','people','graph','person','standing']='events',
               period:Literal['day','week']='week', anchor:str=Query('',max_length=10),
               story:int=Query(0,ge=0,le=8),
               dimension:Literal['time','people','stories']='time',
@@ -336,6 +338,7 @@ def register_desk(app,engine,render):
             trashed=trash_items(s),trash_open=request.query_params.get('trash')=='1',
             intent_definition=focus_definition(s,key) if w else None,
             tracking=focus_status(s,key) if w else {},
+            standing=focus_standing.page_context(s, key) if w and view == 'standing' else {},
             trade_matters=matters_for_focus(s,key,limit=6) if w else [],
             total=total,items=items,offset=offset,reading=reading,unread=unread,reviews=reviews,presets=PRESETS,seed=seed,
             leads=leads,lead_offset=lead_offset,more_leads=more_leads,lead_events=lead_events,admissions=admissions,

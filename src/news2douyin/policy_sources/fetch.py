@@ -93,8 +93,9 @@ def decode(mime, data):
 
 
 class Reader(HTMLParser):
-    def __init__(self, html):
+    def __init__(self, html, *, strict_catalogue=False):
         super().__init__(convert_charrefs=True)
+        self.strict_catalogue = strict_catalogue
         self.meta, self.stack, self.links, self.mirror = {}, [], [], []
         self.full, self.details, self.headline = [], [], []
         self.feed(html)
@@ -112,12 +113,13 @@ class Reader(HTMLParser):
         mirror = self.stack[-1][5] if self.stack else None
         if tag == 'meta':
             self.meta[(attrs.get('property') or attrs.get('name') or '').casefold()] = attrs.get('content') or ''
-        if not skip and tag == 'a' and attrs.get('href'):
-            link = [attrs['href'], attrs.get('title') or '', []]
-            self.links.append(link)
-        if not skip and 'single-notice' in cls and attrs.get('data-params'):
-            mirror = [attrs['data-params'], []]
+        if not skip and 'single-notice' in cls and (attrs.get('data-params') or self.strict_catalogue):
+            mirror = [attrs.get('data-params') or '', []]
             self.mirror.append(mirror)
+        if (not skip and tag == 'a' and (attrs.get('href') or self.strict_catalogue)
+                and not (self.strict_catalogue and mirror is not None)):
+            link = [attrs.get('href') or '', attrs.get('title') or '', []]
+            self.links.append(link)
         if tag not in _VOID:
             self.stack.append((tag,skip,detail,heading,link,mirror))
         if not skip and tag in _BLOCKS:
@@ -160,17 +162,27 @@ class Reader(HTMLParser):
                          if line)[:MAX_TEXT]
 
 
-def _fetch(source, url, kind, *, timeout):
-    validator = lambda value: source.checked(value, kind=kind)
+def _fetch(source, url, kind, *, timeout, exact=False):
+    expected = source.checked(url, kind=kind)
+    def validator(value):
+        checked = source.checked(value, kind=kind)
+        if exact and checked != expected:
+            raise ValueError('指定核查地址重定向到了其他页面')
+        return checked
     final, mime, data = safe_fetch(validator(url), timeout_seconds=timeout, url_validator=validator)
     return validator(final), mime.casefold(), data
 
 
-def index(source):
-    final, mime, data = _fetch(source, source.index_url, 'index', timeout=14)
+def index(source, *, url=None, strict=False):
+    final, mime, data = _fetch(source, url or source.index_url, 'index', timeout=14, exact=strict)
+    return catalogue_entries(source, final, mime, data, strict=strict)
+
+
+def catalogue_entries(source, final, mime, data, *, strict=False):
+    """Extract a bounded first page. Standing comparisons require readable candidate entries."""
     if 'html' not in mime:
         raise ValueError('政策目录未返回公开 HTML')
-    reader = Reader(decode(mime, data))
+    reader = Reader(decode(mime, data), strict_catalogue=strict)
     links = []
     for url, label, pieces in reader.links:
         links.append((url, compact(label or ''.join(pieces))))
@@ -179,15 +191,23 @@ def index(source):
             try:
                 links.append((f'https://{MIRROR_HOST}{MIRROR_LIST}?{mirror_query(query)}', compact(''.join(pieces))))
             except ValueError:
+                if strict and source.is_notice(compact(''.join(pieces))):
+                    raise ValueError('目录中有无法核对的公告入口') from None
                 continue
     entries = {}
     for url, title in links:
-        if not source.is_notice(title):
+        if not source.is_notice(title) and (not strict or title):
             continue
         try:
             checked = source.checked(url, base=final, kind='notice')
         except ValueError:
+            if strict and source.is_notice(title):
+                raise ValueError('目录中有无法核对的公告入口') from None
             continue
+        if strict and not title:
+            raise ValueError('目录中有缺少标题的公告入口')
+        if strict and (len(title) > 500 or checked in entries and entries[checked].title != title):
+            raise ValueError('目录中的公告标题过长或互相冲突')
         entries.setdefault(checked, Entry(checked, title[:500]))
         if len(entries) >= INDEX_LIMIT:
             break
@@ -238,11 +258,11 @@ def _links(source, reader, final):
     return tuple(list(result.values())[:ATTACHMENT_LIMIT]), '；'.join(warning)
 
 
-def read_notice(source, url):
+def read_notice(source, url, *, exact=False):
     if urlsplit(url).hostname == MIRROR_HOST:
         query = mirror_query(urlsplit(url).query)
         endpoint = urlunsplit(('https', MIRROR_HOST, MIRROR_DETAIL, query, ''))
-        final, mime, data = _fetch(source, endpoint, 'mirror', timeout=16)
+        final, mime, data = _fetch(source, endpoint, 'mirror', timeout=16, exact=exact)
         if 'json' not in mime:
             raise ValueError('中国电子口岸未返回公开公告接口数据')
         fields = json.loads(decode(mime, data))
@@ -260,7 +280,7 @@ def read_notice(source, url):
         attachments, warning = _links(source, reader, url)
         return Capture(url, title, body, 'application/json', data, publication, issuance, effective, number,
                        'official_republication', attachments, warning)
-    final, mime, data = _fetch(source, url, 'notice', timeout=16)
+    final, mime, data = _fetch(source, url, 'notice', timeout=16, exact=exact)
     if 'html' not in mime:
         raise ValueError('公告正文未返回预期 HTML')
     reader = Reader(decode(mime, data))

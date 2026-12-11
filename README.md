@@ -1,4 +1,6 @@
-# news2douyin 0.86.0 · 事件雷达和研究工作台
+# news2douyin 0.87.0 · 事件雷达和研究工作台
+
+在「焦点 → 持续研究」设定研究问题，查看新事件投递、来源核查和研究报告。外贸焦点可选将有出处的结果纳入周报。[配套升级与验收](docs/STANDING-RESEARCH.md)
 
 在「事件雷达 → 已整理事件」可以从列表切换到关系图，按当前筛选查事件，也可以用中文查询报道、人物和机构的关联。[关系图查询](docs/GRAPH-EXPLORER.md)
 
@@ -95,7 +97,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.86.0/news2douyin-0.86.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.87.0/news2douyin-0.87.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

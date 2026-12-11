@@ -71,7 +71,7 @@ class ResearchRuntime:
             with self.busy_lock:
                 self.busy.discard(run_id)
 
-    def enqueue(self, case_id, instruction='', refresh_cutoff=False, topic_request=None, handoff_id='', request_run_id=''):
+    def enqueue(self, case_id, instruction='', refresh_cutoff=False, topic_request=None, handoff_id='', request_run_id='', *, transaction_guard=None):
         config = self.settings.get()
         if not isinstance(instruction, str) or len(instruction) > 6000:
             raise ValueError('补充要求最多 6000 字')
@@ -101,6 +101,8 @@ class ResearchRuntime:
         if not all(config.get(k) for k in ('instance_id', 'workspace_id')):
             raise ValueError('请先在研究设置中连接 RunDesk')
         with Session(self.engine, expire_on_commit=False) as s:
+            if transaction_guard:
+                transaction_guard(s)
             svc.locked(s)
             case = svc.require_case(s, case_id)
             require_open(s, case_id)

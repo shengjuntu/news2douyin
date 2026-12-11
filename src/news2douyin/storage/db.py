@@ -155,6 +155,8 @@ def load_models() -> None:
     from ..policy_goods import models as policy_goods_models
     from ..world_radar import relation_models as world_relation_models
     from ..history_archive import models as history_archive_models
+    from ..standing import models as standing_models
+    from ..standing import action_models as standing_action_models
 
 
 def create_schema(engine) -> None:

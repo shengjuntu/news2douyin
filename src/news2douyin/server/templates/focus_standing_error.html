@@ -1,0 +1,6 @@
+{% extends 'base.html' %}
+{% block title %}持续研究 · {{ w.name }}{% endblock %}
+{% block content %}
+  <a href="/focus/{{ w.key|urlencode }}?view=standing">返回焦点 · {{ w.name }}</a>
+  {% include 'focus_standing.html' %}
+{% endblock %}

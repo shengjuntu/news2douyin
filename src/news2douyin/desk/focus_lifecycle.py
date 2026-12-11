@@ -60,6 +60,8 @@ def remove(session, key, version):
     tombstone.name, tombstone.deleted_at, tombstone.restored_at = watch.name, now, ''
     tombstone.previous_enabled, tombstone.previous_auto_research = watch.enabled, watch.auto_research
     tombstone.previous_scope_version, tombstone.restored_version = baseline, 0
+    from ..standing.focus import pause_for_focus
+    pause_for_focus(session, key)
     watch.enabled = watch.auto_research = False
     watch.version += 1
     session.add(tombstone)

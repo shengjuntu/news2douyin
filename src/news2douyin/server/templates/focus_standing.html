@@ -1,0 +1,84 @@
+{% macro clock(value) -%}
+  <time datetime="{{ value }}">{{ value|local_ts('Asia/Shanghai', true) }}</time>
+{%- endmacro %}
+{% set mission = standing.mission or {} %}
+{% set state = standing.status or {} %}
+{% set fields = draft|default(mission) %}
+{% set check = state.check or {} %}
+{% set focus_path = '/focus/' ~ (w.key|urlencode) %}
+{% set endpoint = focus_path ~ '/standing' %}
+{% set due = state.next_due_at or mission.due_at %}
+<section class="focus-materials" id="standing-research" aria-labelledby="standing-title">
+  <div class="focus-section-head">
+    <h2 id="standing-title">持续研究</h2>
+    <strong>{{ ('已启用' if mission.enabled else '已暂停') if mission else '未启用' }}</strong>
+  </div>
+
+  {% if mission %}
+  <p class="focus-description">{{ mission.question }}</p>
+  {% if mission.source %}
+  <p><a href="{{ mission.source|safe_url }}">查看官方来源</a> · 核验条件「{{ mission.condition }}」</p>
+  {% endif %}
+  <dl class="focus-agent">
+    <dt>最近收到事件（北京时间）</dt>
+    <dd>{% if mission.delivered_at %}{{ clock(mission.delivered_at) }}
+      {% if mission.last_event_id %} · <a href="/events/{{ mission.last_event_id|urlencode }}?back={{ (focus_path ~ '?view=standing')|urlencode }}">{{ mission.last_event_title or mission.last_event_id }}</a>{% endif %}
+      {% else %}尚无事件回执{% endif %}</dd>
+
+    <dt>最近研究判断（北京时间）</dt>
+    <dd>{% if state.judgment_at %}{{ clock(state.judgment_at) }} · {{ state.judgment }}
+      {% else %}尚无研究判断{% endif %}
+      {% if state.report_url %} · <a href="{{ state.report_url }}">查看研究报告与证据</a>{% endif %}</dd>
+
+    <dt>最近官方核验（北京时间）</dt>
+    <dd>{% if check.checkedAt %}{{ clock(check.checkedAt) }} ·
+      {% if check.outcome == 'unavailable' and check.baseline and not check.through %}已建立基线，待下次比对
+      {% else %}{{ {'changed':'发现变化','no_change':'已核验，未发现变化','unavailable':'本次无法核验'}.get(check.outcome, '结果待确认') }}{% endif %}
+      {% if check.detail %}<p>{{ check.detail }}</p>{% endif %}
+      {% if state.snapshot_url %}<a href="{{ state.snapshot_url }}">查看本次核验留存的原文</a>{% endif %}
+      {% else %}尚无核验回执{% endif %}</dd>
+
+    <dt>下次官方核验（北京时间）</dt>
+    <dd>{% if not mission.enabled %}已暂停{% elif not mission.source %}未设置官方核验{% elif due %}{{ clock(due) }}{% else %}待安排{% endif %}</dd>
+
+    <dt>RunDesk 状态</dt>
+    <dd>{{ {'pending':'等待同步','synced':'已同步','error':'同步失败'}.get(mission.remote_status, '等待同步') }}
+      {% if state.decision %} · {{ {'wait':('等待新材料或到期核验' if mission.source else '等待新材料'),'paused':'已暂停','investigate':'开展研究','observe':'核验官方来源','retry':'等待重试','blocked':'等待处理'}.get(state.decision, state.decision) }}{% endif %}
+      {% if mission.enabled and state.retry_at %} · 预计重试 {{ clock(state.retry_at) }}{% endif %}
+      {% if mission.last_error %}<p class="desk-error">{{ mission.last_error }} · <a href="/research/settings">RunDesk 连接设置</a></p>{% endif %}
+      {% if state.last_error and state.last_error != mission.last_error %}<p class="desk-error">{{ state.last_error }}</p>{% endif %}</dd>
+  </dl>
+  <div class="desk-row">
+    <form method="post" action="{{ endpoint }}/enabled">
+      <input type="hidden" name="expected_epoch" value="{{ mission.epoch }}">
+      <input type="hidden" name="enabled" value="{{ 'false' if mission.enabled else 'true' }}">
+      <button type="submit" class="ghost"{% if not mission.enabled and not w.enabled %} disabled{% endif %}>{{ '暂停持续研究' if mission.enabled else '恢复持续研究' }}</button>
+    </form>
+    <a href="?view=standing#standing-research">刷新状态</a>
+  </div>
+  {% endif %}
+  {% if not w.enabled %}<p class="desk-alert">焦点跟踪已暂停。请先在「过滤图与跟踪设置」中启用跟踪，再启用持续研究。</p>{% endif %}
+  <details class="card focus-detail"{% if not mission or error %} open{% endif %}>
+    <summary>{{ '编辑研究设置' if mission else '设置持续研究' }}</summary>
+    {% if error %}<p class="desk-error" role="alert">{{ error }}</p>{% endif %}
+    <form class="desk-form" method="post" action="{{ endpoint }}">
+      <input type="hidden" name="expected_epoch" value="{{ mission.epoch or 0 }}">
+      <label>长期研究问题<textarea name="question" rows="3" maxlength="1000" required placeholder="例如，新的出口许可要求何时开始影响交付？">{{ fields.question }}</textarea></label>
+      <details class="focus-preview-detail"{% if fields.source or fields.condition or fields.due_local %} open{% endif %}>
+        <summary>主动核查官方来源（选填）</summary>
+        <p class="desk-meta">只跟踪焦点事件可留空。需要定时核验时，请一起填写网址、条件和首次核验时间。</p>
+        <label>官方来源网址<input name="source" type="url" list="standing-sources" maxlength="2048" value="{{ fields.source }}" aria-describedby="standing-source-help"></label>
+        <datalist id="standing-sources">
+          {% for provider in standing.sources %}<option value="{{ provider.index_url }}">{{ provider.label }}公告目录</option>{% endfor %}
+        </datalist>
+        <p id="standing-source-help" class="desk-meta">可选商务部或海关总署公告目录，也可填写受支持的具体公告网址。</p>
+        <label>核验条件<input name="condition" maxlength="100" value="{{ fields.condition }}" placeholder="例如，出口许可" aria-describedby="standing-condition-help"></label>
+        <p id="standing-condition-help" class="desk-meta">填写要匹配的文字。目录核验最近公告的标题，具体公告核验标题与正文。</p>
+        <label>起始核验时间（北京时间）<input name="due_local" type="datetime-local" step="1"
+          value="{{ fields.due_local if draft is defined else ((mission.due_at|local_ts('Asia/Shanghai', true))|replace(' ', 'T') if mission.due_at else '') }}"></label>
+      </details>
+      <label><input type="checkbox" name="include_in_export_weekly" value="true"{% if fields.include_in_export_weekly %} checked{% endif %}> 将研究结论纳入外贸周报</label>
+      <button type="submit"{% if not mission and not w.enabled %} disabled{% endif %}>{{ '保存研究设置' if mission else '启用持续研究' }}</button>
+    </form>
+  </details>
+</section>
