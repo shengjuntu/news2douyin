@@ -139,11 +139,12 @@ def record_newsnow(session, batch):
     return _publish_materials(session, newsnow_changes(batch))
 
 
-def record_policy(session, doc, row, source, parent=None):
+def record_policy(session, doc, row, source, parent=None, *, historical=False):
     excerpt = row.body
     if parent:
         excerpt = parent.title + ' ' + excerpt
     publish(session, kind='policy_attachment' if doc.kind == 'attachment' else 'policy_notice',
+            mode='history' if historical else 'live',
             source=doc.source_key, publisher=source.label, subject_id=doc.notice_id, version=row.key,
             evidence_ref=row.key, title=_text(row.title, 4096), url=_link(row.url),
             observed_at=row.fetched_at, published_at=_date(row.published_at),

@@ -35,7 +35,7 @@
 </div>
 <label>跟踪特定对象（来源中的对象编号）<textarea name="subjects" rows="2">{{ selected.subjects|join(', ') }}</textarea></label>
 <details><summary>可用渠道与类型</summary>
-<p>渠道：{% for k in ['mofcom','gacc','gdelt','newsnow','worldnewsapi'] %}{{ flow_labels[k] }} <code>{{ k }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p>
+<p>渠道：{% for k in ['mofcom','gacc','tariff_cn','bis','csl','gdelt','newsnow','worldnewsapi'] %}{{ flow_labels[k] }} <code>{{ k }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p>
 <p>{% for k,v in flow_kinds.items() %}{{ v }} <code>{{ k }}</code>{% if not loop.last %} · {% endif %}{% endfor %}</p></details>
 {% set bound = selected.python_filter|default({}) %}
 {% if filters or bound %}

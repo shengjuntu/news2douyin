@@ -116,7 +116,10 @@
       <blockquote class="policy-excerpt">{{ row.excerpt }}</blockquote>
       <p class="small"><a href="{{ path }}/versions/{{ row.source_version_id }}">{{ row.source_title or '引文所在原件' }}</a>{% if row.source_page %} · 第 {{ row.source_page }} 页{% endif %}</p>
       {% if row.reviewed_taxonomy %}
-      <p>{{ row.reviewed_taxonomy }} · {{ row.reviewed_code }}</p>
+      <p>{{ row.reviewed_taxonomy }} · {{ row.reviewed_code }}
+      {% if tariffs and row.status=='confirmed' and row.reviewed_code|length==6 %}
+      · <a href="{{ tariffs }}?hs_code={{ row.reviewed_code|urlencode }}" target="_blank" rel="noopener noreferrer">查关税历史 ↗</a>
+      {% endif %}</p>
       {% endif %}
       {% if row.verification_state %}<p class="small">{{ verification.get(row.verification_state, row.verification_state) }}
         {% if row.catalogue_url %} · <a href="{{ row.catalogue_url }}" target="_blank" rel="noopener noreferrer">核验出处</a>{% endif %}

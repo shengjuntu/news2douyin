@@ -13,6 +13,7 @@ from ..flow import service as flow
 from ..flow.models import FlowDelivery, FlowObservation
 from ..policy_sources.fetch import attachment_text_quality
 from ..policy_sources.models import PolicySourceVersion
+from ..policy_sources.registry import SOURCES
 from ..research import lifecycle, service
 from ..research.models import ResearchCase, ResearchClaim, ResearchReport, ResearchRun, ResearchSource, ResearchSubmission
 from ..selection.source_content import source_url
@@ -47,11 +48,12 @@ class TradeEventResearch(SQLModel, table=True):
 
 
 def _matter(session, obs, attrs, headline_key, observed_epoch):
-    from ..policy_sources.registry import SOURCES
     from ..policy_sources.service import ident
 
-    if obs.kind in ('policy_notice', 'policy_attachment') and obs.source in ('mofcom', 'gacc'):
+    if obs.kind in ('policy_notice', 'policy_attachment') and obs.source in SOURCES:
         return 'policy:' + hashlib.sha256(obs.subject_id.encode()).hexdigest()[:40]
+    if obs.kind == 'screening_change' and obs.source == 'csl':
+        return 'source:' + service.digest(['csl', obs.subject_id])[:40]
     if obs.kind == 'trade_observation' and obs.source == 'tradeview' and attrs.get('matter_id'):
         return attrs['matter_id']
     # News feeds may point directly at an official notice. Match its validated
@@ -131,7 +133,7 @@ def _attach(session, case, obs, attrs):
             fields = json.loads(payload.document)
             text = obs.title + '\n' + service.dump({'measurement': fields['measurement'], 'data': fields['data']})[:8000]
             provenance['content_hash'] = payload.digest
-    if obs.kind in ('policy_notice', 'policy_attachment') and obs.source in ('mofcom', 'gacc'):
+    if obs.kind in ('policy_notice', 'policy_attachment') and obs.source in SOURCES:
         archived = session.get(PolicySourceVersion, obs.version)
         if archived and archived.url == obs.url and attachment_text_quality(archived.body, archived.extraction_error):
             kind, text = 'policy_excerpt', archived.body[:24000]

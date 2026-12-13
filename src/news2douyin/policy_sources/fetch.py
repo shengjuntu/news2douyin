@@ -6,12 +6,12 @@ from io import BytesIO
 import json
 import re
 from pathlib import PurePosixPath
-from unicodedata import normalize
 from urllib.parse import urlsplit, urlunsplit
 from zipfile import BadZipFile, ZipFile
 from xml.etree import ElementTree
 
 from ..research.sources import safe_fetch
+from . import official
 from .registry import MIRROR_DETAIL, MIRROR_HOST, MIRROR_LIST, mirror_query
 
 
@@ -169,7 +169,10 @@ def _fetch(source, url, kind, *, timeout, exact=False):
         if exact and checked != expected:
             raise ValueError('指定核查地址重定向到了其他页面')
         return checked
-    final, mime, data = safe_fetch(validator(url), timeout_seconds=timeout, url_validator=validator)
+    if official.use_proxy():
+        final, mime, data = official.download(url, timeout=max(timeout, 35), validate=validator)
+    else:
+        final, mime, data = safe_fetch(validator(url), timeout_seconds=timeout, url_validator=validator)
     return validator(final), mime.casefold(), data
 
 
@@ -180,6 +183,8 @@ def index(source, *, url=None, strict=False):
 
 def catalogue_entries(source, final, mime, data, *, strict=False):
     """Extract a bounded first page. Standing comparisons require readable candidate entries."""
+    if source.key == 'bis':
+        return _bis_entries(mime, data)
     if 'html' not in mime:
         raise ValueError('政策目录未返回公开 HTML')
     reader = Reader(decode(mime, data), strict_catalogue=strict)
@@ -228,9 +233,10 @@ def _notice_title(source, reader, body, meta_title=''):
         # Some portals put the formal identifier immediately in the headline.
         match = re.match(r'(?:中华人民共和国)?(?:商务部\s*海关总署|海关总署|商务部)公告\s*20\d{2}\s*年\s*第\s*\d+\s*号', heading)
         number = match[0] if match else ''
+    recognised = source.is_notice(heading)
     if number and number.replace(' ', '') not in heading.replace(' ', ''):
         heading = (number + ' ' + heading).strip()
-    if not source.is_notice(heading) or len(body) < 22:
+    if not (recognised or source.is_notice(heading)) or len(body) < 22:
         raise ValueError('来源页面未呈现可核对的公告正文及标题')
     return heading[:500], number
 
@@ -263,12 +269,16 @@ def read_notice(source, url, *, exact=False):
         query = mirror_query(urlsplit(url).query)
         endpoint = urlunsplit(('https', MIRROR_HOST, MIRROR_DETAIL, query, ''))
         final, mime, data = _fetch(source, endpoint, 'mirror', timeout=16, exact=exact)
-        if 'json' not in mime:
+        # This endpoint sometimes sends a JSON object as text/html. Validate its shape and identity.
+        if 'json' not in mime and not ('text/html' in mime and data.lstrip().startswith(b'{')):
             raise ValueError('中国电子口岸未返回公开公告接口数据')
         fields = json.loads(decode(mime, data))
         raw = fields.get('data') if isinstance(fields, dict) and str(fields.get('status')) == '1' else None
         if not isinstance(raw, dict) or '海关总署' not in str(raw.get('source') or ''):
             raise ValueError('转载公告未标明海关总署来源')
+        for key, expected in (pair.split('=',1) for pair in query.split('&')):
+            if key in raw and str(raw[key]) != expected:
+                raise ValueError('电子口岸公告与请求编号不匹配')
         caption = raw.get('title') or ''
         article = raw.get('articleContent')
         if not isinstance(caption, str) or not isinstance(article, str):
@@ -285,10 +295,22 @@ def read_notice(source, url, *, exact=False):
         raise ValueError('公告正文未返回预期 HTML')
     reader = Reader(decode(mime, data))
     body = reader.body()
+    if source.key == 'bis':
+        return _bis_notice(final, mime, data, reader)
     title, number = _notice_title(source, reader, body)
     meta = next((reader.meta.get(key) for key in ('pubdate','article:published_time','datepublished',
                                                   'publishdate','publish_date','date') if reader.meta.get(key)), '')
     publication, issuance, effective = notice_dates(body, meta)
+    if source.key == 'tariff_cn':
+        match = re.search(r'^(税委会公告\s*20\d{2}年第\d+号)', body)
+        number = match[1] if match else number
+        signed = re.search(r'国务院关税税则委员会\s*(' + _DATE + r')\s*$', body)
+        issuance = day(signed[1]) if signed else issuance
+        starts = {day(m[1]) for m in re.finditer(r'自\s*(' + _DATE + r')(?:\s*\d+时(?:\d+分)?)?起',body)}
+        if len(starts) == 1 and not re.search('分批|除.+外|部分自|另行', body):
+            effective = starts.pop()
+        elif len(starts) > 1:
+            effective = ''
     attachments, warning = _links(source, reader, final)
     return Capture(final,title,body,'text/html',data,publication,issuance,effective,number,'official',attachments,warning)
 
@@ -385,3 +407,68 @@ def parse_attachment(url, name, title, mime, data):
     else:
         body, warning = '', '已归档。该附件格式需下载后人工核对'
     return Capture(url,title or name,body[:MAX_TEXT],mime[:120],data,extraction_error=warning)
+
+
+def _bis_entries(mime, data):
+    if 'json' not in mime:
+        raise ValueError('联邦公报目录未返回 JSON')
+    payload = json.loads(decode(mime, data))
+    results = payload.get('results') if isinstance(payload, dict) else None
+    if not isinstance(results, list) or not results:
+        raise ValueError('联邦公报未返回 BIS 公告')
+    entries = {}
+    for item in results:
+        if not isinstance(item, dict):
+            raise ValueError('联邦公报目录条目无效')
+        agencies = item.get('agencies')
+        if not isinstance(agencies, list) or not any(
+                isinstance(a, dict) and a.get('slug') == 'industry-and-security-bureau' for a in agencies):
+            raise ValueError('联邦公报目录无法确认 BIS 发布机构')
+        stamp = day(item.get('publication_date'))
+        number = item.get('document_number')
+        title = item.get('title')
+        if (not isinstance(number, str) or not re.fullmatch(r'20\d{2}-\d{4,6}', number)
+                or not stamp or not isinstance(title, str) or not title.strip()):
+            raise ValueError('联邦公报缺少日期、文号或标题')
+        url = f'https://www.govinfo.gov/content/pkg/FR-{stamp}/html/{number}.htm'
+        entries.setdefault(url, Entry(url, compact(title)[:500]))
+        if len(entries) >= INDEX_LIMIT:
+            break
+    return list(entries.values())
+
+
+_MONTHS = 'January February March April May June July August September October November December'.split()
+
+
+def _us_date(value):
+    match = re.fullmatch(r'([A-Za-z]+) (\d{1,2}), (20\d{2})', value)
+    if match and match[1] in _MONTHS:
+        try:
+            return date(int(match[3]), _MONTHS.index(match[1])+1, int(match[2])).isoformat()
+        except ValueError:
+            pass
+    return ''
+
+
+def _bis_notice(final, mime, data, reader):
+    stamp, number = re.search(r'/FR-([0-9-]+)/html/([0-9-]+)\.htm$', final).groups()
+    raw = ''.join(reader.full).replace('\x00', ' ').replace('\r','')
+    doc = re.search(r'\[FR Doc No:\s*([0-9-]+)\]', raw[:2000])
+    pub = re.search(r'\(\w+, (\w+ \d+, 20\d{2})\)', raw[:1000])
+    agency = re.search(r'(?im)^\s*(?:U\.S\. )?Bureau of Industry and Security\s*$', raw[:4000])
+    if (not doc or doc[1] != number or not pub or _us_date(pub[1]) != stamp or not agency
+            or len(raw) < 300):
+        raise ValueError('GovInfo 原文无法核对 BIS、日期或公告文号')
+    blocks = re.split(r'\n\s*\n',raw[agency.end():].strip())
+    title = next((compact(b) for b in blocks if not re.match(
+        r'^(?:\d+ CFR |RIN |\[|---|===|Docket |Billing Code|[A-Z]+:)',b.strip(),re.I)), '')
+    if not title:
+        raise ValueError('BIS 标题缺失')
+    body = '\n'.join(compact(b) for b in blocks if b.strip())
+    effective = ''
+    start = re.search(r'(?im)^DATES:\s*(?:This (?:final |interim final )?rule is )?effective (?:on )?'
+                      r'(\w+ \d+, 20\d{2})\.',body)
+    if start and not re.search(r'(?im)^ACTION:.*proposed',body):
+        effective = _us_date(start[1])
+    return Capture(final, title[:500], body[:MAX_TEXT], 'text/html', data, stamp, '', effective,
+                   'FR '+number, extraction_error=TRUNCATED_TEXT if len(body)>MAX_TEXT else '')

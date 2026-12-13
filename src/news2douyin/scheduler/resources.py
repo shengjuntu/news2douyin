@@ -18,6 +18,7 @@ LOG = logging.getLogger(__name__)
 LANES = {
     'newsnow': 'local', 'worldnewsapi': 'live', 'gdelt': 'live', 'gkg': 'live',
     'gdelt-live': 'live', 'policy-mofcom': 'live', 'policy-gacc': 'live',
+    'policy-tariff_cn': 'live', 'policy-bis': 'live', 'policy-csl': 'live',
     'gdelt-history': 'history', 'gdelt-repair': 'history',
     'gdelt-projection': 'projection', 'newsnow-projection': 'projection',
 }

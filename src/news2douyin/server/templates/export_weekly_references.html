@@ -8,7 +8,7 @@
 <input type="hidden" name="week" value="{{ week }}">
 {% if revision %}<input type="hidden" name="revision" value="{{ revision }}">{% endif %}
 <label>查资料 <input name="q" value="{{ q }}" maxlength="160" placeholder="查标题、商品或市场"></label><button>查找</button></form>
-<p class="row"><a href="/workbench/policy-evidence">政策原文与附件</a>
+<p class="row"><a href="/radar/trade-policy">贸易政策监测</a> <a href="/workbench/policy-evidence">政策原文与附件</a>
 <a href="/workbench/export-discovery">出口线索发现</a><a href="/workbench/trade-research">贸易研究事项</a>
 <a href="/workbench/trade-needs">贸易数据需求</a>
 {% if issue %}<a href="{{ path }}/download?week={{ week }}&amp;revision={{ revision }}&amp;evidence=1">下载本版证据</a>{% endif %}</p>

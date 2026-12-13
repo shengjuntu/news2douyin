@@ -7,6 +7,7 @@
     <a href="/workbench">研究工作台</a>
     <h1>政策证据</h1>
   </div>
+  <a href="/radar/trade-policy">贸易政策监测</a>
   <a href="/workbench/trade-needs">贸易数据需求</a>
 </header>
 {% if queued %}<p role="status" class="desk-alert">任务已登记，请刷新查看归档结果。</p>{% endif %}
@@ -34,7 +35,7 @@
   <details class="card policy-section">
     <summary>归档指定公告</summary>
     <form action="{{ path }}/queue" method="post" class="desk-form">
-      <label>商务部或海关总署官方公告网址
+      <label>商务部、海关总署、关税司或美国 GovInfo 公告网址
         <input name="url" type="url" required maxlength="2048">
       </label>
       <button type="submit" class="ghost">提交归档</button>

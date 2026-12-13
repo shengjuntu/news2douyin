@@ -167,7 +167,7 @@ def register(app, engine, storage_root, render):
                       following=urlencode({'code': code, 'offset': offset + RELATION_PAGE})
                       if len(rows) > offset + RELATION_PAGE else '',
                       statuses=RELATION_STATUS, verification=VERIFICATION, audit=audit, selected=selected,
-                      can_verify=can_verify, catalogue=public + '/hs-catalog/' if public else '',
+                      can_verify=can_verify, tariffs=public + '/tariffs/' if public else '', catalogue=public + '/hs-catalog/' if public else '',
                       body=(item.get('body') or '')[:24000], truncated=len(item.get('body') or '') > 24000)
 
     @app.post(PAGE + '/versions/{version_id}/reparse')

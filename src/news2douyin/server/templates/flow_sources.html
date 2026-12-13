@@ -15,9 +15,9 @@
 {% else %}尚无采集策略{% endfor %}</td><td>{{ latest(provider) }}</td><td>{% for profile in profiles[provider]|unique(attribute='name') %}<a href="{{ profile.url }}">{{ profile.name }}</a> {% else %}<a href="/profiles">设置采集策略</a>{% endfor %}</td></tr>
 {% endfor %}
 <tr><td>GDELT 全量批次</td><td>{{ '实时接收已启用' if live else '实时接收已停用' }} · 已启用数据流 {{ enabled_feeds }}/6</td><td>{{ latest('gdelt') }}</td><td><a href="/intake">接收设置</a> · <a href="/admin/history-archive">历史补档</a></td></tr>
-{% for s in policies %}<tr><td>{{ s.label }}</td><td>公告目录 · {{ ('每 ' ~ s.interval_minutes ~ ' 分钟') if s.enabled else '手动扫描' }}
+{% for s in policies %}<tr><td>{{ s.label }}</td><td>{{ '清单快照' if s.source_key=='csl' else '公告目录' }} · {{ ('每 ' ~ s.interval_minutes ~ ' 分钟') if s.enabled else '手动扫描' }}
   {% if s.checked_at %}<div class="small muted">最近检查 {{ s.checked_at|local_ts('Asia/Shanghai', True) }}</div>{% endif %}</td>
-  <td>{{ latest(s.source_key) }}</td><td><a href="#policy-{{ s.source_key }}">更改监视计划</a> · <a href="/workbench/policy-evidence?source={{ s.source_key }}">原始公告</a></td></tr>{% endfor %}
+  <td>{{ latest(s.source_key) }}</td><td><a href="#policy-{{ s.source_key }}">更改监视计划</a> · {% if s.source_key=='csl' %}<a href="/radar/trade-policy?source=csl">版本变动</a>{% else %}<a href="/workbench/policy-evidence?source={{ s.source_key }}">原始公告</a>{% endif %}</td></tr>{% endfor %}
 {% for key in external %}<tr><td>{{ key }}</td><td>外部观测 · 推送</td><td>{{ latest(key) }}</td><td><a href="#push">接入方式</a></td></tr>
 {% else %}<tr><td>外部观测</td><td>尚未配置来源</td><td>—</td><td><a href="#push">接入方式</a></td></tr>{% endfor %}
 </tbody></table>

@@ -11,7 +11,8 @@ from ..desk.leases import LeaseLost, acquire
 from ..storage.articles import lock_news
 from . import fetch, service
 from .models import PolicySourceDocument, PolicySourceJob, PolicySourceRun
-from .registry import SOURCES
+from .registry import MONITORS
+from . import signals
 
 
 LOG = logging.getLogger(__name__)
@@ -59,7 +60,7 @@ class PolicySourceWorker:
         with Session(self.engine) as session:
             lock_news(session,service.QUEUE_LOCK,'lease/'+LEASE)
             lease.confirm(session)
-            for key, source in SOURCES.items():
+            for key, source in MONITORS.items():
                 settings = service.schedule_settings(session, key)
                 if not settings['enabled']:
                     continue
@@ -99,7 +100,7 @@ class PolicySourceWorker:
             job = self._claim(lease,clock())
             if job is None:
                 return False
-            source = SOURCES[job.source_key]
+            source = MONITORS[job.source_key]
             reservation = (nullcontext(True) if job.kind == 'reparse' else
                            permit(self.engine, 'policy-' + job.source_key, lane='live'))
             with reservation as admitted:
@@ -108,7 +109,9 @@ class PolicySourceWorker:
                     return False
                 error = ''
                 try:
-                    if job.kind == 'index':
+                    if source.key == 'csl':
+                        payload = signals.collect(self.engine,self.root)
+                    elif job.kind == 'index':
                         payload = fetch.index(source)
                     elif job.kind == 'notice':
                         payload = fetch.read_notice(source,job.url)
@@ -124,6 +127,8 @@ class PolicySourceWorker:
             else:
                 try:
                     self._finish(lease,job,source,completed_at,payload,error)
+                except ValueError as exc:
+                    self._finish(lease,job,source,completed_at,None,str(exc)[:300] or '资料校验失败')
                 except OSError:
                     self._finish(lease,job,source,completed_at,None,'无法写入政策原件归档')
             return True
@@ -136,7 +141,9 @@ class PolicySourceWorker:
             current.updated_at = service.at(now)
             if not error:
                 current.state,current.error,current.retry_at='ready','',0
-                if job.kind=='index':
+                if source.key == 'csl':
+                    signals.commit(session,payload,now)
+                elif job.kind=='index':
                     service.commit_index(session,job,payload,source,now)
                 elif job.kind=='reparse':
                     doc = session.get(PolicySourceDocument,job.document_id)

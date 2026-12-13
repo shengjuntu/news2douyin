@@ -1,0 +1,113 @@
+{% extends 'base.html' %}
+{% block title %}贸易政策监测 · 事件雷达{% endblock %}
+{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/trade-policy.css?v=0880">{% endblock %}
+{% block content %}
+{% with radar_tab='world' %}{% include 'radar_view_tabs.html' %}{% endwith %}
+{% set labels={'idle':'尚未检查','queued':'等待中','running':'检查中','ready':'已检查','retry':'等待重试','failed':'失败'} %}
+<div class="tp">
+  <div class="tp-head">
+    <div><a href="/radar/world">世界态势</a><h1>贸易政策监测</h1></div>
+    <div class="tp-buttons">
+      {% if trade_view_public_url %}<a href="{{trade_view_public_url}}/tariffs/" target="_blank" rel="noopener noreferrer">关税历史 ↗</a>
+      {% else %}<details><summary>连接关税历史</summary><p>在服务端配置 NEWS2DOUYIN_TRADE_VIEW_PUBLIC_URL 为浏览器可访问的 TradeView 根地址，再重启服务。</p></details>{% endif %}
+      <a href="/workbench/policy-evidence">公告原文与附件</a>
+      <a href="/admin/sources#policy">监测计划</a>
+      <form action="{{ path }}/scan" method="post"><button name="source" value="all">检查全部来源</button></form>
+    </div>
+  </div>
+  {% if queued %}<p class="tp-note" role="status">检查已排队，公告正文与附件将分批归档。<a href="{{ path }}">刷新进度</a></p>{% endif %}
+  <div class="tp-sources">
+    {% for s in sources %}
+    <section class="tp-source">
+      <div class="tp-line"><h2>{{ s.label }}</h2><i class="{{ s.state }}" aria-hidden="true"></i></div>
+      {% if s.last_success %}
+        <p class="tp-num">{{ '{:,}'.format(s.found) }} <small>{{ '条记录' if s.source_key=='csl' else '篇公告' }}</small></p>
+        <p class="tp-small">最近成功 {{ s.last_success|local_ts('Asia/Shanghai') }}</p>
+      {% else %}
+        <p class="tp-num muted">—</p>
+        <p class="tp-small">{{ '尚无基线' if s.source_key=='csl' else '目录尚未采集成功' }}</p>
+      {% endif %}
+      <p class="tp-small">{{ '已定时' if s.enabled else '手动' }} · {{ labels.get(s.state,s.state) }}</p>
+      {% if s.pending or s.failed %}<p class="tp-small">正文与附件待处理 {{ s.pending }} · 失败 {{ s.failed }}</p>{% endif %}
+      {% if s.error %}<p class="tp-error" role="alert">{{ s.error }}</p>{% endif %}
+      <div class="tp-line tp-bottom"><a href="?source={{s.source_key}}#records">查看记录</a>
+        <form action="{{ path }}/scan" method="post">
+          <button class="ghost" name="source" value="{{ s.source_key }}" aria-label="检查{{ s.label }}" {% if s.state in ('running','queued') %}disabled{% endif %}>检查</button>
+        </form>
+      </div>
+    </section>
+    {% endfor %}
+  </div>
+  <div class="tp-strip">
+    <strong>美国 CSL</strong>
+    {% if snapshot %}
+      <a href="{{ path }}/snapshots/{{snapshot.revision}}">下载第 {{snapshot.revision}} 版 CSV</a>
+      <span>{{ snapshot.list_count }} 份清单</span>
+      {% if snapshot.revision == 1 %}<span>已建立基线，首次收录不提醒</span>
+      {% else %}<span>第 {{snapshot.revision-1}} → {{snapshot.revision}} 版</span>
+        {% for key,name,n in [('added','新增',snapshot.additions),('removed','移除',snapshot.removals),('changed','修改',snapshot.modifications)] %}
+        <a href="?action={{ key }}#records">{{name}} {{n}}</a>
+        {% endfor %}
+        <span class="tp-small">最近变动 {{snapshot.fetched_at|local_ts('Asia/Shanghai')}}</span>
+      {% endif %}
+    {% else %}<span>首次检查只建基线，后续比较新增、移除及字段变化。</span>{% endif %}
+  </div>
+  <section id="records" aria-label="贸易政策记录">
+    <div class="tp-line"><h2>政策记录 <small>{{ total }} 条</small></h2><a href="{{ path }}">刷新全部</a></div>
+    <form method="get" action="{{ path }}#records" class="tp-filter">
+      <label>来源<select name="source"><option value="">全部来源</option>
+        {% for s in sources %}<option value="{{s.source_key}}" {% if query.source==s.source_key %}selected{% endif %}>{{s.label}}</option>{% endfor %}
+      </select></label>
+      {% for field,caption,options in [('topic','主题',topics),('action','记录类型',actions)] %}
+      <label>{{caption}}<select name="{{field}}"><option value="">全部</option>
+        {% for k,v in options.items() %}<option value="{{k}}" {% if query[field]==k %}selected{% endif %}>{{v}}</option>{% endfor %}
+      </select></label>
+      {% endfor %}
+      <label>收录起日<input type="date" name="start" value="{{query.start or ''}}"></label>
+      <label>收录止日<input type="date" name="end" value="{{query.end or ''}}"></label>
+      <label class="tp-q">关键词<input type="search" maxlength="100" placeholder="商品、企业、公告文号" name="q" value="{{query.q}}"></label>
+      <button>筛选</button>
+      <label class="tp-check"><input type="checkbox" name="changes" value="1" {% if query.changes %}checked{% endif %}>排除首次目录</label>
+    </form>
+    <p class="tp-small">按收录时间排序，时间均为北京时间。首次目录含历史公告。清单变化只作为核查线索，适用对象与生效条件请核对原文。</p>
+    {% for row in items %}
+    <article class="tp-item">
+      <div class="tp-clock"><time>{{row.observed_at|local_ts('Asia/Shanghai')}}</time>
+      <span>{{row.issuer}}</span></div>
+      <div class="tp-mid">
+        <div class="tp-tags"><span class="tp-tag {{row.action}}">{{row.action_label}}</span><span>{{row.topic_label}}</span>
+          {% if row.details.number %}<span>{{row.details.number}}</span>{% endif %}
+        </div>
+        <h3>{{ row.title }}</h3>
+        {% if row.source=='csl' %}
+          <p class="tp-small">{{row.list_name}} · {{row.record_id}}</p>
+          <details><summary>核对第 {{row.previous_ref}} → {{row.current_ref}} 版的变化</summary>
+            <p>涉及字段　{{ row.details.fields|join('、') }}</p>
+            {% for label,side in [('变更前',row.details.before),('变更后',row.details.after)] %}
+              {% if side %}<p><b>{{label}}</b></p>{% for k,v in side.items() %}<div>{{k}}　{{v}}</div>{% endfor %}{% endif %}
+            {% endfor %}
+            <p class="tp-small">这里只展示部分字段。可按清单名称与记录编号查询两个版本的完整原件。</p>
+          </details>
+        {% else %}
+          <p class="tp-small">发布 {{row.published or '待核'}}　生效 {{row.effective or '待核'}}　原文第 {{row.details.revision}} 版</p>
+          <details><summary>查看原文摘录</summary><p>{{ row.details.excerpt }}</p></details>
+        {% endif %}
+      </div>
+      <div class="tp-links">
+        <a href="{{row.url|safe_url}}" target="_blank" rel="noopener noreferrer">{{'官方清单' if row.source=='csl' else '官方原文'}} ↗</a>
+        <a href="{{row.evidence}}">{{'本版 CSV' if row.source=='csl' else '核对归档'}}</a>
+        {% if row.previous %}<a href="{{row.previous}}">{{'上版 CSV' if row.source=='csl' else '上一版'}}</a>{% endif %}
+      </div>
+    </article>
+    {% else %}
+    <div class="tp-empty"><h3>{{'当前条件下没有记录' if query.source or query.topic or query.q or query.start or query.end or query.action or query.changes else '还没有政策记录'}}</h3>
+    <p>可用「检查全部来源」获取最新目录与清单，或在「监测计划」中开启自动检查。</p></div>
+    {% endfor %}
+    {% if pages>1 or page>1 %}<nav class="tp-pages" aria-label="政策记录分页">
+      {% if page>1 %}<a href="{{pager(page-1)}}">上一页</a>{% endif %}
+      <span>{{page}} / {{pages}}</span>
+      {% if page<pages %}<a href="{{pager(page+1)}}">下一页</a>{% endif %}
+    </nav>{% endif %}
+  </section>
+</div>
+{% endblock %}

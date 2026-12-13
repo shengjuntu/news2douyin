@@ -29,11 +29,13 @@ SOURCE_PAGE = '/admin/sources'
 SUBSCRIPTIONS = '/admin/subscriptions'
 PAGE_SIZE = 25
 SLUG = r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'
-LABELS = {'mofcom': '商务部', 'gacc': '海关总署', 'gdelt': 'GDELT', 'gkg': 'GDELT GKG',
+LABELS = {'bis':'美国 BIS','tariff_cn':'财政部关税司','csl':'美国综合筛查清单',
+          'policy-tariff_cn':'财政部关税司','policy-csl':'美国综合筛查清单','policy-bis':'美国 BIS',
+          'mofcom': '商务部', 'gacc': '海关总署', 'gdelt': 'GDELT', 'gkg': 'GDELT GKG',
           'gdelt-live': 'GDELT 实时', 'gdelt-repair': 'GDELT 缺口回补', 'gdelt-history': 'GDELT 历史归档',
           'policy-mofcom': '商务部', 'policy-gacc': '海关总署', 'newsnow-projection': 'NewsNow 榜单投影',
           'gdelt-projection': 'GDELT 数据投影', 'newsnow': 'NewsNow', 'worldnewsapi': 'World News API', 'external_trade': '外贸研究', 'daily_finance': '每日财经候选'}
-KINDS = {'policy_notice': '公告版本', 'policy_attachment': '附件版本', 'article': '报道版本',
+KINDS = {'screening_change':'清单变动', 'policy_notice': '公告版本', 'policy_attachment': '附件版本', 'article': '报道版本',
          'newsnow_item': '榜单变化', 'gdelt_batch': '归档批次', 'gdelt_article': 'GKG 报道',
          'external_observation': '外部观测'}
 STATES = {'pending': '待处理', 'processing': '处理中', 'queued': '已入本地队列',
@@ -118,7 +120,7 @@ def _source_inventory(session):
                       if re.fullmatch(r'[a-z][a-z0-9_-]{0,47}', k) and isinstance(v,str) and v) if isinstance(connectors,dict) else []
     # Restrict lookups to registered sources. Every lookup uses the source/time index
     # and retrieves a title only; opening settings never scans raw payloads.
-    keys = sorted(set(profiles) | {'worldnewsapi', 'newsnow', 'mofcom', 'gacc', 'gdelt'} | set(external))[:128]
+    keys = sorted(set(profiles) | {'worldnewsapi', 'newsnow', 'mofcom', 'gacc', 'gdelt', 'csl', 'bis', 'tariff_cn'} | set(external))[:128]
     recent = dict.fromkeys(keys)
     lookups = []
     for key in keys:
@@ -129,7 +131,7 @@ def _source_inventory(session):
     for key, title, recorded_at, url in session.execute(union_all(*lookups)):
         recent[key] = (title, recorded_at, url)
     return dict(profiles=profiles, recent=recent, external=external, providers=sorted(set(profiles) | {'worldnewsapi', 'newsnow'}),
-                policies=policy.source_status(session), live=intake.runtime_enabled(),
+                policies=policy.source_status(session, include_csl=True), live=intake.runtime_enabled(),
                 enabled_feeds=sum(key in feeds and feeds[key].enabled for key in FEEDS))
 
 

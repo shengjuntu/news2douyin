@@ -125,7 +125,9 @@ def test_policy_archive_bound_files_reviews_and_stable_matter(tmp_path, monkeypa
     result = client.post(review, data={'decision':'confirm', 'expected_revision':1,
                                       'taxonomy':'H6', 'note':'逐字核对原文'}, follow_redirects=False)
     assert result.status_code == 303
+    monkeypatch.setenv('NEWS2DOUYIN_TRADE_VIEW_PUBLIC_URL', 'https://trade.example.org/portal/')
     display = client.get(result.headers['location'])
+    assert 'https://trade.example.org/portal/tariffs/?hs_code=850152' in display.text
     assert '已核对政策原文，目录待核' in display.text and '逐字核对原文' in display.text
     assert client.post(review, data={'decision':'reject', 'expected_revision':1, 'note':'过期审核'}).status_code == 409
 
@@ -181,3 +183,15 @@ def test_exact_taxonomy_reference_and_technical_candidate(tmp_path, monkeypatch)
         assert row.catalogue_sha256 == 'a'*64
         assert row.verification_state == 'official_catalogue'
         assert row.excerpt == statement
+
+
+def test_trade_policy_tariff_entry_uses_public_url_only(tmp_path,monkeypatch):
+    _,client=app_client(tmp_path,monkeypatch)
+    monkeypatch.delenv('NEWS2DOUYIN_TRADE_VIEW_PUBLIC_URL',raising=False)
+    page='/radar/trade-policy'
+    assert '连接关税历史' in client.get(page).text
+    monkeypatch.setenv('NEWS2DOUYIN_TRADE_VIEW_PUBLIC_URL','https://tv.test/edge/')
+    text=client.get(page).text
+    assert 'href="https://tv.test/edge/tariffs/"' in text
+    monkeypatch.setenv('NEWS2DOUYIN_TRADE_VIEW_PUBLIC_URL','https://tv.test/edge/?key=private')
+    assert 'key=private' not in client.get(page).text

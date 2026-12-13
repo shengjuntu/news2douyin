@@ -47,6 +47,12 @@ class Source:
             return urlunsplit(('https', MIRROR_HOST, expected, query, ''))
         if kind == 'mirror':
             raise ValueError('仅接受中国电子口岸公开政策公告接口')
+        if self.key == 'bis':
+            expected = 'www.federalregister.gov' if kind == 'index' else 'www.govinfo.gov'
+            if parts.hostname != expected or kind not in ('notice', 'index'):
+                raise ValueError('美国公告须来自联邦公报目录或 GovInfo 原件')
+        if self.key == 'csl' and (kind != 'index' or value != self.index):
+            raise ValueError('CSL 仅接受官方固定数据地址')
         if kind == 'notice' and not re.fullmatch(self.notice_path, decoded, re.I):
             raise ValueError('请输入该发布机构的公告正文网址')
         if kind == 'attachment':
@@ -89,7 +95,25 @@ SOURCES = {
         r'/customs/302249/(?:2480148|302266)(?:/302267)?/\d{5,12}/index\.html',
         r'^(?:中华人民共和国)?海关总署.{0,50}(?:公告|令|通知)|^(?:中华人民共和国)?商务部.{0,25}海关总署.{0,30}公告',
     ),
+    'tariff_cn': Source(
+        'tariff_cn', '财政部关税司', 'https://gss.mof.gov.cn/gzdt/zhengcefabu/',
+        ('gss.mof.gov.cn',),
+        r'/gzdt/zhengcefabu/20\d{4}/t20\d{6}_\d{5,10}\.html?',
+        r'国务院关税税则委员会|关税|进出口税|进口税|出口税|货物进出口|税则|税率|自贸协定',
+    ),
+    'bis': Source(
+        'bis', '美国 BIS', 'https://www.federalregister.gov/api/v1/documents.json?'
+        'conditions%5Bagencies%5D%5B%5D=industry-and-security-bureau&order=newest&per_page=20',
+        ('www.federalregister.gov', 'www.govinfo.gov'),
+        r'/content/pkg/FR-20\d{2}-\d{2}-\d{2}/html/20\d{2}-\d{4,6}\.htm',
+        r'.+',
+    ),
 }
+
+CSL_URL = 'https://data.trade.gov/downloadable_consolidated_screening_list/v1/consolidated.csv'
+CSL_PAGE = 'https://www.trade.gov/consolidated-screening-list'
+MONITORS = {**SOURCES, 'csl': Source('csl', '美国综合筛查清单', CSL_URL,
+                                    ('data.trade.gov',), r'(?!)', r'(?!)')}
 
 
 def mirror_query(query):
@@ -106,4 +130,4 @@ def notice_source(url):
             return source, source.checked(url, kind='notice')
         except ValueError:
             continue
-    raise ValueError('仅接受已接入的商务部或海关总署公告正文链接')
+    raise ValueError('请使用商务部、海关总署、关税司或美国 GovInfo 的公告正文链接')

@@ -14,7 +14,7 @@ from ..storage.articles import lock_news
 from ..trade_discovery.ingress import append, policy_evidence
 from . import fetch
 from .models import PolicySourceDocument, PolicySourceJob, PolicySourceRun, PolicySourceSchedule, PolicySourceVersion
-from .registry import SOURCES, notice_source
+from .registry import MONITORS, SOURCES, notice_source
 
 
 MIN_REVISIT = timedelta(days=1)
@@ -47,7 +47,7 @@ def schedule_settings(session, source_key):
 
 
 def set_schedule(session, source_key, *, mode, interval_minutes):
-    if source_key not in SOURCES or mode not in ('default', 'on', 'off') or not 5 <= interval_minutes <= 10080:
+    if source_key not in MONITORS or mode not in ('default', 'on', 'off') or not 5 <= interval_minutes <= 10080:
         raise ValueError('请选择已登记的政策来源，检查间隔须为 5 至 10080 分钟')
     lock_news(session, QUEUE_LOCK)
     override = session.get(PolicySourceSchedule, source_key)
@@ -96,7 +96,7 @@ def queue_notice(engine, url):
 
 
 def queue_scan(engine, source_key):
-    source = SOURCES.get(source_key)
+    source = MONITORS.get(source_key)
     if source is None:
         raise ValueError('未知政策来源')
     url = source.checked(source.index_url)
@@ -186,9 +186,9 @@ def list_versions(session, document_id, *, brief=True):
     return [_evidence(row,doc) for row in rows]
 
 
-def source_status(session):
+def source_status(session, *, include_csl=False):
     result = []
-    for key, source in SOURCES.items():
+    for key, source in (MONITORS if include_csl else SOURCES).items():
         row = session.get(PolicySourceRun,key)
         job = session.get(PolicySourceJob,ident('index',key,'index'))
         result.append(dict(source_key=key,label=source.label,index_url=source.index_url,
@@ -252,9 +252,14 @@ def parse_archived(engine, root, version_id):
 
 
 def commit_index(session, job, entries, source, now):
-    for item in entries:
-        _queue(session,source,'notice',item.url,now,title=item.title)
+    from .models import PolicyInitialNotice
     state = session.get(PolicySourceRun,source.key) or PolicySourceRun(source_key=source.key)
+    for item in entries:
+        task = _queue(session,source,'notice',item.url,now,title=item.title)
+        if not state.last_success:
+            doc = session.get(PolicySourceDocument,task.document_id)
+            if doc and not doc.latest_version_id and not session.get(PolicyInitialNotice, doc.key):
+                session.add(PolicyInitialNotice(document_id=doc.key))
     state.checked_at = state.last_success = at(now)
     state.error, state.found = '', len(entries)
     session.add(state)
@@ -282,6 +287,10 @@ def commit_capture(session, job, capture, root, source, now):
                      <= fetch.attachment_text_quality(previous.body, previous.extraction_error))
     if unchanged:
         row = previous
+        # An archive from a pre-journal installation may predate its signal.
+        if doc.kind == 'notice':
+            from .signals import record_notice
+            record_notice(session,doc,row,None,archived=True)
         if row.sha256 == digest and not _artifact_path(root,digest).exists():
             save_artifact(root,capture.data)
     else:
@@ -293,7 +302,7 @@ def commit_capture(session, job, capture, root, source, now):
         if doc.kind=='notice':
             policy_key = archive_notice(session,dict(title=capture.title,excerpt=capture.body,
                 observed_at=at(now),published=capture.published_at,url=capture.url,
-                provider=('mofcom' if source.key=='mofcom' else 'gacc_official'
+                provider=(source.key if source.key!='gacc' else 'gacc_official'
                           if capture.origin=='official' else 'gacc_republication')))
         base_notice = (session.get(PolicySourceVersion,doc.parent_version_id)
                        if doc.kind=='attachment' and doc.parent_version_id else None)
@@ -305,8 +314,13 @@ def commit_capture(session, job, capture, root, source, now):
             extraction_error=capture.extraction_error,policy_document_key=policy_key)
         session.add(row)
         doc.latest_version_id, doc.title, doc.updated_at = row.key,row.title,at(now)
+        from .signals import record_notice, is_initial_notice
+        if doc.kind == 'notice':
+            historical = record_notice(session,doc,row,previous)
+        else:
+            historical = bool(base_notice and is_initial_notice(session,base_notice.key))
         from ..flow.producers import record_policy
-        record_policy(session, doc, row, source, base_notice)
+        record_policy(session, doc, row, source, base_notice, historical=historical)
         evidence = policy_evidence(doc, row)
     if job.kind != 'reparse':
         doc.state,doc.error = 'ready',''

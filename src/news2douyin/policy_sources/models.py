@@ -70,3 +70,42 @@ class PolicySourceVersion(SQLModel, table=True):
     origin: str
     extraction_error: str = ''
     policy_document_key: str = Field(default='', index=True, max_length=40)
+
+
+class PolicySnapshot(SQLModel, table=True):
+    """One validated CSL state, including the original bytes in the shared archive."""
+    revision: int = Field(primary_key=True)
+    sha256: str = Field(max_length=64)
+    size_bytes: int
+    row_count: int
+    list_count: int
+    fetched_at: str
+    additions: int = 0
+    removals: int = 0
+    modifications: int = 0
+
+
+class PolicyInitialNotice(SQLModel, table=True):
+    """Keep the first catalogue membership across delay and worker restart."""
+    document_id: str = Field(primary_key=True, max_length=64)
+
+
+class PolicySignal(SQLModel, table=True):
+    __table_args__ = (
+        Index('ix_policy_signal_when', 'observed_at', 'key'),
+        Index('ix_policy_signal_source', 'source', 'observed_at', 'key'),
+    )
+    key: str = Field(primary_key=True, max_length=64)
+    source: str = Field(max_length=40)
+    action: str = Field(index=True, max_length=24)
+    topic: str = Field(index=True, max_length=24)
+    title: str
+    observed_at: str
+    published: str = ''
+    effective: str = ''
+    url: str
+    current_ref: str
+    previous_ref: str = ''
+    list_name: str = ''
+    record_id: str = ''
+    details: str = '{}'
