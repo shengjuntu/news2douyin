@@ -1,0 +1,104 @@
+{% extends 'base.html' %}
+{% block title %}关税选题 · 贸易政策{% endblock %}
+{% block graph_libraries %}
+<link rel="stylesheet" href="/research-assets/trade-policy.css?v=0880">
+<link rel="stylesheet" href="/research-assets/tariff-watch.css?v=0900">
+<script defer src="/research-assets/tariff-watch.js?v=0900"></script>
+{% endblock %}
+{% macro rate(n) -%}{{'%.6g'|format(n) ~ '%' if n is not none else '未提供'}}{%- endmacro %}
+{% macro money(n) -%}{{'{:,.2f}'.format(n) ~ ' 美元' if n is not none else '缺数'}}{%- endmacro %}
+{% block content %}
+<div class="tp tw" data-api="{{api}}">
+<div class="tp-head">
+  <div><a href="/radar/trade-policy">‹ 贸易政策监测</a><h1>关税选题</h1>
+  <p>按商品和进口市场跟踪税率变化，挑出值得追问的商业故事。</p></div>
+  <div class="tp-buttons">{% if public %}<a href="{{public}}/tariffs/" rel="noreferrer" target="_blank">关税历史 ↗</a>{% endif %}
+    <button id="open-form">＋ 新增监测</button></div>
+</div>
+{% if not configured %}
+<p class="tp-note">尚未连接 TradeView。可以先保存任务。请在服务端设置 NEWS2DOUYIN_TRADE_VIEW_BASE_URL 后重启，已启用访问保护时还需设置 NEWS2DOUYIN_TRADE_VIEW_API_KEY。</p>
+{% elif queued %}<p class="tp-note" role="status">已安排检查。后台将先核对税率，再补充贸易、企业和新闻线索。</p>{% endif %}
+<details id="new" class="tw-panel" {% if not watches or hs or editing %}open{% endif %}>
+<summary>{{ '编辑监测' if editing else '设置监测范围' }}</summary>
+<form action="{{path}}/watch" method="post" class="tw-form">
+<label>商品名或检索词<input name="product" required minlength="2" maxlength="60" value="{{editing.product if editing else product}}" placeholder="例如 大豆"></label>
+<label>商品编码 HS6<input name="hs" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="120190" value="{{editing.hs if editing else hs}}" {% if editing %}readonly{% endif %}></label>
+{% for key,label,fallback in [('reporter','进口方','156'),('partner','伙伴或基准','000')] %}
+{% set value=editing[key] if editing else fallback %}
+<label>{{label}}<input name="{{key}}" list="areas" required autocomplete="off" value="{{value}} · {{area_name(value)}}" {% if editing %}readonly{% endif %}></label>
+{% endfor %}
+<datalist id="areas"><option value="000 · 基准"></option>{% for code,m in markets.items() %}<option value="{{code}} · {{m[1]}}">{{m[0]}}</option>{% endfor %}</datalist>
+<label>最小变动（百分点）<input name="threshold" type="number" step="any" min="0" max="1000" required value="{{editing.threshold if editing else 0}}"></label>
+<label>检查间隔<select name="interval">{% for n,label in intervals.items() %}<option value="{{n}}" {% if n==(editing.interval if editing else 360) %}selected{% endif %}>{{label}}</option>{% endfor %}</select></label>
+<label>数据范围<select name="local"><option value="false">WITS 在线 + 本地 WTO</option><option value="true" {% if editing and editing.local %}selected{% endif %}>仅 TradeView 本地数据</option></select></label>
+<button>保存并检查</button>
+</form>
+<div class="tp-line"><p>首次建立基线。相同商品编码和市场会更新设置并恢复监测。年度均值与按日实施记录分开核对。</p>
+{% if editing %}<a href="{{path}}">取消编辑</a>{% else %}<button id="soy" class="ghost">填入大豆示例</button>{% endif %}</div>
+</details>
+{% if watches %}
+<details open class="tw-panel" id="tasks">
+<summary>监测清单 · {{watches|length}}</summary>
+<div class="tw-tasklist">
+{% for w in watches %}
+<div class="tw-task">
+<div><strong>{{w.product}} · {{w.hs}}</strong><div>{{w.market}}</div></div>
+<div><b>{{'已暂停' if not w.enabled else '等待连接' if not configured else '检查中' if w.running else '排队中' if not w.due else '待重试' if w.error else '监测中'}}</b> · {{intervals[w.interval]}} · ≥ {{'%g'|format(w.threshold)}} 个百分点{% if w.local %} · 仅本地{% endif %}
+<p>{{w.status or '等待首次核对'}}{% if w.checked %} · 上次检查 {{w.checked|local_ts('Asia/Shanghai')}}{% endif %}{% if configured and w.enabled and w.due and not w.running %} · 下次 {{w.due}}{% endif %}</p>
+{% if w.error %}<div class="tw-error">{{w.error}}</div>{% endif %}</div>
+<form method="post" action="{{path}}/watch/{{w.key}}" class="tp-buttons">
+<a href="{{path}}?tab=all&amp;watch={{w.key}}#leads">查看</a><a href="{{path}}?edit={{w.key}}#new">编辑</a>
+{% if w.url %}<a href="{{w.url}}" rel="noreferrer" target="_blank">源表 ↗</a>{% endif %}
+{% if w.enabled %}<button class="ghost" name="action" value="check" {% if not configured or w.running %}disabled{% endif %}>立即检查</button><button class="ghost" name="action" value="pause">暂停</button>
+{% else %}<button class="ghost" name="action" value="resume">恢复</button>{% endif %}</form>
+</div>
+{% endfor %}</div>
+</details>{% endif %}
+<div class="tp-line" id="leads">
+<nav aria-label="选题分类">{% for k,v in tabs.items() %}<a class="{{'on' if k==tab}}" href="{{path}}?tab={{k}}#leads">{{v}}　{{counts.get(k,0)}}</a>{% endfor %}</nav>
+<a href="{{path}}?tab={{tab}}&amp;watch={{watch}}&amp;page={{page}}" id="update" role="status">刷新结果</a>
+</div>
+{% if watch %}<p class="tp-note">正在筛选 {{watch}}　<a href="{{path}}?tab={{tab}}#leads">清除筛选</a></p>{% endif %}
+{% if tab=='history' %}<p>首次检查和历史补录按来源各保留一条近期变化供复盘。日期以数据为准。</p>{% endif %}
+{% for i in ideas %}{% set e=i.e %}{% set c=i.c %}{% set t=c.get('trade',{}) %}
+<article class="tw-panel tw-idea" id="i-{{i.key}}">
+ <div class="tp-line"><div class="tw-eyebrow"><b>{{e.source}}</b> · {{kinds[i.kind]}} · {{e.date}}{% if i.future %} · 尚未到实施日{% endif %}{% if e.historical %} · 历史复盘{% endif %}</div><small>{{tabs[i.status]}} · 收录于 {{i.found|local_ts('Asia/Shanghai')}}</small></div>
+ <h2>{{i.story}}</h2>
+ {% if i.superseded_by %}<p class="tw-error">此版本已被修订，请以同一市场的新记录为准。<a href="{{path}}?tab=all&amp;watch={{i.watch}}#leads">核对该市场的更新</a></p>{% endif %}
+ <div class="tw-rate"><div><strong>{{i.product}} · HS {{i.hs}}</strong><p>{{i.market}} · {{e.edition or 'HS 版本未注明'}}{% if e.measure %} · {{e.measure}}{% endif %}</p></div>
+ <div><strong>{{rate(e.before)}} → {{rate(e.after)}}</strong><p>{% if e.source=='WITS' %}{{e.from_year}} 年 {{'原值与修订值' if e.from_year|string==e.date else '与 ' ~e.date~ ' 年'}}{% else %}原表调整前与调整后{% endif %}</p></div>
+ <div><strong class="{{'rise' if e.delta>0 else 'fall'}}">{{'%+.6g'|format(e.delta)}} <small>个百分点</small></strong><p>{{ '修订后记录的调整幅度' if i.kind=='wto_revision' else '统计均值差' if e.source=='WITS' else '税率差'}}</p></div>
+ </div>
+ {% if i.kind.endswith('revision') %}<p class="tw-error">同一记录发生修订，请核对原文，勿当作第二次政策调整。</p>{% elif e.source=='WITS' %}<p>这是年度简单平均值的差异，不能据此判断某日出台了新政策。</p>{% endif %}
+ <div class="tw-cols"><div><h3>进口规模与供应地</h3>
+ {% if t and not t.get('reason') %}<b>{{money(t.usd)}}</b> · {{t.months}}/12 个月{{'，仅已观测小计' if t.months<12 else ''}}
+ <p>Comtrade · {{t.period_from}} 至 {{t.period_to}} · {{t.edition}} · 进口方 {{t.reporter_code}}，全球合计</p>
+ {% for a in t.suppliers %}<div class="tw-line"><span>{{a.name}}（{{a.code}}）</span><span>{{money(a.usd)}} · {{a.months}} 月</span></div>{% endfor %}
+ <p>按各地已观测金额排序。缺月时不宜直接比较。</p>
+ {% else %}<p>{{t.reason or ('正在查询本地贸易记录…' if i.pending else '暂无匹配的月度数据')}}</p>{% endif %}</div>
+ <div><h3>企业产品线索</h3>{% for a in c.companies %}<div>{{a.name}} · {{a.symbol}}<p>{{a.product}}　{{a.period}}</p></div>{% else %}<p>{{'正在查找…' if i.pending else '暂无同名产品记录'}}</p>{% endfor %}
+ <p>按“{{i.product}}”匹配产品名称或主营项目，尚未证实进出口关系。</p></div>
+ <div><h3>公告与新闻</h3>{% for a in c.notices %}<div><a href="/workbench/policy-evidence/versions/{{a.version|urlencode}}">已核验 HS6 · {{a.title}}</a></div>{% endfor %}
+ {% for a in c.news %}<div><a href="{{a.url}}" rel="noreferrer" target="_blank">{{a.title}}</a> <small>{{a.day}}</small></div>{% endfor %}
+ {% if not c.notices and not c.news %}<p>{{'正在核对…' if i.pending else '暂无匹配的公告或新闻'}}</p>{% endif %}<p>新闻按最近入库的两万条标题匹配，相关性待核实。</p></div></div>
+ {% if c.error %}<div class="tw-error">{{c.error}}{% if i.pending %} 将自动重试。{% endif %}</div>{% endif %}
+ <details class="tw-source"><summary>查看证据与数据口径</summary>
+ {% if e.source=='WTO–IMF' %}<p>发布日 {{e.meta.release}} · 批次 {{e.meta.batch}} · {{e.meta.filename}} · {{e.meta.member}} · 第 {{e.line}} 行</p><p>{{e.reference}}</p>
+ {% if e.previous %}<p>修订前记录（批次 {{e.previous.batch}} · 第 {{e.previous.line}} 行）　{{rate(e.previous.before)}} → {{rate(e.previous.after)}} · {{e.previous.sha}}</p>{% endif %}
+ {% else %}<p>WITS · reported · {{e.meta.checked}} · 批次 {{e.meta.batch}}</p>{% if i.kind=='wits_revision' %}<p>前一批次 {{e.prior_meta.batch}} · {{e.prior_meta.sha}}</p>{% endif %}{% endif %}
+ <p>SHA-256　{{e.meta.sha}}</p>{% if i.source_url %}<a target="_blank" rel="noreferrer" href="{{i.source_url}}">原始来源 ↗</a>{% endif %}
+ {% for a in t.evidence %}<p>Comtrade {{a.period}} · 文件 {{a.file_id}} · 任务 {{a.task_id}}</p>{% endfor %}
+ </details>
+ <form class="tp-buttons" method="post" action="{{path}}/idea/{{i.key}}">
+ {% if i.matter %}<a href="/workbench/trade-needs?matter={{i.matter|urlencode}}">打开研究事项 →</a>{% elif not i.superseded_by %}<button name="action" value="select">建立研究事项</button><button class="ghost" name="action" value="{{'restore' if i.status=='read' else 'read'}}">{{'恢复选题' if i.status=='read' else '标为已阅'}}</button>{% endif %}
+ <button class="ghost" name="action" value="refresh" {% if not configured %}disabled{% endif %}>更新关联资料</button>
+ {% if i.url %}<a href="{{i.url}}" rel="noreferrer" target="_blank">回查关税历史 ↗</a>{% endif %}</form>
+</article>
+{% else %}
+<div class="tw-empty"><h2>{{'暂无待研判的变化' if tab=='new' else '本栏暂无记录'}}</h2>
+<p>{% if not watches %}添加一个商品和市场。第一轮检查会建立基线，后续变化将出现在这里。{% elif tab=='new' %}首次检查和旧记录补录可在「历史复盘」查看。没有变化的序列不会推送。{% else %}可切换到「全部」查找其他记录。{% endif %}</p>
+{% if tab=='new' and counts.get('history') %}<a href="{{path}}?tab=history#leads">查看 {{counts.history}} 条历史线索 →</a>{% endif %}</div>
+{% endfor %}
+<div class="tp-pages">{% if page>1 %}<a href="?tab={{tab}}&amp;watch={{watch}}&amp;page={{page-1}}#leads">上一页</a>{% endif %}{% if more %}<a href="?tab={{tab}}&amp;watch={{watch}}&amp;page={{page+1}}#leads">下一页</a>{% endif %}</div>
+</div>
+{% endblock %}

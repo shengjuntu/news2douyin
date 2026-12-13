@@ -338,6 +338,8 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
     register_policy_sources(app, engine, storage_root, render)
     from .trade_policy import register as register_trade_policy
     register_trade_policy(app, engine, storage_root, render)
+    from .tariff_watch import register as register_tariff_watch
+    register_tariff_watch(app, engine, render)
     register_workbench(app,engine,storage_root,render)
     from .candidates import register as register_candidates
     register_candidates(app,engine,storage_root,render)

@@ -1,0 +1,20 @@
+.tw{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.tw p,.tw small{color:var(--muted);font-size:13px}.tw .tp-buttons{gap:12px}
+.tw-panel,.tw-empty{background:#171d28;border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+.tw summary{font-weight:650;cursor:pointer}.tw summary::marker{color:var(--teal)}
+.tw-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:end;margin:16px 0}
+.tw-form label{display:grid;gap:6px;font-size:13px;min-width:0;color:#cdd7e5}
+.tw-form input,.tw-form select{min-width:0;width:100%;border:1px solid #394355;background:#111721;border-radius:6px;color:#edf1f8;padding:9px;margin:0;font-size:14px;height:40px}
+.tw-form button{height:40px}.tw .tw-tasklist{max-height:340px;overflow:auto}
+.tw-task{display:grid;grid-template-columns:1.1fr 2.2fr auto;gap:16px;border-top:1px solid var(--line);margin-top:14px;padding-top:12px;align-items:center}
+.tw-task b,.tw-eyebrow b,.tw .fall{color:var(--teal)}.tw .rise,.tw-error{color:#ffb594}
+.tw #leads,.tw #new{scroll-margin-top:100px}.tw #leads{margin:24px 0 12px}.tw #leads a.on{color:var(--teal);background:#193039}
+.tw .tw-idea h2{font-size:21px;margin:12px 0}.tw-eyebrow{letter-spacing:.03em}.tw .tw-rate,.tw-cols{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:18px}
+.tw .tw-rate{padding:14px 18px;border-radius:8px;background:#111721;margin:14px 0}.tw-rate strong{font-size:18px}.tw-rate p{margin-top:3px}
+.tw-cols{margin:15px 0;gap:26px}.tw-cols>div{min-width:0}.tw-cols>div>div,.tw-cols>div>p{margin:6px 0}.tw-line{display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.tw-source{border-top:1px solid var(--line);margin:14px 0;padding-top:12px;font-size:13px;color:#bcc9db}.tw-source p{margin:5px 0}
+.tw-empty{padding:38px 16px;text-align:center;background:transparent;border-style:dashed}.tw-empty p{margin:9px 0}
+@media(max-width:960px){.tw-form,.tw-task{grid-template-columns:repeat(2,minmax(0,1fr))}.tw-task form{grid-column:1/-1}.tw-cols{grid-template-columns:1fr;gap:10px}}
+@media(max-width:680px){.tw-panel{padding:14px}.tw .tw-rate,.tw-task{grid-template-columns:1fr;gap:9px}.tw .tw-idea h2{font-size:18px}.tw-form{gap:12px}.tw .tw-form input,.tw-form select{font-size:13px;padding:6px}.tw #leads{align-items:stretch;display:block}.tw #leads nav{margin-bottom:9px}.tw #leads nav a{padding:5px}}
+@media(max-width:400px){.tw-form{grid-template-columns:1fr}}
+
+.tw .tw-source{margin-bottom:16px}.tw .tw-source+form{margin-top:14px}

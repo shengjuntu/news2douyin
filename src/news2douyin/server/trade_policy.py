@@ -16,6 +16,7 @@ from ..policy_sources.registry import MONITORS
 from ..storage.articles import lock_news
 from .research import same_origin
 from .product_pages import trade_view_public_url
+from .tariff_watch import counts as tariff_counts
 
 PAGE = '/radar/trade-policy'
 API = '/api/v1/trade-policy'
@@ -138,6 +139,7 @@ def register(app, engine, storage_root, render):
         with Session(engine) as session:
             data = journal(session, params)
             meta = overview(session)
+            meta['tariff_unread'] = tariff_counts(session).get('new',0)
 
         def url(page):
             return (

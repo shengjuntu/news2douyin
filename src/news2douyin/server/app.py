@@ -133,6 +133,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.policy_worker.start()
         with startup.phase('workers.policy_sources'):
             app.state.policy_source_worker.start()
+        with startup.phase('workers.tariff_monitor'):
+            app.state.tariff_worker.start()
         with startup.phase('workers.trade_discovery'):
             app.state.trade_discovery_worker.start()
         with startup.phase('workers.trade_observations'):
@@ -152,6 +154,7 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
             app.state.trade_observation_worker.stop()
             app.state.trade_discovery_worker.stop()
             app.state.policy_source_worker.stop()
+            app.state.tariff_worker.stop()
             app.state.policy_worker.stop()
             app.state.world_brief_worker.stop()
             app.state.semantic_map_worker.stop()
@@ -234,6 +237,8 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
     app.state.policy_worker = PolicyWorker(engine, storage_root)
     from ..policy_sources.runtime import PolicySourceWorker
     app.state.policy_source_worker = PolicySourceWorker(engine, storage_root)
+    from ..tariff_watch.runtime import TariffWorker
+    app.state.tariff_worker = TariffWorker(engine)
     from ..trade_discovery.runtime import DiscoveryWorker
     app.state.trade_discovery_worker = DiscoveryWorker(engine)
     from ..trade_review.runtime import ObservationPollWorker

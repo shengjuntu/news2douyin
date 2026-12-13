@@ -8,6 +8,7 @@
   <div class="tp-head">
     <div><a href="/radar/world">世界态势</a><h1>贸易政策监测</h1></div>
     <div class="tp-buttons">
+      <a href="/radar/trade-policy/tariffs">关税选题{% if tariff_unread %} · {{tariff_unread}} 条待研判{% endif %}</a>
       {% if trade_view_public_url %}<a href="{{trade_view_public_url}}/tariffs/" target="_blank" rel="noopener noreferrer">关税历史 ↗</a>
       {% else %}<details><summary>连接关税历史</summary><p>在服务端配置 NEWS2DOUYIN_TRADE_VIEW_PUBLIC_URL 为浏览器可访问的 TradeView 根地址，再重启服务。</p></details>{% endif %}
       <a href="/workbench/policy-evidence">公告原文与附件</a>

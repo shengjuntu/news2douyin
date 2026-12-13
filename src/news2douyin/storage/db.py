@@ -152,6 +152,7 @@ def load_models() -> None:
     from ..trade_review import runtime_models as trade_review_runtime_models
     from ..geoeconomics import models as policy_models
     from ..policy_sources import models as policy_source_models
+    from ..tariff_watch import models as tariff_watch_models
     from ..policy_goods import models as policy_goods_models
     from ..world_radar import relation_models as world_relation_models
     from ..history_archive import models as history_archive_models
