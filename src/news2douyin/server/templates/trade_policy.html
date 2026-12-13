@@ -1,6 +1,6 @@
 {% extends 'base.html' %}
 {% block title %}贸易政策监测 · 事件雷达{% endblock %}
-{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/trade-policy.css?v=0880">{% endblock %}
+{% block graph_libraries %}<link rel="stylesheet" href="/research-assets/trade-policy.css?v=0910"><script defer src="/research-assets/market-picks.js?v=0910"></script>{% endblock %}
 {% block content %}
 {% with radar_tab='world' %}{% include 'radar_view_tabs.html' %}{% endwith %}
 {% set labels={'idle':'尚未检查','queued':'等待中','running':'检查中','ready':'已检查','retry':'等待重试','failed':'失败'} %}
@@ -8,6 +8,7 @@
   <div class="tp-head">
     <div><a href="/radar/world">世界态势</a><h1>贸易政策监测</h1></div>
     <div class="tp-buttons">
+      <a href="/radar/trade-policy/discovery">全市场发现</a>
       <a href="/radar/trade-policy/tariffs">关税选题{% if tariff_unread %} · {{tariff_unread}} 条待研判{% endif %}</a>
       {% if trade_view_public_url %}<a href="{{trade_view_public_url}}/tariffs/" target="_blank" rel="noopener noreferrer">关税历史 ↗</a>
       {% else %}<details><summary>连接关税历史</summary><p>在服务端配置 NEWS2DOUYIN_TRADE_VIEW_PUBLIC_URL 为浏览器可访问的 TradeView 根地址，再重启服务。</p></details>{% endif %}
@@ -17,7 +18,10 @@
     </div>
   </div>
   {% if queued %}<p class="tp-note" role="status">检查已排队，公告正文与附件将分批归档。<a href="{{ path }}">刷新进度</a></p>{% endif %}
-  <div class="tp-sources">
+  <section id="market-picks" hidden aria-label="市场候选选题">
+ <div class="tp-line"><h2>关税选题 · 优先看</h2><a href="/radar/trade-policy/discovery">全部选题 →</a></div>
+ <div class="market-pick-list"></div></section>
+ <div class="tp-sources">
     {% for s in sources %}
     <section class="tp-source">
       <div class="tp-line"><h2>{{ s.label }}</h2><i class="{{ s.state }}" aria-hidden="true"></i></div>

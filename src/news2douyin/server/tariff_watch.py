@@ -167,6 +167,8 @@ def register(app, engine, render):
         hs: str = Query("", pattern="^([0-9]{6})?$"),
         product: str = Query("", max_length=60),
         edit: str = Query("", max_length=20),
+        reporter: str = Query("156", pattern="^[A-Za-z0-9]{3}$"),
+        partner: str = Query("000", pattern="^[A-Za-z0-9]{3}$"),
         queued: bool = False,
     ):
         data = listing(engine, tab, page, watch)
@@ -184,6 +186,8 @@ def register(app, engine, render):
             hs=hs,
             product=product,
             editing=editing,
+            default_reporter=reporter,
+            default_partner=partner,
             queued=queued,
             public=trade_view_public_url(),
             **data,

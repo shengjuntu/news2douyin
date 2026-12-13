@@ -12,7 +12,7 @@
 <div class="tp-head">
   <div><a href="/radar/trade-policy">‹ 贸易政策监测</a><h1>关税选题</h1>
   <p>按商品和进口市场跟踪税率变化，挑出值得追问的商业故事。</p></div>
-  <div class="tp-buttons">{% if public %}<a href="{{public}}/tariffs/" rel="noreferrer" target="_blank">关税历史 ↗</a>{% endif %}
+  <div class="tp-buttons"><a href="/radar/trade-policy/discovery">全市场发现</a>{% if public %}<a href="{{public}}/tariffs/" rel="noreferrer" target="_blank">关税历史 ↗</a>{% endif %}
     <button id="open-form">＋ 新增监测</button></div>
 </div>
 {% if not configured %}
@@ -23,7 +23,7 @@
 <form action="{{path}}/watch" method="post" class="tw-form">
 <label>商品名或检索词<input name="product" required minlength="2" maxlength="60" value="{{editing.product if editing else product}}" placeholder="例如 大豆"></label>
 <label>商品编码 HS6<input name="hs" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="120190" value="{{editing.hs if editing else hs}}" {% if editing %}readonly{% endif %}></label>
-{% for key,label,fallback in [('reporter','进口方','156'),('partner','伙伴或基准','000')] %}
+{% for key,label,fallback in [('reporter','进口方',default_reporter),('partner','伙伴或基准',default_partner)] %}
 {% set value=editing[key] if editing else fallback %}
 <label>{{label}}<input name="{{key}}" list="areas" required autocomplete="off" value="{{value}} · {{area_name(value)}}" {% if editing %}readonly{% endif %}></label>
 {% endfor %}

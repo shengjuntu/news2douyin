@@ -1,0 +1,15 @@
+.mr{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.mr h1{font-size:26px}.mr summary{cursor:pointer;font-weight:650}.mr summary::marker{color:var(--teal)}
+.mr small,.mr p{font-size:13px;color:#acb9cc;display:block}.mr p{margin:7px 0}.mr .panel{padding:17px 20px;background:#171d28;border-radius:12px;margin:13px 0;border:1px solid #2b3545}
+.mr .metrics,.mr .scope,.mr .codes{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));margin-top:14px}
+.mr .scope{grid-template-columns:repeat(auto-fit,minmax(235px,1fr))}.mr .scope,.mr .codes{max-height:260px;overflow:auto}
+.mr .metrics strong{font-size:23px;display:block;font-weight:600;margin:2px 0 9px}.mr .state b,.mr .down,.mr .eyebrow{color:#75e1de}.mr .up{color:#ffb68e}
+.mr progress{height:8px;width:100%;accent-color:#46c8c0;margin:6px 0}.mr .panel details{margin-top:11px}
+.mr .controls{display:flex;flex-wrap:wrap;align-items:end;gap:10px;margin:13px 0}.mr label{display:grid;gap:5px;flex:1 1 118px;color:#b6c3d5;font-size:13px;min-width:0}
+.mr input,.mr select{color:#f0f4fa;background:#101720;height:38px;padding:6px 9px;border:1px solid #3a4658;font-size:14px;border-radius:6px;min-width:0;max-width:100%;margin:0}
+.mr .filters input,.mr .filters select{width:100%}.mr .controls .tick{display:flex;flex:0 0 auto;align-items:center}
+.mr .tick input{width:14px;accent-color:var(--teal)}.mr .controls a{align-self:end;line-height:38px}
+.mr #feed{margin-top:25px;scroll-margin-top:95px}.mr .story{display:flex;align-items:center;justify-content:space-between;gap:16px;margin:12px 0}
+.mr .story h3 a{font-size:18px;color:#f5f8ff}.mr .story h3 a:hover{color:var(--teal)}.mr .number{flex-shrink:0;font-size:19px;text-align:right}
+.mr .seen{background:#111720}.mr .seen h3 a{color:#b1bac8}.mr .empty{text-align:center;padding:34px 14px}
+.mr .mr-table{overflow-x:auto}.mr table{min-width:860px;font-size:13px}.mr td,.mr th{padding:12px 10px;vertical-align:top}.mr td:first-child{width:31%}.mr td small{max-width:340px}.mr td details{max-width:180px}.mr [hidden]{display:none!important}
+@media(max-width:700px){.mr .story{display:block}.mr .number{text-align:left;font-size:17px}.mr .number small{display:inline;margin-left:10px}.mr .panel{padding:14px}.mr .metrics{grid-template-columns:1fr 1fr}.mr .metrics strong{font-size:19px}.mr .controls label{flex-basis:135px}}

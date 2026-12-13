@@ -1,6 +1,8 @@
-# news2douyin 0.90.0 · 事件雷达和研究工作台
+# news2douyin 0.91.0 · 事件雷达和研究工作台
 
-「贸易政策 → 关税选题」可添加按进口方、伙伴、HS6 区分的监测任务，查看关税变化、核对贸易和企业线索，建立研究事项。请先接入 TradeView 5.36.0。[配套升级说明](docs/TRADE-POLICY.md)
+「贸易政策 → 全市场发现」支持跨商品比较、按措施归组和首页未读推荐。配套 TradeView 5.37.0。[升级配置与四市场演练](docs/TRADE-POLICY.md)
+
+「贸易政策 → 关税选题」可添加按进口方、伙伴、HS6 区分的监测任务，查看关税变化、核对贸易和企业线索，建立研究事项。请先接入 TradeView 5.37.0。[配套升级说明](docs/TRADE-POLICY.md)
 
 在「事件雷达 → 世界态势 → 贸易政策」点「检查全部来源」，按商品、企业或文号回查中美公告和美国 CSL 变化。首次检查用于建立清单基线。[升级、监测计划与数据范围](docs/TRADE-POLICY.md)
 
@@ -101,7 +103,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.90.0/news2douyin-0.90.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.91.0/news2douyin-0.91.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

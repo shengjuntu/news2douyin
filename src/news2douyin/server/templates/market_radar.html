@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% block title %}全市场发现 · 贸易政策{% endblock %}
+{% block graph_libraries %}
+<link rel="stylesheet" href="/research-assets/trade-policy.css?v=0880">
+<link rel="stylesheet" href="/research-assets/market-radar.css?v=0910">
+<script defer src="/research-assets/market-radar.js?v=0910"></script>
+{% endblock %}
+{% macro rate(n) %}{{'%.6g'|format(n) ~ '%' if n is not none else '—'}}{% endmacro %}
+{% macro change(n) %}<b class="{{'up' if n>0 else 'down'}}">{{'%+.5g'|format(n)}} 个百分点</b>{% endmacro %}
+{% macro task(k) %}{{tasknames.get(k,name_for(k))}}{% endmacro %}
+{% block content %}
+<div class="tp mr">
+<div class="tp-head"><div><a href="/radar/trade-policy">‹ 贸易政策监测</a><h1>全市场发现</h1></div>
+<div class="tp-buttons"><a href="{{watch_path}}">我的关税监测 →</a>{% if detail or error %}<a href="{{path}}">返回发现列表</a>{% endif %}</div></div>
+{% if error %}
+<div class="panel" role="alert"><h2>暂时无法加载</h2><p>{{error}}</p><p>全市场发现需要 TradeView 5.37.0 或更高版本。已有的单品监测仍可从「我的关税监测」查看。</p></div>
+{% elif detail %}
+<div class="panel">
+<div class="eyebrow">{{g.source}}　·　{{g.day}}　·　{{name_for(g.reporter)}}进口　·　{{g.size}} 个商品编码</div>
+<h2>{{title_for(g)}}</h2>
+{% if g.source=='WITS' %}
+<p>比较 {{g.day|int-1}} 年与 {{g.day}} 年的最惠国简单平均税率。同章、同方向的商品归为一组。其中 {{g.lines_changed}} 条的税目数量有变化。年度均值不能确定政策出台日期。</p>
+{% else %}<p>{{g.sample.measure or '未提供措施名'}} · 按实施日与调整方向归组，税率应回查原文件。{% if g.broad %}缺少措施及出处，按商品章归纳，可能涉及多项政策。{% endif %}</p>{% endif %}
+<div class="tp-line"><form method="get" class="tp-buttons"><input aria-label="组内税号" name="hs" value="{{hs}}" placeholder="输入 HS 前缀" maxlength="6" pattern="[0-9]{0,6}"><button class="ghost">组内筛选</button><span>匹配 {{detail.total}} 条</span></form>
+{% if matter %}<a href="/workbench/trade-needs?matter={{matter|urlencode}}">打开研究事项</a>
+{% else %}<form method="post" action="{{path}}/{{g.id}}"><button name="action" value="select">整组立项</button></form>{% endif %}</div>
+</div>
+<div class="mr-table"><table><thead><tr><th>商品编码与目录描述</th><th>伙伴</th><th>{{(g.day|int-1) if g.source=='WITS' else '调整前'}}</th><th>{{g.day if g.source=='WITS' else '调整后'}}</th><th>变动</th><th>{{'税目数' if g.source=='WITS' else '来源'}}</th><th>操作</th></tr></thead>
+<tbody>{% for r in detail['items'] %}<tr>
+<td><strong>{{r.hs}} · {{r.topic}}</strong>　{{r.edition}}<small>{{r.name or '无目录描述，需核实具体品名'}}</small></td><td>{{name_for(r.partner)}}</td><td>{{rate(r.before)}}</td><td>{{rate(r.after)}}</td><td>{{change(r.delta)}}</td>
+<td>{% if r.lines %}{{r.lines[0] if r.lines[0] is not none else '—'}} → {{r.lines[1] if r.lines[1] is not none else '—'}}
+{% else %}<details><summary>批次 {{r.batch}} · 第 {{r.line}} 行</summary><small>{{r.release}} · {{r.reference}}<br>{{r.sha}}</small></details>{% endif %}</td>
+<td><a href="{{to_watch(r)}}">加入监测</a>{% if to_history(r) %}<br><a href="{{to_history(r)}}" rel="noreferrer" target="_blank">查历史 ↗</a>{% endif %}</td>
+</tr>{% endfor %}</tbody></table></div>
+<div class="tp-pages">{% if page>1 %}<a href="?hs={{hs}}&amp;page={{page-1}}">上一页</a>{% endif %}<span>第 {{page}} 页</span>{% if page*50<detail.total %}<a href="?hs={{hs}}&amp;page={{page+1}}">下一页</a>{% endif %}</div>
+{% if g.source=='WITS' %}<details class="panel"><summary>核对两份 WITS 税表</summary>
+{% for url in detail.evidence.urls %}<p><a href="{{url}}" rel="noreferrer" target="_blank">{{g.day|int-2+loop.index}} 年原表 ↗</a><small>SHA-256　{{detail.evidence.sha[loop.index0]}}</small></p>{% endfor %}
+<p>「查历史」打开单品页，若没有本地记录，可点「更新 WITS」。整表比较与单品历史分别保存。</p></details>{% endif %}
+{% else %}
+<section class="panel summary" data-state="{{p.status}}" id="progress">
+<div class="tp-line"><div class="state"><b>{{states[p.status]}}</b>　{% if p.status!='idle' %}{{terms[p.mode]}} · {{periods[p.period]}}{% endif %}</div>
+<div class="tp-buttons">
+{% if p.status in ['running','scheduled','paused'] %}<form method="post" action="{{path}}/plan"><button name="action" class="ghost" value="{{'resume' if p.status=='paused' else 'pause'}}">{{'继续检查' if p.status=='paused' else '暂停'}}</button></form>{% endif %}
+{% if p.failed and p.status!='running' %}<form method="post" action="{{path}}/plan"><button class="ghost" name="action" value="retry">重试失败项</button></form>{% endif %}
+<a href="" id="reload">刷新</a></div></div>
+{% if p.status=='idle' %}<p>无需预选商品。按市场读取整张年度税表，同时检查 TradeView 已导入的 WTO–IMF 文件。</p>
+{% else %}
+<div class="metrics">
+<div><small>任务进度</small><strong>{{p.done}} / {{p.total}}</strong></div>
+<div><small>本轮可比市场</small><strong>{{completed}} / {{p.codes|length}}</strong></div>
+<div><small>可比商品项</small><strong>{{'{:,}'.format(comparable)}}</strong></div>
+<div><small>本地 WTO 变动行</small><strong>{{'{:,}'.format(data.coverage.get('wto',{}).get('changes',0)) if p.states.get('wto')=='ok' else '—'}}</strong></div>
+<div><small>无可比年度 / 失败</small><strong>{{p.missing|length}} / {{p.failed|length}}</strong></div></div>
+{% if p.status=='running' %}<progress max="{{p.total or 1}}" value="{{p.done}}"></progress><small>当前任务　{{task(p.current)}} · 页面会在空闲时刷新，关闭浏览器后后台继续处理。</small>{% endif %}
+{% if p.finished %}<small>本轮结束 {{p.finished|local_ts('Asia/Shanghai')}}{% if p.next %}　下次 {{stamp(p.next)}}{% endif %}</small>{% endif %}
+<details id="scope"><summary>查看范围、年份和失败原因</summary>
+{% for key,err in p.failed.items() %}<p class="up">{{task(key)}}　{{err}}</p>{% endfor %}
+{% if p.missing %}<p>未找到相邻可比年度　{% for k in p.missing %}{{task(k)}}　{% endfor %}</p>{% endif %}
+{% set local=data.coverage.get('wto') %}{% if local %}<p>本地 WTO–IMF 共 {{local.lines}} 行，{{local.skipped}} 组口径不明或冲突，{{local.duplicates}} 条重复。{{'尚未导入文件。' if not local.lines}}</p>{% endif %}
+<div class="scope">{% for k,v in data.coverage.items() if k!='wto' %}<div><strong>{{name_for(k)}}</strong>　{{v.year-1}}–{{v.year}}{% if p.states.get(k)!='ok' %} · 上次结果{% endif %}<small>可比 {{v.comparable}} · 变化 {{v.changes}} · 单年独有 {{v.unmatched}} · 缺值 {{v.get('missing',0)}} · 版本不同 {{v.get('different_edition',0)}}</small></div>{% endfor %}</div></details>
+{% endif %}
+</section>
+{% if p.status!='running' %}
+<details id="setup" class="panel" {% if p.status=='idle' %}open{% endif %}><summary>设置扫描范围与周期</summary>
+<form class="controls" method="post" action="{{path}}/plan">
+<label>数据范围<select name="mode">{% for k,v in terms.items() %}<option value="{{k}}" {% if k==(p.mode if p.status!='idle' else 'common') %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
+<label id="custom">市场代码<input name="codes" placeholder="156,392,076" maxlength="1300" value="{{p.codes|join(',') if p.mode=='custom' else ''}}"></label>
+<label>年度比较<select name="year"><option value="0">自动找相邻两年</option>{% for y in range(today[:4]|int,1989,-1) %}<option value="{{y}}" {% if y==p.year %}selected{% endif %}>{{y-1}} → {{y}}</option>{% endfor %}</select></label>
+<label>检查周期<select name="period">{% for k,v in periods.items() %}<option value="{{k}}" {% if k==p.period %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
+<button name="action" value="start">开始检查</button></form>
+<small>新计划会替换原计划。WITS 仅比较最惠国基准，自动模式从最近 6 个完整年度中查找可比年份。全部 {{markets|length}} 个报告方将串行检查，可能耗时数小时。WTO 按已导入文件覆盖的市场和伙伴扫描。</small>
+<details><summary>市场代码表</summary><div class="codes">{% for k,v in markets.items() %}<span>{{k}}　{{v}}</span>{% endfor %}</div></details>
+</details>
+{% endif %}
+<section id="feed">
+<div class="tp-line"><h2>候选选题 · {{data.total}} 组</h2><small>按数据所属年份或实施日显示，旧数据可用于复盘。</small></div>
+<form class="controls filters" method="get" action="{{path}}#feed">
+<label>来源<select name="source">{% for k,v in [('all','全部来源'),('WTO','WTO–IMF 实施日'),('WITS','WITS 年度均值')] %}<option value="{{k}}" {% if k==q.source %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
+<label>进口方<input name="reporter" placeholder="全部市场" list="markets" value="{{q.reporter}}"></label>
+<datalist id="markets">{% for k,v in markets.items() %}<option value="{{k}} · {{v}}"></option>{% endfor %}</datalist>
+<label>商品前缀<input name="hs" inputmode="numeric" maxlength="6" pattern="([0-9]{2}){0,3}" placeholder="HS 2 / 4 / 6" value="{{q.hs}}"></label>
+<label>方向<select name="direction">{% for k,v in [('0','全部'),('1','上调'),('-1','下调')] %}<option value="{{k}}" {% if k==q.direction|string %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
+<label>组内最大变化 ≥<input name="minimum" type="number" step="any" min="0" max="1000000000" value="{{'%g'|format(q.minimum)}}" title="百分点"></label>
+<label>排序<select name="order">{% for k,v in [('recent','日期优先'),('soon','仅待实施'),('delta','变化幅度'),('size','商品数量')] %}<option value="{{k}}" {% if k==q.order %}selected{% endif %}>{{v}}</option>{% endfor %}</select></label>
+<label class="tick"><input type="checkbox" name="china" value="true" {% if q.china %}checked{% endif %}>涉中国</label>
+<button>筛选</button><a href="{{path}}#feed">重置</a>
+</form>
+<small>幅度单位为百分点。「涉中国」只匹配中国为进口方或明确列为伙伴的记录。商品前缀筛选整组，幅度与数量按全组计算。</small>
+{% for x in data['items'] %}
+{% set r=x.sample %}{% set decided=x.id in decisions %}
+<article class="panel idea {{'seen' if decided}}">
+<div class="tp-line"><div class="eyebrow">{{name_for(x.reporter)}}　·　{{x.source}}　·　{% if x.source=='WITS' %}{{x.day|int-1}} → {{x.day}} 年度{% else %}{{x.day}} {{'待实施' if x.day>today else '实施记录'}}{% endif %}{% if x.previous_run %}　·　上次结果{% endif %}</div>
+<small>{{x.size}} 个商品编码　·　{{x.partners}} 个伙伴或基准{% if decided %}　·　{{'已立项' if decisions[x.id] else '已阅'}}{% endif %}</small></div>
+<div class="story"><div><h3><a href="{{path}}/{{x.id}}?hs={{q.hs}}">{{title_for(x)}}</a></h3>
+<p>样例 {{r.hs}} · {{r.topic}}　{{rate(r.before)}} → {{rate(r.after)}}{% if r.lines and r.lines[0]!=r.lines[1] %}　税目数 {{r.lines[0]}} → {{r.lines[1]}}{% endif %}</p>
+{% if x.source=='WTO' %}<small>{{r.measure or '未注明措施名称'}} · {{'按日期和章归组' if x.broad else '按措施归组'}}</small>{% endif %}</div>
+<div class="number">{{change(x.peak*x.direction)}}<small>组内最大变化</small></div></div>
+<div class="tp-line"><div class="tp-buttons"><a href="{{path}}/{{x.id}}?hs={{q.hs}}">核对商品与证据 →</a>
+{% if decisions.get(x.id) %}<a href="/workbench/trade-needs?matter={{decisions[x.id]|urlencode}}">打开研究事项</a>
+{% else %}<form method="post" action="{{path}}/{{x.id}}"><button name="action" class="ghost" value="{{'restore' if decided else 'read'}}">{{'撤销已阅' if decided else '标为已阅'}}</button></form>{% endif %}</div><small>首次发现 {{x.first|local_ts('Asia/Shanghai')}}</small></div>
+</article>
+{% else %}<div class="panel empty"><h3>当前条件下暂无选题</h3><p>请检查任务进度与可比年份。没有变化、缺少资料和筛选未命中都会导致列表为空。</p></div>{% endfor %}
+<div class="tp-pages">{% if q.page>1 %}<a href="{{page_url(q.page-1)}}">上一页</a>{% endif %}{% if data.total>12 %}<span>{{q.page}} / {{(data.total+11)//12}}</span>{% endif %}{% if q.page*12<data.total %}<a href="{{page_url(q.page+1)}}">下一页</a>{% endif %}</div>
+</section>
+{% endif %}
+</div>
+{% endblock %}
