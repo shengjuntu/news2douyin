@@ -49,7 +49,7 @@ def checked(root:Path, name:str, *, new=False, parents=False, allow_missing=Fals
                 return root.joinpath(*parts)
             if not parents:
                 raise
-            p.mkdir(exist_ok=True)
+            p.mkdir(exist_ok=True,parents=(i==0))
             st=p.lstat()
         if stat.S_ISLNK(st.st_mode) or getattr(st,'st_file_attributes',0)&1024:
             raise ValueError('不支持链接目录或文件。')
@@ -277,8 +277,16 @@ def register(app,storage_root,render):
     from . import wiki_core as wk, wiki_review
     core=app.state.wiki_core=wk.Core(storage,getattr(app.state,'engine',None))
     wiki_review.register(app,core,render)
+    from . import wiki_mcp
+    wiki_mcp.register(app,core)
+
+    @app.get('/wiki/agent',include_in_schema=False)
+    def agent():
+        return render('wiki_agent.html',active='wiki',config=app.state.wiki_mcp)
+
     if hasattr(app.state,'wiki_inbox'):
         app.state.wiki_inbox.core=core
+        app.state.wiki_inbox.mcp_proposals=app.state.wiki_mcp["propose"]
 
     def retrieve(path):
         try:

@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import select, func, insert, update, create_engine, URL
 
-from ..storage.wiki_schema import revision as R, change as C
+from ..storage.wiki_schema import revision as R, change as C, submission as M
 from .wiki_pages import LOCK, checked, load, page_url, store
 
 log = logging.getLogger(__name__)
@@ -181,7 +181,7 @@ class Core:
             if db.is_symlink():
                 raise ValueError('预览数据库不能是链接。')
             engine=create_engine(URL.create('sqlite',database=str(db)))
-            R.metadata.create_all(engine,tables=[R,C])
+            R.metadata.create_all(engine,tables=[R,C,M])
         self.engine=engine
         self.seen={}
         self.errors={}
@@ -293,6 +293,8 @@ class Core:
                                 reason=reason,state='ready',created=now()))
         # No page is published before every draft and its metadata have been checked.
         with self.engine.begin() as conn:
+            if conn.execute(select(M.c.job).where(M.c.job==job)).first():
+                raise ValueError('任务已经通过 MCP 交付。')
             conn.execute(insert(C),entries)
 
     def publish(self,key,choice='auto',*,expected='',version='',body='',note='',info=None):
@@ -360,12 +362,18 @@ class Core:
                 self.feedback(entry['job'])
             return state
 
+    def submission(self,job):
+        with self.engine.connect() as conn:
+            return conn.execute(select(M).where(M.c.job==job)).mappings().first()
+
     def feedback(self,job):
         # A recoverable, read-only projection of committed decisions for the next Agent.
         from .wiki_inbox import atomic_json
         if not re.fullmatch('[a-f0-9]{32}',job):
             return
         folder=self.home/'wiki-jobs'/job
+        if not folder.exists():
+            return
         try:
             for d in (folder.parent,folder):
                 st=d.lstat()
@@ -413,7 +421,8 @@ class Core:
                     key=task['item']['key']
                     if digest([key,task['item']['revision'],task['previous']])!=folder.name:
                         raise ValueError('任务资料版本不匹配。')
-                    self.stage(folder,task,items.get(key))
+                    with LOCK:
+                        self.stage(folder,task,items.get(key))
                     rows=self.pending(job=folder.name)
                 else:
                     rows=completed[folder.name]

@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}连接 Agent · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<style>
+.wm-endpoint{display:flex;align-items:center;gap:12px;padding:13px 15px;border:1px solid #364358;border-radius:8px;background:#0e151f}
+.wm-endpoint code{flex:1;overflow-wrap:anywhere;word-break:break-all;color:#9eede5;font:15px/1.6 ui-monospace,monospace}
+.wm-table{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 32px}
+.wm-table>div{border-bottom:1px solid #2b3443;display:flex;justify-content:space-between;padding:12px 0;gap:8px;align-items:center}
+.wm-table code{color:#bbd7e8;font-size:13px}
+.wm-box code{overflow-wrap:anywhere}
+.wm-box .wk-pair>.ns-panel{margin-bottom:0}
+.wm-box .wm-text{margin:12px 0 8px;color:#bdcbe0}
+.wm-box .wm-config{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8d7e8}
+@media(max-width:740px){.wm-table{grid-template-columns:1fr}.wm-endpoint{flex-wrap:wrap}.wm-table>div{flex-wrap:wrap}}
+</style>
+<section class="ns wm-box">
+ <div class="ns-line ns-bar"><h1>连接 Agent</h1><a class="ns-btn" href="/wiki/review">合并与裁决 →</a></div>
+ {% if config.conflict %}<p role="alert" class="ns-alert">两个令牌相同，接口已停用。请改用两个不同的值并重启服务。</p>{% endif %}
+ <div class="ns-panel ns-pad">
+  <div class="ns-line"><h2>Wiki MCP 地址</h2><small>Streamable HTTP　·　Bearer 认证</small></div>
+  <p class="wm-text">将这个地址填入 Agent 的 MCP 连接设置。跨机器连接时，请确认 Agent 能访问此主机。</p>
+  <div class="wm-endpoint"><code id="wm-url">{{ config.endpoint }}</code><button id="wm-copy" type="button">复制地址</button></div>
+  <small id="wm-hint" role="status"></small>
+ </div>
+ <div class="wk-pair">
+ {% for enabled,role,variable,desc in [
+   (config.read,'只读访问','NEWS2DOUYIN_WIKI_MCP_TOKEN','检索资料、核对出处、读取历史版本和裁决记录。'),
+   (config.propose,'读取与提案','NEWS2DOUYIN_WIKI_MCP_PROPOSE_TOKEN','包含只读权限，可提交草稿。发布、裁决和恢复由人在网页操作。')] %}
+  <div class="ns-panel ns-pad">
+   <div class="ns-line"><h2>{{ role }}</h2>{% if enabled %}<span class="ns-tag">已启用</span>{% else %}<small>未启用</small>{% endif %}</div>
+   <p class="wm-text">{{ desc }}</p><small><code>{{ variable }}</code></small>
+  </div>
+ {% endfor %}
+ </div>
+ <p class="wm-text">在服务端环境变量或 .env 中设置需要的令牌，重启后生效。请为不同权限使用独立的随机值。</p>
+ <div class="ns-panel ns-pad">
+  <div class="ns-line"><h2>工具清单</h2><small>9 个读取工具 · 1 个提案工具</small></div>
+  <div class="wm-table">
+   {% for key,title in config.tools.items() %}<div><code>{{ key }}</code><span {% if key=='wiki_propose' %}class="ns-tag"{% endif %}>{{ title }}</span></div>{% endfor %}
+  </div>
+  <details style="margin-top:16px"><summary>查看只读连接示例</summary>
+   <pre class="wm-config" id="wm-sample"></pre>
+   <small>示例中的令牌变量位于 Agent 的运行环境。需要提交草稿时改用提案令牌。</small>
+  </details>
+ </div>
+</section>
+<script>
+(()=>{
+ const address=document.getElementById('wm-url'), hint=document.getElementById('wm-hint');
+ const url=new URL(address.textContent,window.location.origin);
+ address.textContent=url.href;
+ document.getElementById('wm-sample').textContent='[mcp_servers.news2douyin_wiki]\nurl = '+JSON.stringify(url.href)+'\nbearer_token_env_var = "NEWS2DOUYIN_WIKI_MCP_TOKEN"';
+ if(['localhost','127.0.0.1','[::1]'].includes(url.hostname))hint.textContent='当前为本机地址。远程 Agent 需要使用服务器可访问的域名或局域网地址。';
+ document.getElementById('wm-copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText(url.href);hint.textContent='地址已复制。'}
+  catch{window.getSelection().selectAllChildren(address);hint.textContent='已选中地址，请手动复制。'}
+ };
+})();
+</script>
+{% endblock %}

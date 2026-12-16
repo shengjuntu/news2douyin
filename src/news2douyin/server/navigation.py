@@ -23,6 +23,7 @@ SECTIONS = {
         ('Wiki 页面', '/wiki', 'wiki_home wiki_read wiki_edit wiki_version'),
         ('Wiki 收件箱', '/wiki/inbox', 'wiki_inbox'),
         ('合并与裁决', '/wiki/review', 'wiki_queue wiki_decision'),
+        ('连接 Agent', '/wiki/agent', 'wiki_agent'),
         ('国家与地区', '/country-reference.html', 'country-reference'),
     ),
     'discover': (

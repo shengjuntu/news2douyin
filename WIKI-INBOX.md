@@ -1,4 +1,6 @@
-# Wiki 收件箱与人工裁决 · 0.93
+# Wiki 收件箱与人工裁决 · 0.94
+
+[连接 Agent 和 MCP](docs/WIKI-MCP.md)
 
 ## 三分钟试用
 

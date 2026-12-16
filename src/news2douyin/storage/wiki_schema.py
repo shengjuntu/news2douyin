@@ -32,3 +32,13 @@ change = Table(
     Column('prior_id', Integer, nullable=True),
     Column('result_id', Integer, nullable=True),
 )
+
+# A receipt and all associated review entries are committed in the same SQL transaction.
+submission = Table(
+    'wiki_mcp_submission', SQLModel.metadata,
+    Column('request_hash', String(64), primary_key=True),
+    Column('payload_hash', String(64), nullable=False),
+    Column('job', String(32), nullable=False, unique=True),
+    Column('report', Text, nullable=False),
+    Column('created', String(40), nullable=False),
+)

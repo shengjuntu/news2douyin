@@ -26,7 +26,7 @@ def register(app,core,render):
         rows=core.pending(job=job,all_states=True)
         todo=[r for r in rows if r.state in wk.ACTIVE]
         closed=[r for r in rows if r.state not in wk.ACTIVE]
-        return display('wiki_queue',todo=todo,closed=closed,job=job,past=past)
+        return display('wiki_queue',todo=todo,closed=closed,job=job,past=past,receipt=core.submission(job) if job else None)
 
     def get(key):
         row=core.lookup(key)

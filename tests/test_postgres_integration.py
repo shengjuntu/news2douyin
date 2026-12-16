@@ -482,3 +482,30 @@ def test_postgres_wiki_proposal_replay_and_decision(pg_app):
     assert core.lookup(row.key).result_id==core.head('sample.md').id
     assert 'study.md' in client.get('/wiki/page',params={'path':'sample.md'}).text
     assert json.loads((job/'decisions.json').read_text(encoding='utf-8'))['complete']
+
+
+def test_postgres_wiki_mcp_submission(postgres_url,tmp_path,monkeypatch):
+    monkeypatch.setenv('NEWS2DOUYIN_WIKI_MCP_TOKEN','pg-read-token')
+    monkeypatch.setenv('NEWS2DOUYIN_WIKI_MCP_PROPOSE_TOKEN','pg-write-token')
+    app=create_app(db_url=postgres_url,storage_root=str(tmp_path/'wiki-root'))
+    client=TestClient(app)
+    try:
+        def call(name,args,token='pg-read-token'):
+            r=client.post('/mcp/wiki',headers={'authorization':'Bearer '+token,'mcp-protocol-version':'2025-11-25'},
+                json={'jsonrpc':'2.0','id':1,'method':'tools/call','params':{'name':name,'arguments':args}})
+            assert r.status_code==200,r.text[:200]
+            assert not r.json()['result']['isError']
+            return r.json()['result']['structuredContent']
+        request=dict(request_id='postgres-submit-1',report='test',changes=[
+            dict(path='trade/示例.md',base='',body='# 示例',reason='人工核对',sources=[dict(name='样本')])])
+        data=call('wiki_propose',request,'pg-write-token')
+        assert call('wiki_propose',request,'pg-write-token')['replayed']
+        row=call('wiki_list_changes',dict(job_id=data['job_id']))['items'][0]
+        assert row['state']=='open'
+        assert call('wiki_search',{})['total']==0
+        assert client.post(row['href'],data=dict(version='0',choice='accept',note='核对通过')).status_code==200
+        assert call('wiki_get_change',dict(key=row['key']))['decision']=='核对通过'
+        assert call('wiki_sources',dict(path=row['path']))['items'][0]['name']=='样本'
+    finally:
+        client.close()
+        app.state.engine.dispose()
