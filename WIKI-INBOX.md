@@ -1,8 +1,12 @@
-# Wiki 收件箱与人工裁决 · 0.94
+# Wiki 收件箱与人工裁决 · 0.95
 
 [连接 Agent 和 MCP](docs/WIKI-MCP.md)
 
-## 三分钟试用
+## 使用独立 Agent
+
+`python tools/wiki_inbox_preview.py --agent-demo` 会在临时目录中创建 5 个模拟文件，直接运行本地整理，打开 [收件箱](http://127.0.0.1:18087/wiki/inbox) 可以看到两页已写入和一页待裁决。日常使用需要另外启动接收任务的程序，详见 [目录 Agent 操作说明](docs/WIKI-AGENT-0.95.md)。
+
+## 旧版裁决演示
 
 Python 3.10 以上。项目环境装好后，在解压后的工程根目录运行以下命令。
 

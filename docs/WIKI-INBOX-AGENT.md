@@ -1,4 +1,4 @@
-# Wiki 导入交付协议 · 0.94
+# Wiki 导入交付协议 · 0.95
 
 适用于 RunDesk 和任何能读写共享目录的 Agent。接收任务、解释资料和写出草稿由 Agent 负责。服务负责核对版本、合并、记录来源和提供裁决界面。所有路径以双方约定的共享目录为根。
 
@@ -60,3 +60,9 @@
 ## MCP 交付选项
 
 任务包含 mcp_delivery，且 Agent 能调用 wiki_propose 时，可以按 [MCP 交付说明](WIKI-MCP.md) 提交 1 至 20 页待审草稿。使用分配的任务号和请求编号。此模式的报告和正文直接提交给服务，禁止同时交目录清单。若不使用 MCP，继续使用上面的目录方式。
+
+## 可选客户端
+
+见 [独立命令和分步交付](WIKI-AGENT-0.95.md)。若本次没有页面需要改变，可先写 `unchanged.json`，内容为 `{"job_id":"本任务号","revision":"task.item.revision 的原值","changes":[]}`，最后写非空 report.md 说明依据。此方式与 proposals.json、result.json 互斥。无可读资料应报告失败。
+
+服务在 decisions.json 旁生成 summary.md，合并操作记录和原始报告。已有任务在使用新版服务扫描时可能补写该文件。不要把 Agent 报告中的预计结果当作已发布证明。

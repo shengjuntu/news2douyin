@@ -368,7 +368,7 @@ class Core:
 
     def feedback(self,job):
         # A recoverable, read-only projection of committed decisions for the next Agent.
-        from .wiki_inbox import atomic_json
+        from .wiki_inbox import atomic_json, atomic_text, read_file
         if not re.fullmatch('[a-f0-9]{32}',job):
             return
         folder=self.home/'wiki-jobs'/job
@@ -386,6 +386,17 @@ class Core:
                                   decision=r.note,before=r.prior_id,after=r.result_id,
                                   decided_at=r.decided) for r in rows]}
                 atomic_json(folder/'decisions.json',payload)
+                title='处理完成' if payload['complete'] else '处理中'
+                lines=['# Wiki 导入结果 · '+title, '', '任务 '+job, '']
+                for r in rows:
+                    lines.append(f'- {STATES[r.state]} · {r.path}')
+                    if r.reason:
+                        lines.append('  - 待核对事项 · '+r.reason)
+                    if r.note:
+                        lines.append('  - 裁决说明 · '+r.note)
+                receipt=self.submission(job)
+                report=receipt.report if receipt else read_file(folder/'report.md')
+                atomic_text(folder/'summary.md','\n'.join(lines+['','## Agent 原始报告','',report,'']))
                 self.dirty.discard(job)
         except OSError:
             self.dirty.add(job)
@@ -403,7 +414,8 @@ class Core:
                 continue
             previous=completed.get(folder.name,[])
             if previous and all(r.state!='ready' for r in previous):
-                if folder.name in self.dirty or not (folder/'decisions.json').is_file():
+                if (folder.name in self.dirty or not (folder/'decisions.json').is_file()
+                        or not (folder/'summary.md').is_file()):
                     self.feedback(folder.name)
                 continue
             if not (folder/'proposals.json').is_file():

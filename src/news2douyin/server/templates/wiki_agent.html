@@ -23,6 +23,13 @@
   <div class="wm-endpoint"><code id="wm-url">{{ config.endpoint }}</code><button id="wm-copy" type="button">复制地址</button></div>
   <small id="wm-hint" role="status"></small>
  </div>
+ <details class="ns-panel ns-pad">
+  <summary style="cursor:pointer">本地目录导入 · 不需要 MCP 令牌</summary>
+  <p class="wm-text">安装本版后，在 Agent 机器上运行下方命令。将 runs_v7 换成实际共享数据目录。只处理在收件箱点过导入且未派给 RunDesk 的任务。</p>
+  <code>news2douyin-wiki-agent watch --root runs_v7</code>
+  <p class="wm-text">默认只在本机按规则整理表格、摘录和字幕。需要模型归纳时，用 prepare 和 deliver 将材料交给指定 Agent。两种方式一次只选一种。</p>
+  <a class="ns-btn" href="/wiki/inbox">打开收件箱 →</a>
+ </details>
  <div class="wk-pair">
  {% for enabled,role,variable,desc in [
    (config.read,'只读访问','NEWS2DOUYIN_WIKI_MCP_TOKEN','检索资料、核对出处、读取历史版本和裁决记录。'),

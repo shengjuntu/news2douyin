@@ -241,7 +241,7 @@ def store(storage,name,body,rev):
     with LOCK:
         root=storage/'wiki'
         root.mkdir(exist_ok=True,parents=True)
-        path=checked(root,name,new=True)
+        path=checked(root,name,new=True,parents=not rev)
         old=load(root,name) if path.exists() else None
         if (old.rev if old else '') != rev:
             raise FileExistsError('页面已存在或已被其他人修改。你的编辑保留在下方，请对照当前版本。')

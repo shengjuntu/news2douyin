@@ -35,6 +35,9 @@ header .logo{margin-right:12px}
 #inbox .meta{font-size:12px;color:var(--muted);margin:14px 2px}
 #inbox .msg{color:#ffd39e;margin:8px 0}
 #inbox dialog{background:#171d29;color:#e8eef9;border:1px solid #3b465c;border-radius:14px;width:min(670px,95vw);padding:22px;max-height:85vh}
+#inbox .outcome{display:grid;grid-template-columns:6em minmax(0,1fr);padding:9px 0;border-bottom:1px solid #293445;overflow-wrap:anywhere;font-size:14px}
+#inbox .outcome a{color:#abd2ff}#inbox .outcome>span:first-child{color:#65dba9}#inbox .outcome>span.amber{color:#ffc77c}
+#inbox .outcome small{grid-column:2;line-height:1.55;margin-top:3px}
 #inbox dialog::backdrop{background:#050811bb}#inbox dialog h2{margin:0;color:white;overflow-wrap:anywhere}
 #inbox .body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.8}
 #inbox dialog details{border-top:1px solid #344057;padding:14px 0}
@@ -103,7 +106,7 @@ const icons=key=>{let svg=document.createElementNS('http://www.w3.org/2000/svg',
 for(let k of ['refresh','folder','copy','close','chevron'])$(k).append(icons(k));
 const labels={checking:['检查中','#a7b6c8'],ready:['待导入','#79b6ff'],updated:['有更新','#79b6ff'],
  queued:['等待 Agent','#b4bfe2'],running:['导入中','#61d9e3'],review:['待裁决','#ffc77c'],failed:['导入失败','#ff8792'],
- kept:['已保留原文','#a7b6c8'],reported:['待核验','#ffc77c'],done:['已导入','#65dba9'],missing:['原件已移走','#acb9cc'],empty:['空文件夹','#acb9cc'],
+ unchanged:['无变更','#bfc9df'],kept:['已保留原文','#a7b6c8'],reported:['待核验','#ffc77c'],done:['已导入','#65dba9'],missing:['原件已移走','#acb9cc'],empty:['空文件夹','#acb9cc'],
  unreadable:['无法读取','#ff8792'],uncertain:['待核对','#ffc77c']};
 const human=n=>{let i=0;while(n>=1024&&i<4){i++;n/=1024}return +(n.toFixed(i?1:0))+' '+['B','KB','MB','GB','TB'][i]};
 const ts=(t,full=false)=>new Intl.DateTimeFormat('sv-SE',{year:full?'numeric':undefined,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Shanghai'}).format(t*1000);
@@ -149,7 +152,20 @@ async function openHistory(item){
      const link=tag('a','',v.state==='review'?'进入逐页裁决 →':'查看合并记录 →');
      link.href=v.queue_url;box.append(tag('p','body'));box.lastChild.append(link);
    }
-   if(v.pages?.length){
+   if(v.outcomes?.length){
+     let total=v.outcomes.length, pending=v.outcomes.filter(c=>['ready','open'].includes(c.state)).length;
+     box.append(tag('h3','',pending?'已处理 '+(total-pending)+' / '+total+' 页':'处理完成 · '+total+' 页'));
+     for(const c of v.outcomes){
+       const row=tag('div','outcome');
+       const saved=v.pages?.find(page=>page.path===c.path);
+       const title=tag(saved?'a':'span','',c.path);
+       if(saved)title.href=saved.href;
+       row.append(tag('span',c.state==='open'?'amber':'',c.label),title);
+       if(c.decision||(c.state==='open'&&c.reason))row.append(tag('small','',c.decision||c.reason));
+       box.append(row);
+     }
+   }
+   if(!v.outcomes?.length&&v.pages?.length){
      box.append(tag('h3','','本次写入的 Wiki 页面'));
      for(const page of v.pages){
        const link=tag('a','',page.title);link.href=page.href;link.title=page.path;

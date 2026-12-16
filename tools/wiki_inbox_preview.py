@@ -82,15 +82,45 @@ def demo(root):
     return app
 
 
+
+def agent_demo(root):
+    """Feed raw mixed fixtures through the real command-line worker in a temporary directory."""
+    from news2douyin.wiki_agent.cli import main
+    app=build(root)
+    box=app.state.wiki_inbox
+    box.agent_root=''
+    box.scan()
+    group=box.source/'智利车厘子 · 节前到港（模拟）'
+    group.mkdir()
+    (group/'说明.md').write_text('本批为虚构示例。请分别核对到货、销售和运输方式。',encoding='utf-8')
+    (group/'到港记录.csv').write_text(
+        '主题,指标,口径,数值\n车厘子到货量,到货,截至除夕,1500 箱\n运输方式,干线,首批,海运\n',encoding='utf-8')
+    (group/'复核.jsonl').write_text(json.dumps(
+        dict(主题='车厘子到货量',指标='到货',口径='截至除夕',数值='1350 箱'),ensure_ascii=False)+'\n',encoding='utf-8')
+    (group/'现场').mkdir()
+    (group/'现场'/'说明会.vtt').write_text(
+        'WEBVTT\n\n00:00:08.000 --> 00:00:12.000\n销售记录是 1200 箱，和到货分开统计。\n',encoding='utf-8')
+    (group/'现场'/'说明会.mp4').write_bytes(b'demo placeholder, no media')
+    box.scan()
+    box.scan()
+    item=box.listing()['rows'][0]
+    job=box.submit(item['key'],item['revision'],'')[0]
+    if main(['once','--root',str(root),'--job',job]):
+        raise RuntimeError('模拟资料导入失败')
+    box.scan()
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
     parser.add_argument('--port', type=int, default=18087)
     parser.add_argument('--demo',action='store_true',help='在临时目录试用车厘子裁决示例，退出即清理')
+    parser.add_argument('--agent-demo',action='store_true',help='临时目录实跑 Agent，示例数据均为模拟')
     args = parser.parse_args()
-    if args.demo:
+    if args.demo or args.agent_demo:
         with TemporaryDirectory(prefix='n2d-wiki-demo-') as folder:
             print('演示数据仅保存在临时目录。请打开 http://127.0.0.1:%d/wiki/review' % args.port)
-            uvicorn.run(demo(folder),host='127.0.0.1',port=args.port)
+            uvicorn.run((agent_demo if args.agent_demo else demo)(folder),host='127.0.0.1',port=args.port)
         sys.exit(0)
     uvicorn.run(build(args.storage_root), host='127.0.0.1', port=args.port)

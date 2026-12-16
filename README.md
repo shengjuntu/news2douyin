@@ -1,4 +1,12 @@
-# News2Douyin 0.94.0 · Wiki MCP
+# News2Douyin 0.95.0 · Wiki 目录导入
+
+将一批资料放进共享数据目录的 wiki-inbox，在「知识库 → Wiki 收件箱」点「开始导入」。新增独立命令 news2douyin-wiki-agent，支持本地规则、外部 Agent 整理和可选模型端点。服务记录草稿、分歧、出处和人工决定。已有任务不会因升级自动开始执行。
+
+快速体验可运行 `python tools/wiki_inbox_preview.py --agent-demo`，打开 [收件箱](http://127.0.0.1:18087/wiki/inbox)。示例使用虚构资料，在临时目录实跑本地规则，退出即清理。
+
+[安装与运行](docs/WIKI-AGENT-0.95.md) · [示例草稿](docs/validation/0.95.0/example-page.md) · [验证记录](docs/validation/0.95.0/README.md)
+
+## Wiki MCP
 
 在「知识库 → 连接 Agent」查看本实例的连接地址和权限。可独立开启只读访问或读取与提案。通过 MCP 提交的修改全部进入「合并与裁决」。原有六个工作区、共享目录和旧任务兼容。
 
