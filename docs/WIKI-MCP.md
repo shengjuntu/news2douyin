@@ -13,7 +13,7 @@
 沿用原服务的数据库和数据目录。先备份数据库、配置、wiki、wiki-history、wiki-inbox 和 wiki-jobs。停止旧服务后在本版工程根目录执行下列命令，保留原来启用的可选依赖。
 
 ```bash
-python -m pip install --upgrade "./release-1.2.0/news2douyin-1.2.0-py3-none-any.whl"
+python -m pip install --upgrade "./release-1.3.0/news2douyin-1.3.0-py3-none-any.whl"
 ```
 
 启动时服务在 PostgreSQL 或 SQLite 中自动创建 wiki_mcp_submission，用于保存批次说明和重试凭据摘要。原有修订、裁决和 Markdown 保留。独立预览继续使用自己的 SQLite。

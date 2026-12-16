@@ -4,6 +4,7 @@ human review contributes confirmed depth to the coverage matrix.
 from __future__ import annotations
 
 from collections import defaultdict
+from contextlib import nullcontext
 import json
 import re
 from urllib.parse import urlencode
@@ -177,11 +178,11 @@ def insert_questions(conn,requests,numbers):
     return added
 
 
-def review_rows(core,snap,keys=None):
+def review_rows(core,snap,keys=None,*,connection=None):
     latest=select(func.max(V.c.id)).group_by(V.c.question_id)
     if keys is not None:
         latest=latest.where(V.c.question_id.in_(keys))
-    with core.engine.connect() as conn:
+    with (core.engine.connect() if connection is None else nullcontext(connection)) as conn:
         rows={r.question_id:r for r in conn.execute(select(V).where(V.c.id.in_(latest))).mappings()}
         links={}
         for qid,r in rows.items():
@@ -219,11 +220,14 @@ def status(q,review,snap):
                 conclusion=review['note'] if review else '',assessed=review['created'] if review else '')
 
 
-def questions(core,snap):
-    with core.engine.connect() as conn:
-        rows=conn.execute(select(Q,S.c.code).outerjoin(S,S.c.question_id==Q.c.id)
-                          .order_by(Q.c.subject,Q.c.domain,Q.c.id)).mappings().all()
-    reviews=review_rows(core,snap)
+def questions(core,snap,*,domain='',connection=None):
+    stmt=select(Q,S.c.code).outerjoin(S,S.c.question_id==Q.c.id)
+    if domain:
+        stmt=stmt.where(Q.c.domain==domain)
+    with (core.engine.connect() if connection is None else nullcontext(connection)) as conn:
+        rows=conn.execute(stmt.order_by(Q.c.subject,Q.c.domain,Q.c.id)).mappings().all()
+        keys=select(Q.c.id).where(Q.c.domain==domain) if domain else None
+        reviews=review_rows(core,snap,keys,connection=conn)
     return [dict(row,**status(row,reviews.get(row.id),snap)) for row in rows]
 
 

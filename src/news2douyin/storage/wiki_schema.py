@@ -228,3 +228,12 @@ country_goal = Table(
     Column('created', String(40), nullable=False),
     Index('uq_wiki_country_goal_version','series','version',unique=True),
 )
+
+# A planning draft is a snapshot, never a work order. Retain the revision on clear.
+research_draft = Table(
+    'wiki_research_draft', SQLModel.metadata,
+    Column('domain', String(80), primary_key=True),
+    Column('revision', Integer, nullable=False),
+    Column('payload', Text, nullable=False),
+    Column('updated', String(40), nullable=False),
+)

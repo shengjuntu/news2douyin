@@ -37,6 +37,11 @@ def groups(keywords):
     return phrases
 
 
+def question_identity(subject,domain,title):
+    return sha256(encode([re.sub(r'\s+','',norm(s)).rstrip('?。')
+                              for s in (subject,domain,title)]).encode()).hexdigest()
+
+
 def validate(subject, domain, title, keywords, lane='base', priority=3, level=0, target=2,
              cost=2, reuse=2, urgency=0):
     subject,domain,title,keywords = [clean(x,n) for x,n in
@@ -47,8 +52,7 @@ def validate(subject, domain, title, keywords, lane='base', priority=3, level=0,
     if not (0<=level<=target<=4 and target and 1<=cost<=100 and 1<=priority<=5
             and 0<=urgency<=5 and 0<=reuse<=5):
         raise ValueError('检查深度、优先级及成本，当前深度不能高于目标。')
-    identity = sha256(encode([re.sub(r'\s+','',norm(s)).rstrip('?。')
-                              for s in (subject,domain,title)]).encode()).hexdigest()
+    identity = question_identity(subject,domain,title)
     return dict(subject=subject,domain=domain,title=title,keywords=keywords,lane=lane,
                 priority=priority,level=level,target=target,cost=cost,reuse=reuse,urgency=urgency,
                 identity=identity)

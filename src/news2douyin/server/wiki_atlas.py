@@ -58,14 +58,16 @@ def register(app,core,render):
                     priority=priority,chosen=chosen,error=error,compound_names=fw.compound_names())
 
     @app.get('/wiki/atlas/templates',include_in_schema=False)
-    def templates(subject:str=Query('',max_length=80),domain:str=Query('',max_length=80),planned:bool=False):
+    def templates(subject:str=Query('',max_length=80),domain:str=Query('',max_length=80),planned:bool=False,slot:str=Query('',max_length=80)):
         if planned:
             from . import wiki_goals as goals
             goal=goals.board(core)['cells'].get((goals.norm(subject),domain))
             if not goal or not goal['target'] or domain not in fw.TEMPLATES:
                 raise HTTPException(409,'规划已变化，请回到国别规划。')
             missing={item['code'] for item in goal['checks'] if not item['id']}
-            return template_form(subject,domain,goal['target'],goal['priority'],missing)
+            if slot and slot not in missing:
+                raise HTTPException(409,'该问题已登记或已移出目标，请重新试排。')
+            return template_form(subject,domain,goal['target'],goal['priority'],{slot} if slot else missing)
         return template_form(subject,domain,3,3)
 
     @app.post('/wiki/atlas/templates',include_in_schema=False)

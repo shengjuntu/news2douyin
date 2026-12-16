@@ -11,6 +11,7 @@
   <a class="ns-btn" href="{{ url(base+'/edit',series=focus.series) if focus else url(base+'/edit',scope='focus',subject=c.subject,domain=c.domain) }}">{{ '编辑单国重点' if focus and focus.active else '查看已撤销的重点' if focus else '设置单国重点' }}</a>
  </div>
  {% if c.priority %}
+ <p><a class="ns-btn" href="{{ url('/wiki/research-tasks',subject=c.subject,domain=c.domain) }}">比较纵深与横向试排 →</a></p>
  <div class="ns-panel stat">
   <div><strong>P{{ c.priority }}</strong><small>优先级</small></div>
   <div><strong>L{{ c.target }}</strong><small>{{ levels[c.target] }}</small></div>

@@ -186,7 +186,7 @@ def describe(items,decision,snap):
                 accepted=accepted,selected=sorted(chosen),token=token,last=items[-1]['id'])
 
 
-def groups(conn,snap,*,question=0,keys=None,detail=False,job=''):
+def groups(conn,snap,*,question=0,keys=None,detail=False,job='',domain=''):
     """The queue omits quotations and reasoning. Fetch those only for a comparison."""
     if job:
         # Select whole groups, including the other batches that corroborate or dispute them.
@@ -197,6 +197,8 @@ def groups(conn,snap,*,question=0,keys=None,detail=False,job=''):
                                      {'quote','reason','fingerprint','created','start','line','actor'}]
     stmt=select(*fields,Q.c.subject,Q.c.domain,Q.c.identity.label('current_identity'),
                 Q.c.version.label('qversion')).join(Q,C.c.question_id==Q.c.id)
+    if domain:
+        stmt=stmt.where(Q.c.domain==domain)
     if question:
         stmt=stmt.where(C.c.question_id==question)
     if keys is not None:
@@ -209,6 +211,8 @@ def groups(conn,snap,*,question=0,keys=None,detail=False,job=''):
         sub=select(func.max(D.c.id)).group_by(D.c.group_key)
         if keys is not None:
             sub=sub.where(D.c.group_key.in_(keys))
+        elif domain:
+            sub=sub.where(D.c.group_key.in_(select(C.c.group_key).join(Q,C.c.question_id==Q.c.id).where(Q.c.domain==domain)))
         elif question:
             sub=sub.where(D.c.group_key.in_(select(C.c.group_key).where(C.c.question_id==question)))
         for d in conn.execute(select(D).where(D.c.id.in_(sub))).mappings():

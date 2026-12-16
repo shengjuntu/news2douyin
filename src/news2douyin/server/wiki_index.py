@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from contextlib import nullcontext
 from dataclasses import dataclass
 from hashlib import sha256
 import math
@@ -211,10 +212,10 @@ class ResearchIndex:
         self.latest = None
         self.stamps = {}
 
-    def read(self):
+    def read(self,connection=None):
         with self.lock:
             stamps,skipped = pages.catalog(self.core.root,stamps=True)
-            with self.core.engine.connect() as conn:
+            with (self.core.engine.connect() if connection is None else nullcontext(connection)) as conn:
                 rows = conn.execute(select(R.c.path,R.c.id,R.c.digest).where(
                     R.c.id.in_(current_heads()))).mappings()
                 heads = {r.path:r for r in rows if r.path in stamps}

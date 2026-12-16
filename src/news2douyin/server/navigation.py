@@ -26,6 +26,7 @@ SECTIONS = {
         ('主张归并', '/wiki/claims', 'wiki_claims wiki_comparison wiki_statement'),
         ('关联研究', '/wiki/explore', 'wiki_explore'),
         ('国别规划', '/wiki/country-plan', 'wiki_goal_board wiki_goal_cell wiki_goal_editor wiki_goal_preview'),
+        ('任务试排', '/wiki/research-tasks', 'wiki_tasks'),
         ('研究调度', '/wiki/schedule', 'wiki_schedule'),
         ('Wiki 收件箱', '/wiki/inbox', 'wiki_inbox'),
         ('合并与裁决', '/wiki/review', 'wiki_queue wiki_decision wiki_withdraw'),

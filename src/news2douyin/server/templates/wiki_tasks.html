@@ -1,0 +1,127 @@
+{% extends 'base.html' %}
+{% block title %}研究任务试排 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+<style>
+.rt .choose{display:grid;grid-template-columns:repeat(2,minmax(120px,1fr)) minmax(100px,.5fr) auto;gap:14px;align-items:end}
+.rt .choose select,.rt .choose input{width:100%;margin-top:5px;height:40px}
+.rt .trial{min-width:0;margin:0;border-top:3px solid #6faff9}
+.rt .trial.breadth{border-top-color:var(--green)}
+.rt .trial h2{margin:0}.rt .trial .amount{font-size:19px;color:#99c9ff;font-weight:600}
+.rt .breadth .amount{color:var(--green)}
+.rt .trial ol{margin:14px 0;padding:0;list-style:none}
+.rt .trial li{display:flex;align-items:baseline;gap:10px;font-size:14px;border-top:1px solid var(--border);padding:10px 0;line-height:1.55}
+.rt .trial li:last-child{border-bottom:1px solid var(--border)}
+.rt .trial li b{font-weight:550;white-space:nowrap;color:#c5d6e8}
+.rt .trial li small{white-space:nowrap;margin-left:auto}
+.rt .trial .ns-line{gap:9px}.rt .trial .ns-btn{font-size:13px}
+.rt .reason{display:grid;grid-template-columns:minmax(0,1.7fr) repeat(2,minmax(0,1fr));gap:16px;align-items:center;padding:16px 18px;font-size:14px;line-height:1.65}
+.rt .decision{color:var(--sub);font-size:13px}.rt .decision b{display:block;color:#bbc7db;font-size:14px}
+.rt .decision.yes b{color:var(--green)}.rt .reason strong{display:block;margin:4px 0;font-weight:550}
+.rt .why{color:var(--amber);font-size:13px}.rt .reason .ns-links{gap:12px}
+.rt .pref{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.rt .pref a{padding:7px 10px;border-bottom:2px solid transparent;color:#b6cadd}
+.rt .pref a[aria-current]{color:var(--green);border-color:var(--green)}
+.rt .saved{padding:12px 16px;margin:12px 0;background:#182736;border-radius:10px}
+.rt .saved ol{max-height:300px;overflow:auto;line-height:1.8}
+.rt [id]{scroll-margin-top:94px}.rt .ns-pad{padding:18px 20px}
+.rt .fine{font-size:13px;color:var(--sub);margin:9px 0}
+.rt .ns-alert[hidden]{display:none}
+@media(max-width:800px){
+.rt .choose{grid-template-columns:1fr 1fr}.rt .choose label{min-width:0}
+.rt .cols{grid-template-columns:1fr}.rt .reason{grid-template-columns:1fr 1fr;gap:8px;padding:14px}
+.rt .reason>div:first-child{grid-column:1/-1}.rt .pref{gap:5px}.rt .ns-pad{padding:14px}
+.rt .trial li b{white-space:normal;min-width:62px}.rt .trial li{gap:7px}
+}
+</style>
+{% macro link(tab='all',start=0) %}{{ url(base,tab=tab,start=start,**p) }}#why{% endmacro %}
+{% macro save(mode,label) %}
+<form action="{{ base }}/save" method="post" data-checked>
+ {% for name,value in p.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+ <input type="hidden" name="token" value="{{ data.token }}"><input type="hidden" name="revision" value="{{ data.revision }}">
+ <input type="hidden" name="mode" value="{{ mode }}">
+ <button class="ns-btn" type="submit">{{ label }}</button><p class="ns-alert" role="alert" hidden></p>
+</form>
+{% endmacro %}
+<section class="ns ka ledger cplan rt">
+ <div class="ns-line"><div class="ns-links"><a href="/wiki/country-plan">← 国别规划</a><a href="/wiki/schedule">已登记问题调度</a></div>
+ {% if p.domain %}<a href="{{ url('/api'+base,**p) }}">导出两份试排 JSON ↓</a>{% endif %}</div>
+ <div class="head"><h1>研究任务试排</h1><small>两种方案分别使用同一份预算。按上海日期 {{ data.date }} 核对，不会派发任务。</small></div>
+ {% if not data.domains %}
+ <div class="ns-panel ns-pad"><h2>先确定要了解哪些国家和领域</h2><p>设置研究目标后，即使没有新闻或已登记的问题，也能从缺口开始试排。</p>
+ <a class="ns-btn primary" href="/wiki/country-plan/edit?scope=group">设置共同目标</a> <a href="/wiki/country-plan/edit">设置单国重点 →</a></div>
+ {% else %}
+ <div class="pref">{% for domain in data.domains %}<a href="{{ url(base,domain=domain,budget=p.budget) }}"{% if domain==p.domain %} aria-current="page"{% endif %}>{{ domain }}</a>{% endfor %}</div>
+ {% if data.info.waiting or data.info.skipped %}<p class="ns-alert">有 {{ data.info.waiting }} 页待同步、{{ data.info.skipped }} 项不可读，引用状态可能受影响。<a href="/wiki">检查同步</a></p>{% endif %}
+ {% if data.subjects %}
+ <form class="choose ns-panel ns-pad" method="get" action="{{ base }}">
+  <input type="hidden" name="domain" value="{{ p.domain }}">
+  <label>比较范围<select name="group" id="task-group"><option value="">全部已规划对象</option>{% for key,label in data.groups.items() %}<option value="{{ key }}"{% if p.group==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>纵深对象<select name="subject" id="task-country"><option value="">按规划自动选择</option>{% for name in data.subjects %}<option{% if name==p.subject %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
+  <label>预算点数<input type="number" min="1" max="10000" name="budget" value="{{ p.budget }}" required></label>
+  <button type="submit" class="ns-btn primary">重新试排</button>
+ </form>
+ <script>
+ document.getElementById('task-group').addEventListener('change',event=>{
+  const members={{ data.members|tojson }};
+  const country=document.getElementById('task-country');
+  const previous=country.value;
+  country.replaceChildren(new Option('按规划自动选择',''));
+  for(const name of members[event.target.value])country.add(new Option(name,name,false,previous===name));
+ });
+ </script>
+ {% endif %}
+ {% set d=data.draft %}
+ {% if d %}
+ <details class="saved">
+  <summary>已保存 · {{ modes[d.mode] }} · {{ d['items']|length }} 项 · {{ d.used }} 点　<span class="{{ 'quiet' if data.draft_matches else 'amber' }}">{{ '与本次一致' if data.draft_matches else '与本次不同，请重新核对' }}</span></summary>
+  <p class="fine">{{ d.date }}　·　{{ d.params.domain }}　·　纵深对象 {{ d.params.subject }}　·　{{ data.groups.get(d.params.group,'原国家组已停用') if d.params.group else '全部已规划对象' }}　·　预算 {{ d.params.budget }} 点</p>
+  <ol>{% for t in d['items'] %}<li>{{ t.subject }} · L{{ t.target }}　{{ t.title }}　{{ t.cost }} 点　{{ t.why }}</li>{% endfor %}</ol>
+  <div class="ns-line"><small>保存时的清单，仅供对照。清空不会改动问题和资料。</small>{{ save('clear','清空这份清单') }}</div>
+ </details>
+ {% endif %}
+ {% if not data.tasks %}
+ <p class="notice">{{ '这个范围内没有需要补查、复核或裁决的问题。' if data.subjects else '该领域已无有效规划。保留上次保存的清单供对照。' }} <a href="/wiki/country-plan">查看规划 →</a></p>
+ {% else %}
+ <div class="ns-line"><p class="fine">{{ p.domain }} · {{ data.subjects|length }} 个对象 · {{ data.tasks|length }} 项候选。每个领域共用一份已保存清单，替换前可导出留档。</p>
+ <a href="#why">查看入选与暂缓原因 ↓</a></div>
+ <div class="cols">
+ {% for mode,plan in data.plans.items() %}
+ <section class="ns-panel ns-pad trial {{ mode }}">
+  <div class="ns-line"><h2>{{ plan.label }}</h2><span class="amount">{{ plan.used }} / {{ p.budget }} 点</span></div>
+  <p class="fine">{{ plan.selected }} 项入选　·　覆盖 {{ plan.countries }} 个对象　·　余 {{ plan.remaining }} 点</p>
+  <ol>{% for t in chosen[mode][:4] %}<li><b>{{ t.subject }} · L{{ t.target }}</b><span>{{ t.title }}</span><small>{{ t.cost }} 点</small></li>{% else %}<li>没有任务入选，见下方原因。</li>{% endfor %}</ol>
+  <div class="ns-line"><a href="{{ link(mode) }}">查看入选 {{ plan.selected }} 项 →</a>
+  {% if data.draft_matches and d.mode==mode %}<span class="pill accepted">已保存</span>
+  {% elif plan.selected %}{{ save(mode,('替换为' if d else '保存')+plan.label) }}{% endif %}</div>
+ </section>
+ {% endfor %}
+ </div>
+ <details class="hint offset"><summary>如何计算顺序和成本</summary>
+  <p>纵深只查 {{ p.subject }}，先处理主张分歧，再复核变动或到期的结论，接着按深度补缺。横向让每个对象每轮先有一次机会，同轮先看分歧与复核，再按深度、模板顺序、国别规划优先级和成本排序。</p>
+  <p>已登记的问题沿用其成本，未登记的按目标深度加 1 点估算。遇到超出余额的任务会继续尝试后面的任务。点数只用于相对比较。暂停、已完成和没有新资料的等待项都会暂缓。{% if not builtin %}自定义领域按最佳核对记录补缺，各地题目可能不同。{% endif %}</p>
+ </details>
+ <div class="ns-line" id="why"><h2>入选与暂缓原因</h2><small>同一问题只计一次成本</small></div>
+ <div class="tabs">{% for key,name in tabs.items() %}<a href="{{ link(key) }}"{% if tab==key %} aria-current="page"{% endif %}>{{ name }} · {{ counts[key] }}</a>{% endfor %}</div>
+ <div class="ns-panel">
+ {% for t in rows %}
+ <article class="record reason">
+  <div><small><a href="{{ t.cell }}">{{ t.subject }} · P{{ t.priority }}</a>　L{{ t.level }} → L{{ t.target }}　·　{{ t.cost }} 点{% if t.supplementary %}　·　补充题{% endif %}</small>
+   <strong>{{ t.title }}</strong><div class="why">{{ t.reasons|join(' · ') }}</div>
+   <div class="ns-links"><a href="{{ t.href }}">{{ t.action }} →</a>
+    {% if t.question_id and t.disputes %}<a href="/wiki/atlas/question/{{ t.question_id }}">查看原题</a>{% endif %}
+    {% for g in t.disputes if g.href!=t.href %}<a href="{{ g.href }}">{{ g.predicate }} · {{ g.alternatives }} 种说法</a>{% endfor %}
+   </div>
+  </div>
+  {% for mode,label in modes.items() %}{% set r=lines[mode][t.key] %}
+  <div class="decision{{ ' yes' if r.order else '' }}"><b>{{ '纵深' if mode=='depth' else '横向' }} · {{ '第 '+r.order|string+' 项' if r.order else '暂缓' }}</b>{{ r.why }}{% if r.order %}<br>排入后余 {{ r.remaining }} 点{% endif %}</div>
+  {% endfor %}
+ </article>
+ {% else %}<p class="ns-pad">没有符合这个筛选条件的任务。</p>{% endfor %}
+ </div>
+ {% if counts[tab]>size %}<div class="ns-line offset"><span>{{ start+1 }}–{{ start+rows|length }} / {{ counts[tab] }}</span><div class="ns-links">
+ {% if start %}<a href="{{ link(tab,[0,start-size]|max) }}">← 上一页</a>{% endif %}{% if start+size<counts[tab] %}<a href="{{ link(tab,start+size) }}">下一页 →</a>{% endif %}</div></div>{% endif %}
+ {% endif %}{% endif %}
+</section>
+{% endblock %}

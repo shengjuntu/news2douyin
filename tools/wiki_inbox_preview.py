@@ -294,7 +294,7 @@ def templates_demo(root):
     return app
 
 
-def country_plan_demo(root):
+def country_plan_demo(root,*,with_industry=True):
     """Fictitious targets, one changed source, one due review and one custom department."""
     from datetime import timedelta
     from sqlalchemy import update
@@ -316,7 +316,7 @@ def country_plan_demo(root):
     goal('focus','甲国','贸易政策',4,2,45)
     goal('focus','乙国','财政部',3,2,60)
     title='工业概况'
-    for name in ['甲国','乙国']:
+    for name in (['甲国','乙国'] if with_industry else []):
         path=name+'/'+title+'.md'
         core.manual(path,'# '+title+'\n\n'+name+'制造企业主要生产制冷设备，装配工厂集中在北部。虚构材料。','')
         fw.apply_templates(core,name,['industry-products'],1,3)
@@ -340,6 +340,24 @@ def country_plan_demo(root):
     return app
 
 
+def research_tasks_demo(root):
+    """Three fictional countries. No live sources, production database or model."""
+    from news2douyin.server import wiki_framework as fw, wiki_claims as claims
+    app=country_plan_demo(root,with_industry=False)
+    core=app.state.wiki_core
+    fw.apply_templates(core,'甲国',['trade-doc'],1,4)
+    q=next(r for r in fw.questions(core,core.research_index.read()) if r['code']=='trade-doc')
+    records=[]
+    for i,rate in enumerate(('5%','8%')):
+        path=f'甲国/模拟公告{i+1}.md'
+        quote=f'本年模拟商品进口税率为 {rate}。'
+        core.manual(path,'# 虚构材料，仅供试排\n\n'+quote,'')
+        records.append(dict(version=core.head(path).id,quote=quote,entity='模拟商品',predicate='进口税率',
+                            qualifier='一般进口',scope='本年',kind='fact',value=rate,reason='两份模拟公告口径一致，数值不同'))
+    claims.submit(core,q['id'],q['version'],records)
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -353,7 +371,13 @@ if __name__ == '__main__':
     parser.add_argument('--atlas-demo',action='store_true',help='临时目录试用阅读器与知识体系，示例为虚构案例')
     parser.add_argument('--templates-demo',action='store_true',help='使用三个虚构国家试填模板、发布与回退')
     parser.add_argument('--country-plan-demo',action='store_true',help='在临时目录试用国别目标、部门优先级和复核周期')
+    parser.add_argument('--research-tasks-demo',action='store_true',help='比较单国纵深与跨国横向研究清单')
     args = parser.parse_args()
+    if args.research_tasks_demo:
+        with TemporaryDirectory(prefix='n2d-research-tasks-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/research-tasks' % args.port)
+            uvicorn.run(research_tasks_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.country_plan_demo:
         with TemporaryDirectory(prefix='n2d-country-goals-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/country-plan' % args.port)

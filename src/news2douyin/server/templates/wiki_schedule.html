@@ -66,7 +66,7 @@
 <section class="ns schedule">
  <div class="ns-line ns-bar">
   <div><h1>研究调度</h1><small>本地试排　·　只读取已同步的 {{ plan.stats.pages }} 页 Wiki，不调用模型或外部服务</small></div>
-  <div class="ns-links"><a href="/wiki/country-plan">国别规划</a><a href="/wiki/atlas">知识体系</a><a href="/wiki/explore">关联研究</a><a class="ns-btn" href="/api/wiki/schedule?budget={{ budget }}">导出全部 JSON ↓</a></div>
+  <div class="ns-links"><a href="/wiki/country-plan">国别规划</a><a href="/wiki/research-tasks">任务试排</a><a href="/wiki/atlas">知识体系</a><a href="/wiki/explore">关联研究</a><a class="ns-btn" href="/api/wiki/schedule?budget={{ budget }}">导出全部 JSON ↓</a></div>
  </div>
  {% if plan.stats.skipped or plan.stats.waiting %}<p class="ns-alert">另有 {{ plan.stats.waiting }} 页待同步，{{ plan.stats.skipped }} 项不可读，本次未采用。<a href="/wiki">检查目录</a></p>{% endif %}
  <div class="ns-panel budget">
