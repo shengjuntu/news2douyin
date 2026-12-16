@@ -197,7 +197,7 @@ class Renderer(mistune.HTMLRenderer):
         return text
 
 
-def markdown(text,lookup):
+def markdown(text,lookup,*,renderer=None):
     def parse(inline,match,state):
         m=LINK.fullmatch(match[0])
         if m is None:
@@ -210,7 +210,7 @@ def markdown(text,lookup):
         return match.end()
     def plugin(md):
         md.inline.register('wikilink',LINK.pattern,parse,before='link')
-    return mistune.create_markdown(escape=True, renderer=Renderer(escape=True),plugins=[plugin,'table'])(text)
+    return mistune.create_markdown(escape=True, renderer=renderer or Renderer(escape=True),plugins=[plugin,'table'])(text)
 
 
 def versions_dir(storage,name,*,create=False):
@@ -281,9 +281,11 @@ def register(app,storage_root,render):
     from . import wiki_core as wk, wiki_review
     core=app.state.wiki_core=wk.Core(storage,getattr(app.state,'engine',None))
     wiki_review.register(app,core,render)
-    from . import wiki_mcp, wiki_explore, wiki_withdraw, wiki_schedule
+    from . import wiki_mcp, wiki_explore, wiki_withdraw, wiki_schedule, wiki_atlas, wiki_reader
     wiki_explore.register(app,core,render)
     wiki_schedule.register(app,core,render)
+    wiki_atlas.register(app,core,render)
+    wiki_reader.register(app,core,render)
     wiki_withdraw.register(app,core,render)
     wiki_mcp.register(app,core)
 

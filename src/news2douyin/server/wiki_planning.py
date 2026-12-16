@@ -27,7 +27,9 @@ def groups(keywords):
         if not words:
             continue
         if any(not list(tokens(w)) or len(w)>64 or len(w)<2 or
-               any(len(t)==1 and IS_HAN.match(t) for t in tokens(w)) for w in words):
+               (any(len(t)==1 and IS_HAN.match(t) for t in tokens(w))
+                and not re.fullmatch(r'[\u3400-\u9fff]{2,}\([\u3400-\u9fff]\)',w))
+               for w in words):
             raise ValueError('单个关键词需 2 到 64 字，连续中文至少两个字。')
         phrases.append(words)
     if not 1<=len(phrases)<=8 or sum(map(len,phrases))>16:
@@ -143,14 +145,16 @@ def allocate(rows,budget):
     return [dict(lane=k,title=v,weight=SHARES[k],quota=quota[k],used=used[k]) for k,v in LANES.items()]
 
 
-def assess(q,docs,stamp):
+def assess(q,docs,stamp,coverage=None):
     changes = [d for d in docs if d.version>q.since_id and d.actor!='批次撤回']
     woken = q.state=='waiting' and bool(changes)
     eligible = q.state=='active' or woken
     days = max(0,(stamp-datetime.fromisoformat(q.updated)).days)
+    # Preserve the recorded level, but don't score superseded evidence as current.
+    level = 0 if coverage=='stale' else q.level
     factors = {
         '战略重要性':5*q.priority,
-        '知识缺口':round(20*(q.target-q.level)/q.target,1),
+        '知识缺口':round(20*(q.target-level)/q.target,1),
         '外部变化':3*q.urgency,
         '复用价值':3*q.reuse,
         '资料页数':min(10,len(docs)*4),
@@ -162,7 +166,7 @@ def assess(q,docs,stamp):
         reason = '尚无新的匹配版本' if q.state=='waiting' else '不参与本轮'
     else:
         reason = '剩余预算不足'
-    return dict(q,eligible=eligible,status=status,reason=reason,days=days,
+    return dict(q,coverage=coverage,eligible=eligible,status=status,reason=reason,days=days,
                 woken=woken,new_count=len(changes) if woken else 0,matched=len(docs),
                 material_key=evidence_key(docs),evidence=[d.brief() for d in (changes if woken else docs)[:5]],
                 factors=factors,score=round(sum(factors.values()),1),order=0,
@@ -174,12 +178,15 @@ def preview(core,budget=20,stamp=None):
     with core.engine.connect() as conn:
         questions=conn.execute(select(Q).order_by(Q.c.id)).mappings().all()
     snap=core.research_index.read()
+    from . import wiki_framework as fw
+    reviews=fw.review_rows(core)
     rows=[]
     cache={}
     for q in questions:
         if q.keywords not in cache:
             cache[q.keywords] = matches(snap,q.keywords)
-        rows.append(assess(q,cache[q.keywords],stamp))
+        coverage=fw.status(q,reviews.get(q.id),snap)['coverage']
+        rows.append(assess(q,cache[q.keywords],stamp,coverage))
     usage=allocate(rows,budget)
     rows.sort(key=lambda r:(not r['eligible'],not r['order'],r['order'],-r['score'],r['id']))
     counts=Counter(r['status'] for r in rows)

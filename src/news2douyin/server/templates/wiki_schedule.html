@@ -66,7 +66,7 @@
 <section class="ns schedule">
  <div class="ns-line ns-bar">
   <div><h1>研究调度</h1><small>本地试排　·　只读取已同步的 {{ plan.stats.pages }} 页 Wiki，不调用模型或外部服务</small></div>
-  <div class="ns-links"><a href="/wiki/explore">关联研究</a><a class="ns-btn" href="/api/wiki/schedule?budget={{ budget }}">导出全部 JSON ↓</a></div>
+  <div class="ns-links"><a href="/wiki/atlas">知识体系</a><a href="/wiki/explore">关联研究</a><a class="ns-btn" href="/api/wiki/schedule?budget={{ budget }}">导出全部 JSON ↓</a></div>
  </div>
  {% if plan.stats.skipped or plan.stats.waiting %}<p class="ns-alert">另有 {{ plan.stats.waiting }} 页待同步，{{ plan.stats.skipped }} 项不可读，本次未采用。<a href="/wiki">检查目录</a></p>{% endif %}
  <div class="ns-panel budget">
@@ -125,6 +125,7 @@
    <div class="question">
     <small><span class="lane">{{ lanes[r.lane] }}</span>　{{ r.subject }} / {{ r.domain }}　L{{ r.level }} → L{{ r.target }}</small>
     <h2>{{ r.title }}</h2>
+    {% if r.coverage=='stale' %}<a class="highlight" href="/wiki/atlas/question/{{ r.id }}">依据或问题已变 · 需复核，缺口按 L0 计算</a><br>{% endif %}
     <small>{% if r.woken %}<span class="highlight">新资料唤醒 · {{ r.new_count }} 页　</span>{% endif %}匹配 {{ r.matched }} 页　·　{{ r.next_step if r.eligible else labels[r.status] }}　·　{{ r.reason }}</small>
    </div>
    <div class="right"><strong>{{ '%g'|format(r.score) }}</strong> 分<small>{{ r.cost }} 点</small><small>{{ labels[r.status] }}</small></div>
@@ -136,6 +137,7 @@
     <form class="qbar" method="post" action="/wiki/schedule/{{ r.id }}/state">
      <input type="hidden" name="budget" value="{{ budget }}"><input type="hidden" name="version" value="{{ r.version }}"><input type="hidden" name="material_key" value="{{ r.material_key }}">
      <a href="{{ link() }}&amp;edit={{ r.id }}#editor">编辑问题</a>
+     <a href="/wiki/atlas/question/{{ r.id }}">核对研究深度</a>
      <a href="/wiki/explore?q={{ r.keywords[:200]|urlencode }}">关联检索</a>
      {% if r.state!='active' %}<button name="state" value="active">恢复候选</button>{% endif %}
      {% if r.eligible %}<button name="state" value="waiting">{{ '继续等待' if r.woken else '等待新资料' }}</button>{% endif %}

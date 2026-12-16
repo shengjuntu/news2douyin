@@ -6,7 +6,7 @@
 <section class="ns">
  <div class="ns-line ns-bar">
   <div><a href="/wiki">← 返回知识库</a><p class="quiet" style="overflow-wrap:anywhere">{{ page.path }}　·　更新于 {{ page.updated|local_ts('Asia/Shanghai') }}</p></div>
-  <div class="ns-links"><a class="ns-btn" href="/wiki/explore?path={{ page.path|urlencode }}">关联研究</a><a class="ns-btn" href="/wiki/edit?path={{ page.path|urlencode }}">编辑页面</a></div>
+  <div class="ns-links"><a class="ns-btn" href="/wiki/reader?path={{ page.path|urlencode }}">阅读模式</a><a class="ns-btn" href="/wiki/explore?path={{ page.path|urlencode }}">关联研究</a><a class="ns-btn" href="/wiki/edit?path={{ page.path|urlencode }}">编辑页面</a></div>
  </div>
  {% if pending %}<p class="ns-alert">此页有 {{ pending|length }} 项修改待处理。<a href="/wiki/review/{{ pending[0].key }}">核对第一项 →</a></p>{% endif %}
  {% if not synced %}<p class="quiet">此页刚有外部修改，等待下一次目录同步。来源和关系沿用上次记录。</p>{% endif %}

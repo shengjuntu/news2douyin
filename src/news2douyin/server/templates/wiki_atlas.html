@@ -1,0 +1,52 @@
+{% extends 'base.html' %}
+{% block title %}知识体系 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_atlas_style.html' %}
+{% set stats=model.stats %}
+<section class="ns ka">
+ <div class="ns-line ns-bar">
+  <div><h1>知识体系</h1><small>按研究对象和领域查看已确认的深度与尚待回答的问题。</small></div>
+  <div class="ns-links"><a href="/wiki/reader">阅读器</a><a href="/wiki/schedule">研究调度</a>
+   <a class="ns-btn primary" href="/wiki/atlas/templates">＋ 从模板建问题</a></div>
+ </div>
+ {% if added or kept %}<div class="notice" role="status">新建 {{ added }} 个问题，保留 {{ kept }} 个已有问题。<a href="/wiki/schedule">查看试排 →</a></div>{% endif %}
+ {% if info.skipped or info.waiting %}<div class="ns-alert">有 {{ info.waiting }} 页待同步、{{ info.skipped }} 项不可读，相关核对可能暂时失效。<a href="/wiki">检查同步</a></div>{% endif %}
+ <div class="stat ns-panel">
+  <div><strong>{{ total }}</strong><small>研究对象</small></div>
+  <div><strong>{{ stats.met }} <small style="display:inline">/ {{ stats.count }}</small></strong><small>已达标问题</small></div>
+  <div><strong>{{ stats.missing }}</strong><small>尚未达标</small></div>
+  <div><strong style="color:{{ '#ffc78e' if stats.stale else 'var(--teal)' }}">{{ stats.stale }}</strong><small>其中需复核</small></div>
+ </div>
+ <form class="tools" action="/wiki/atlas">
+  <input type="search" name="search" maxlength="80" aria-label="筛选对象" value="{{ search }}" placeholder="搜索国家、机构或其他对象">
+  <select name="domain" aria-label="研究领域"><option value="">全部领域</option>{% for d in model.domains %}<option {{ 'selected' if d==domain }}>{{ d }}</option>{% endfor %}</select>
+  <label><input type="checkbox" name="gaps" value="1" {{ 'checked' if gaps }}>仅看未达标</label>
+  <button>筛选</button>{% if search or gaps or domain %}<a href="/wiki/atlas">清除</a>{% endif %}
+ </form>
+ {% if model.rows %}
+ <div class="ns-line"><small>单元格显示达标题数。进度条按已确认深度总和 ÷ 目标深度总和计算。</small><a href="/api/wiki/atlas">导出完整矩阵 ↓</a></div>
+ <div class="sheet ns-panel">
+  <table><thead><tr><th>国家 / 对象</th>{% for d in model.columns %}<th>{{ d }}</th>{% endfor %}<th>待补问题与调度</th></tr></thead>
+  <tbody>{% for r in model.rows %}<tr>
+   <td><a href="{{ url('/wiki/reader',subject=r.subject) }}">{{ r.subject }}</a><small class="block">{{ r.stats.count }} 个问题</small></td>
+   {% for d in model.columns %}{% set c=r.cells.get(d) %}<td>
+    {% if c %}<a class="cell {{ 'stale' if c.stale else 'met' if not c.missing else 'partial' if c.level else 'missing' }}" href="{{ url('/wiki/atlas/cell',subject=r.subject,domain=d) }}" aria-label="{{ r.subject }} {{ d }}，{{ c.met }} 项达标，共 {{ c.count }} 项">
+     <span><b>{{ c.met }} / {{ c.count }}</b>{{ (c.stale|string ~ ' 需复核') if c.stale else (c.pct|string ~ '%') }}</span>
+     <div class="meter"><i style="width:{{ c.pct }}%"></i></div></a>
+    {% elif d in templates %}<a class="cell blank" href="{{ url('/wiki/atlas/templates',subject=r.subject,domain=d) }}">＋ 选择模板问题</a>
+    {% else %}<a class="cell blank" href="{{ url('/wiki/schedule',subject=r.subject,domain=d,create=1) }}#editor">＋ 登记问题</a>{% endif %}
+   </td>{% endfor %}
+   <td><a href="{{ url('/wiki/schedule',subject=r.subject,domain=domain) }}">{{ r.stats.missing }} 项 · 查看调度 →</a></td>
+  </tr>{% endfor %}</tbody></table>
+ </div>
+ <div class="ns-line"><small>第 {{ start+1 }}–{{ start+model.rows|length }} 项，共 {{ total }} 个研究对象</small>
+ <div class="ns-links">{% if start %}<a href="{{ url('/wiki/atlas',search=search,domain=domain,gaps=gaps,start=[start-40,0]|max) }}">上一页</a>{% endif %}{% if start+40<total %}<a href="{{ url('/wiki/atlas',search=search,domain=domain,gaps=gaps,start=start+40) }}">下一页</a>{% endif %}</div></div>
+ {% else %}
+ <div class="ns-panel ns-empty">{% if model.subjects %}当前条件下没有研究对象。<a href="/wiki/atlas">查看全部</a>{% else %}
+ <h2>从一个国家开始</h2><p>先选政府机构或贸易政策模板，也可以直接登记自定义问题。核对具体 Wiki 版本并确认深度后，这里会显示覆盖进度。</p>
+ <div class="ns-links" style="margin-top:14px"><a class="ns-btn" href="/wiki/atlas/templates">选择问题模板</a><a href="/wiki/schedule?create=1#editor">自定义问题</a></div>{% endif %}</div>
+ {% endif %}
+ <p class="quiet">只统计已登记的问题。空格表示未设目标。未核对的自报深度、待审稿和过期依据都不计入确认进度。</p>
+</section>
+{% endblock %}

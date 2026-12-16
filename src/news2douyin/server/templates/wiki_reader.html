@@ -1,0 +1,167 @@
+{% extends 'base.html' %}
+{% import 'wiki_bits.html' as bits %}
+{% block title %}{{ doc.page.title if doc else '阅读器' }} · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<style>
+main:has(.reader){max-width:1550px}
+.reader{--read-size:17px;--rule:#2e3948;--label:#a6b6cd;overflow-wrap:anywhere}
+.reader .columns{display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,3fr) minmax(225px,1.05fr);gap:16px;align-items:start}
+.reader .rail{position:sticky;top:88px;max-height:calc(100vh - 106px);overflow:auto;scrollbar-width:thin;scrollbar-color:#374659 transparent}
+.reader .rail>section,.reader .paper,.reader .library{border:1px solid var(--rule);background:#151c27;border-radius:10px}
+.reader .rail>section{padding:15px 16px;margin-bottom:12px}
+.reader .rail h2,.reader .library h2{font-size:14px;color:#dce7fa;margin-bottom:10px}
+.reader .rail a.item,.reader .rail .wk-ref{display:block;color:#9ac8ef;margin:9px 0;font-size:13px}
+.reader .rail .item small{display:block;font-size:12px}
+.reader .rail .item:hover{color:var(--ns-accent)}
+.reader .rail .item .ns-tag{margin-right:5px}
+.reader .rail .wk-ref b{color:#d2dfef;font-weight:500}
+.reader .library form{padding:14px;border-bottom:1px solid var(--rule)}
+.reader .library input,.reader .library select{min-width:0;width:100%;margin-bottom:8px;color:#dce7f7;background:#111822;font-size:13px;padding:8px}
+.reader .searchline{display:flex;gap:6px;align-items:center}
+.reader .searchline input{flex:1;margin:0}.reader .searchline button{padding:6px 10px;font-size:13px}
+.reader .rail .chapter{display:block;border-left:3px solid transparent;color:#c5d3e6;padding:10px 13px;font-size:13.5px}
+.reader .chapter span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.reader .chapter small{display:block;font-size:11.5px;color:#91a5bd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.reader .rail a.chapter:hover{background:#1f2936;text-decoration:none}
+.reader .rail .chapter[aria-current]{background:#193239;color:#86e6d5;border-color:#68daca}
+.reader .ns-links{gap:9px 15px}
+.reader .count{display:flex;justify-content:space-between;font-size:12px;padding:12px 15px 8px;color:#acbdd2;gap:8px;flex-wrap:wrap}
+.reader .paper{background:#181f2a;min-width:0}
+.reader .paperhead{padding:12px 20px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--rule);gap:10px;flex-wrap:wrap}
+.reader .paperhead .path{color:var(--label);font-size:13px;flex:1;min-width:140px}
+.reader .modes{display:flex;gap:5px}
+.reader .modes button{min-height:31px;font-size:13px;padding:4px 9px;background:#202c3b}
+.reader .modes button[aria-pressed=true]{color:#87ecdb;border-color:#438479}
+.reader .ns-prose{margin:auto;padding:6px clamp(19px,3vw,54px) 34px;font-size:var(--read-size);line-height:1.98;color:#d3ddeb;min-height:52vh}
+.reader .ns-prose h1{font-size:1.66em;line-height:1.5;margin:1.15em 0 .6em;color:#f1f5ff}
+.reader .ns-prose h2{font-size:1.25em;border-bottom:1px solid var(--rule);padding-bottom:7px}
+.reader .ns-prose :is(h2,h3,h4){margin:1.6em 0 .75em;line-height:1.55;color:#ebf3fc}
+.reader .ns-prose :is(h1,h2,h3,h4,h5,h6){scroll-margin-top:94px}
+.reader .ns-prose p{margin:1em 0}.reader .ns-prose li{margin:.35em 0}
+.reader .ns-prose blockquote{margin:1.5em 0;padding:1px 18px;background:#172a33;border-color:#51b8ab;color:#cbe4e4}
+.reader .ns-prose table{max-width:100%;overflow:auto;font-size:.92em;line-height:1.65}
+.reader .ns-prose th{font-size:.93em;color:#c6edeb}
+.reader #raw{white-space:pre-wrap;overflow-wrap:anywhere;background:#131a24;color:#c7d7e9;line-height:1.9;margin:0;font-size:calc(var(--read-size) - 2px);padding:24px}
+.reader .bottom{border-top:1px solid var(--rule);padding:15px 20px;align-items:flex-start}
+.reader .bottom a{max-width:49%;font-size:13px}
+.reader .contents a{display:block;font-size:13px;margin:6px 0;color:#a6c2dd}
+.reader .contents a[aria-current]{color:#78e1d3}
+.reader .prompt{background:#173039;border-left:3px solid var(--ns-accent);padding:12px 15px;display:flex;gap:10px 22px;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.reader.quiet-mode .columns{display:block;max-width:865px;margin:auto}
+.reader.quiet-mode .rail,.reader .mobile{display:none}
+.reader .ns-bar{margin-bottom:16px}.reader .ns-bar h1{font-size:23px}
+@media(max-width:1050px){
+.reader .columns{grid-template-columns:230px minmax(0,1fr)}.reader .rail.notes{grid-column:2;position:static;max-height:none}
+}
+@media(max-width:760px){
+.reader .columns{display:flex;flex-direction:column;align-items:stretch}
+.reader .rail{position:static;max-height:none}.reader .rail.library{max-height:65vh;display:none}
+.reader .rail.library.shown{display:block}.reader .mobile{display:inline-flex}
+.reader .paperhead{padding:12px}.reader .ns-bar h1{font-size:20px}.reader .ns-prose{font-size:calc(var(--read-size) - 1px)}
+.reader .bottom a{max-width:100%}.reader .notes{scroll-margin:20px}
+}
+</style>
+<section class="ns reader" id="reader">
+ <div class="ns-line ns-bar">
+  <div class="ns-links"><h1>阅读器</h1><a href="/wiki">全部页面</a><a href="/wiki/atlas">知识体系</a></div>
+  <div class="ns-links">
+    <button class="mobile" id="toggle-nav" aria-controls="library">页面列表</button>
+    {% if doc %}<a class="mobile" href="#notes">出处与链接</a><a href="{{ doc.page.href }}">编辑与历史</a><a class="ns-btn" href="{{ url('/wiki/explore',path=doc.page.path) }}">关联研究 ↗</a>{% endif %}
+  </div>
+ </div>
+ {% if info.skipped or info.waiting %}<p class="ns-alert">{{ info.waiting }} 页尚未同步，{{ info.skipped }} 项不可读，已排除。<a href="/wiki">检查同步</a></p>{% endif %}
+ {% if notice %}<p class="ns-alert">{{ notice }}</p>{% endif %}
+ {% if current %}<div class="prompt"><div><small>{{ current.subject }} / {{ current.domain }}　·　目标 L{{ current.target }}</small><br>{{ current.title }}</div>
+  <a class="ns-btn" href="{{ url('/wiki/atlas/question/' ~ current.id,pick=doc.page.path if doc else '') }}">{{ '带此页去核对' if doc else '返回核对' }} →</a></div>{% endif %}
+ <div class="columns">
+  <aside class="rail library {{ 'shown' if not doc }}" id="library">
+   <form action="/wiki/reader"><h2>浏览资料</h2>
+   {% if current %}<input type="hidden" name="question" value="{{ current.id }}">
+   <small>输入关键词可在全库查找，保留当前问题。</small>
+   {% else %}<select name="subject" aria-label="选择研究对象"><option value="">全部对象</option>{% for s in subjects %}<option {{ 'selected' if subject==s }}>{{ s }}</option>{% endfor %}</select>
+   <select name="domain" aria-label="选择研究领域"><option value="">全部领域</option>{% for d in domains %}<option {{ 'selected' if domain==d }}>{{ d }}</option>{% endfor %}</select>
+   {% endif %}<select name="folder" aria-label="选择目录"><option value="">全部目录</option>{% for f in directories %}<option {{ 'selected' if folder==f }}>{{ f }}</option>{% endfor %}</select>
+   <div class="searchline"><input type="search" name="search" value="{{ search }}" maxlength="200" placeholder="查找页面" aria-label="检索页面"><button>查找</button></div>
+   </form>
+   {% if options %}<details style="padding:10px 15px"><summary style="cursor:pointer">按研究问题浏览 · {{ options|length }}</summary>
+   {% for item in options %}<a class="item" href="{{ url('/wiki/reader',question=item.id) }}">{{ item.title }}</a>{% endfor %}</details>{% endif %}
+   <div class="count"><span>{{ total }} 页{% if alias %} · 同名查找{% elif current and search.strip() %} · 全库查找{% elif subject or domain %} · 按问题匹配与引用{% endif %}</span><a href="/wiki/reader">清除筛选</a></div>
+   {% for p in items %}<a class="chapter" href="{{ p.href }}" {% if doc and p.path==doc.page.path %}aria-current="page"{% endif %}><span>{{ p.title }}</span><small>{{ p.path }}</small></a>{% endfor %}
+   <div class="count">{% if start %}<a href="{{ browse(start=[start-40,0]|max) }}">上一组</a>{% endif %}{% if start+40<total %}<a href="{{ browse(start=start+40) }}">下一组</a>{% endif %}</div>
+  </aside>
+  <div class="paper">
+   {% if doc %}
+   <div class="paperhead">
+    <div class="path">{{ doc.page.path }}　<a href="/wiki/version/{{ doc.version }}">#{{ doc.version }}</a></div>
+    <div class="modes">
+     <button id="smaller" aria-label="减小字号">A−</button><button id="larger" aria-label="增大字号">A+</button>
+     <button id="source" aria-pressed="false">原文</button><button id="focus" aria-pressed="false">专注</button>
+    </div>
+   </div>
+   <article id="prose" class="ns-prose">{% if not doc.page.body.lstrip().startswith('# ') %}<h1>{{ doc.page.title }}</h1>{% endif %}{{ body|safe }}</article>
+   <pre id="raw" hidden>{{ doc.page.body }}</pre>
+   <div class="ns-line bottom">
+    {% if previous %}<a href="{{ previous.href }}">← {{ previous.title }}</a>{% else %}<span></span>{% endif %}
+    {% if following %}<a href="{{ following.href }}">{{ following.title }} →</a>{% endif %}
+   </div>
+   {% elif alias %}
+   <div class="ns-empty"><h2>{{ alias }}</h2>
+    {% if total %}<p>有 {{ total }} 个同名页面，请按路径选择。</p>{% for item in items %}<a class="ns-item" href="{{ item.href }}">{{ item.path }}</a>{% endfor %}
+    {% else %}还没有这个页面。<a href="{{ url('/wiki',q=alias[:400]) }}">在知识库查找或新建</a>{% endif %}
+   </div>
+   {% else %}<div class="ns-empty"><h2>没有可显示的页面</h2>
+   {% if info.pages %}<a href="/wiki/reader">浏览全部已同步页面</a>{% else %}<a href="/wiki/inbox">从收件箱导入</a>　<a href="/wiki/edit">新建页面</a>{% endif %}</div>{% endif %}
+  </div>
+  <aside class="rail notes" id="notes">
+  {% if doc %}
+   <section id="outline" hidden><h2>本页目录</h2><nav class="contents" style="display:block" aria-label="本页目录"></nav></section>
+   <section><h2>资料来源 · {{ doc.sources|length }}</h2>{{ bits.evidence(doc) }}</section>
+   {% if bindings %}<section><h2>引用此页的问题</h2>{% for r in bindings %}<a class="item" href="/wiki/atlas/question/{{ r.id }}">{{ r.title }}<small>{{ r.subject }} · {{ r.domain }} {{ ' · 需复核' if r.coverage=='stale' }}</small></a>{% endfor %}</section>{% endif %}
+   {% for title,edges in [('文中关联',links),('反向链接',incoming)] %}
+    <section><h2>{{ title }} · {{ edges|length }}</h2>
+    {% for e in edges %}<a class="item" href="{{ e.href }}"><span class="ns-tag">{{ e.kind }}</span>{{ e.title }}{% if e.note %}<small>{{ e.note }}</small>{% endif %}</a>
+    {% else %}<small>暂无记录</small>{% endfor %}</section>
+   {% endfor %}
+   {% if issues %}<section><h2>待核对链接</h2>{% for e in issues %}<a class="item" href="{{ e.href }}">{{ e.title }}<small>{{ '同名待选' if e.hits else '尚未建页' }}</small></a>{% endfor %}</section>{% endif %}
+  {% else %}<section><h2>阅读范围</h2><small>只显示已同步的 Wiki 页面。按对象与领域筛选时，列出相关问题的关键词匹配页及所引页面。</small></section>{% endif %}
+  </aside>
+ </div>
+</section>
+<script>
+(()=>{
+ const by=id=>document.getElementById(id),root=by('reader'),lib=by('library');
+ by('toggle-nav').onclick=()=>{if(by('focus'))focus(false);lib.classList.toggle('shown')};
+ if(!by('prose'))return;
+ const nav=by('outline').querySelector('nav'),headings=[...by('prose').querySelectorAll('h2,h3,h4')];
+ for(const [i,h] of headings.entries()){
+   h.id='section-'+(i+1);
+   const link=document.createElement('a');link.textContent=h.textContent;link.href='#'+h.id;
+   link.style.paddingLeft=((+h.tagName[1]-2)*10)+'px';nav.append(link);
+ }
+ by('outline').hidden=!headings.length;
+ const active=lib.querySelector('[aria-current]');
+ if(active&&active.getBoundingClientRect().bottom>lib.getBoundingClientRect().bottom)lib.scrollTop=active.offsetTop-70;
+ let size=17;
+ function font(n){
+  size=Math.min(24,Math.max(14,n));root.style.setProperty('--read-size',size+'px');
+  by('smaller').disabled=size===14;by('larger').disabled=size===24;
+  try{localStorage.setItem('wiki-reader-size',String(size))}catch(e){}
+ }
+ try{font(parseInt(localStorage.getItem('wiki-reader-size'),10)||17)}catch(e){font(17)}
+ by('larger').onclick=()=>font(size+1);by('smaller').onclick=()=>font(size-1);
+ by('source').onclick=()=>{
+  const raw=by('raw').hidden;
+  by('raw').hidden=!raw;by('prose').hidden=raw;by('outline').hidden=raw||!headings.length;
+  by('source').setAttribute('aria-pressed',String(raw));by('source').textContent=raw?'正文':'原文';
+ };
+ function focus(on){
+  root.classList.toggle('quiet-mode',on);by('focus').setAttribute('aria-pressed',String(on));
+  by('focus').textContent=on?'退出专注':'专注';
+ }
+ by('focus').onclick=()=>focus(!root.classList.contains('quiet-mode'));
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')focus(false)});
+ if(/^#section-\d+$/.test(location.hash))by(location.hash.slice(1))?.scrollIntoView();
+})();
+</script>
+{% endblock %}

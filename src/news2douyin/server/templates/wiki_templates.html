@@ -1,0 +1,53 @@
+{% extends 'base.html' %}
+{% block title %}选择研究模板 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_atlas_style.html' %}
+<section class="ns ka">
+ <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/schedule?create=1#editor">自定义问题 →</a></div>
+ <h1>选择研究模板</h1>
+ <p class="quiet">只登记你选中的问题。重复使用会跳过已有条目，保留本地编辑、裁决和调度状态。</p>
+ {% if error %}<p role="alert" class="ns-alert">{{ error }}</p>{% endif %}
+ <form method="post" action="/wiki/atlas/templates" id="template-form">
+ <div class="ns-panel ns-pad">
+  <label class="field" for="subjects">国家、地区或自定义对象　·　可用逗号分隔，最多 20 个</label>
+  <input id="subjects" name="subjects" required autocomplete="off" list="country-options" maxlength="2000" value="{{ subjects }}" placeholder="例如，智利、巴西、印度">
+  <datalist id="country-options">{% for name in choices %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+  <div class="ns-links" style="margin-top:16px">
+  <label>目标上限　<select id="depth" name="depth">{% for n in range(1,5) %}<option value="{{ n }}" {{ 'selected' if depth==n }}>L{{ n }} · {{ levels[n] }}</option>{% endfor %}</select></label>
+  <label>战略优先级　<select name="priority">{% for n in range(1,6) %}<option value="{{ n }}" {{ 'selected' if priority==n }}>{{ n }}</option>{% endfor %}</select></label>
+  <small>每个问题使用标注的目标深度。可在研究调度单独调整。</small></div>
+ </div>
+ <div class="cols">
+ {% for d,items in templates.items() %}
+  <div class="ns-panel ns-pad group">
+   <div class="ns-line"><h2>{{ d }}</h2><button type="button" class="toggle">切换选择</button></div>
+   <div class="choices">{% for code,n,title,terms in items %}
+    <label class="choice"><input name="slots" type="checkbox" value="{{ code }}" data-depth="{{ n }}" {{ 'checked' if code in chosen }}>
+    <span>{{ title }}<small>L{{ n }} {{ levels[n] }}　·　{{ terms }}</small></span></label>
+   {% endfor %}</div>
+  </div>
+ {% endfor %}
+ </div>
+ <div class="ns-line"><small id="estimate" aria-live="polite">按选择创建候选，不会自动启动研究。</small><button type="submit" class="primary">加入知识体系</button></div>
+ </form>
+</section>
+<script>
+(()=>{
+ const form=document.querySelector('#template-form'), fields=[...form.querySelectorAll('[data-depth]')];
+ function refresh(){
+  for(const field of fields)field.disabled=+field.dataset.depth>+form.elements.depth.value;
+  const n=fields.filter(x=>x.checked&&!x.disabled).length;
+  let names=form.elements.subjects.value;
+  for(const full of {{ compound_names|tojson }})names=names.replaceAll(full,full.replaceAll('、','\u0000'));
+  const count=new Set(names.split(/[,，、]/).map(v=>v.trim()).filter(Boolean)).size;
+  document.querySelector('#estimate').textContent=count+' 个对象 × '+n+' 道题，最多新增 '+(count*n)+' 个候选。不会自动启动研究。';
+ }
+ for(const node of form.querySelectorAll('.group'))node.querySelector('.toggle').onclick=()=>{
+  const choices=[...node.querySelectorAll('[data-depth]')].filter(x=>!x.disabled);
+  const mark=choices.some(x=>!x.checked);for(const field of choices)field.checked=mark;refresh()
+ };
+ form.addEventListener('input',refresh);refresh()
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,44 @@
+<style>
+.ka{--border:#2b384b;--sub:#acbbcf;--teal:#75e4ca;overflow-wrap:anywhere}
+.ka .kicker{color:var(--ns-accent);font-size:13px;font-weight:600;letter-spacing:.04em}
+.ka h1{margin-top:5px}.ka .quiet{color:var(--sub)}
+.ka .stat{display:grid;grid-template-columns:repeat(4,1fr);background:linear-gradient(112deg,#192b35,#171e29 68%);padding:19px 0}
+.ka .stat div{padding:0 24px;border-right:1px solid var(--border)}
+.ka .stat div:last-child{border:0}.ka .stat strong{font:600 26px/1.35 system-ui;display:block;font-variant-numeric:tabular-nums}
+.ka .stat small{display:block;color:var(--sub);margin-top:3px}
+.ka .tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.ka .tools input[type=search]{max-width:290px;flex:auto;width:180px}
+.ka input:is([type=checkbox],[type=radio]){width:16px;flex-shrink:0;height:16px;margin:0 7px 0 0;vertical-align:-3px;accent-color:var(--ns-accent)}
+.ka select{font:inherit;line-height:1.55;border:1px solid #35435b;background:#141c28;color:#e3edf8;padding:9px 10px;max-width:100%}
+.ka .sheet{overflow:auto}
+.ka table{display:table;border:0;text-align:left;width:100%;border-collapse:separate;overflow:visible}
+.ka th,.ka td{padding:12px 14px;vertical-align:middle;border-bottom:1px solid var(--border)}
+.ka tr:last-child td{border-bottom:0}.ka th{font-weight:500;color:var(--sub);background:#192230}
+.ka td:first-child,.ka th:first-child{position:sticky;left:0;min-width:120px;max-width:200px;background:#17202c;z-index:1}
+.ka td:first-child a{color:#e6effc;font-size:15px;font-weight:600}
+.ka .cell{min-width:165px;border-radius:7px;display:block;padding:11px 14px;border:1px solid var(--border);background:#1b2636;color:#bdd2ec}
+.ka .cell:hover{border-color:var(--ns-accent);text-decoration:none}
+.ka .cell span{display:flex;align-items:center;justify-content:space-between;gap:12px;font-variant-numeric:tabular-nums}
+.ka .cell .meter{height:4px;background:#35445a;border-radius:4px;overflow:hidden;margin-top:8px}
+.ka .meter i{height:100%;background:currentColor;display:block}
+.ka .met{color:var(--teal);background:#163334}.ka .stale{background:#392c23;color:#ffc78e}
+.ka .partial{color:#9bc5ff;background:#172f47}
+.ka .missing,.ka .declared{color:#c3cede;background:#263142}
+.ka .cell.blank{background:transparent;color:#94a6bf;border-style:dashed}
+.ka .pill{border-radius:5px;display:inline-flex;font-size:12px;padding:2px 8px;white-space:nowrap}
+.ka .ns-line{row-gap:12px}.ka .qtitle{font-size:17px;font-weight:600;color:#f5f8ff}
+.ka .record{padding:19px 21px;border-bottom:1px solid var(--border)}
+.ka .record:last-child{border:0}
+.ka .answer{white-space:pre-wrap;max-height:270px;overflow:auto;line-height:1.85}
+.ka .note{border-left:2px solid #4bb7aa;padding:5px 16px;margin:13px 0;background:#172531}
+.ka .cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.ka .choices{margin:12px 0 18px}.ka .choice{padding:11px 0;display:flex;align-items:baseline;color:#e1e9fa;border-bottom:1px solid var(--border)}
+.ka .choice:last-child{border:0}.ka .choice input{align-self:flex-start;margin-top:4px}
+.ka .choice span{min-width:0}.ka .choice small{display:block;margin-top:3px}
+.ka .choice:has(input:disabled){opacity:.5}
+.ka .field{display:block;margin-bottom:7px;color:var(--sub)}.ka summary{cursor:pointer;color:var(--ns-accent)}
+.ka .block{display:block}.ka .muted{color:#91a5bd}.ka .aside{display:grid;grid-template-columns:minmax(0,1fr) 325px;gap:19px;align-items:start}
+.ka .notice{background:#193433;border:1px solid #265850;color:#9cebd9;padding:12px 16px;border-radius:8px}
+.ka .history{border-bottom:1px solid #304155;padding:12px 0}
+@media(max-width:850px){.ka .cols,.ka .aside{grid-template-columns:1fr;gap:0}.ka .stat{grid-template-columns:1fr 1fr;padding:5px 0}.ka .stat div{padding:10px 15px;border:0}.ka .tools input[type=search]{width:100%;max-width:none}.ka td:first-child,.ka th:first-child{min-width:94px;max-width:114px}.ka td,.ka th{padding:8px}.ka .cell{min-width:156px}.ka .record{padding:14px}.ka h1{font-size:23px}}
+</style>

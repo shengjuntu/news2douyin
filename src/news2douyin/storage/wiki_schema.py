@@ -74,3 +74,26 @@ question = Table(
     Column('updated', String(40), nullable=False),
     Column('version', Integer, nullable=False),
 )
+
+# A template produces ordinary questions in the existing planner. Keep its slot
+# across edits so reapplying a template never replaces a user's local wording.
+framework_slot = Table(
+    'wiki_framework_slot', SQLModel.metadata,
+    Column('question_id', Integer, primary_key=True, autoincrement=False),
+    Column('code', String(40), nullable=False),
+)
+
+# A review binds an exact question identity to a set of immutable Wiki versions.
+# Changed or withdrawn material invalidates current coverage, never the history.
+question_review = Table(
+    'wiki_question_review', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('question_id', Integer, nullable=False),
+    Column('question_identity', String(64), nullable=False),
+    Column('title', String(300), nullable=False),
+    Column('level', Integer, nullable=False),
+    Column('note', Text, nullable=False),
+    Column('refs', Text, nullable=False),
+    Column('created', String(40), nullable=False),
+    Index('ix_wiki_qreview_qid_id', 'question_id','id'),
+)

@@ -7,7 +7,7 @@ from .wiki_review import local
 
 
 def register(app,core,render):
-    def board(budget,tab='all',start=0,edit=0,seed='',warning='',form=None,subject='',domain='',locate=0):
+    def board(budget,tab='all',start=0,edit=0,seed='',warning='',form=None,subject='',domain='',locate=0,create=False):
         data = planning.preview(core,budget)
         rows = data.pop('rows')
         item = next((r for r in rows if r['id']==edit),None)
@@ -31,7 +31,7 @@ def register(app,core,render):
                         priority=3,level=0,target=2,cost=2,reuse=2,urgency=0)
         response=render('wiki_schedule.html',active='wiki',plan=data,records=rows[start:start+25],
                         lanes=planning.LANES,labels=planning.LABELS,tab=tab,start=start,total=len(rows),
-                        form=form or item or defaults,opened=bool(form or item or seed),
+                        form=form or item or defaults,opened=bool(create or form or item or seed),
                         warning=warning,subjects=subjects,domains=domains,subject=subject,
                         domain=domain,counts=counts)
         response.headers['Cache-Control']='no-store'
@@ -41,10 +41,10 @@ def register(app,core,render):
     def schedule(budget:int=Query(20,ge=1,le=10000),tab:str=Query('all',max_length=16),
                  start:int=Query(0,ge=0),edit:int=Query(0,ge=0),seed:str=Query('',max_length=240),
                  subject:str=Query('',max_length=80),domain:str=Query('',max_length=80),
-                 locate:int=Query(0,ge=0)):
+                 locate:int=Query(0,ge=0),create:bool=False):
         if tab not in ('all','woken',*planning.LABELS):
             raise HTTPException(422,'未知筛选项。')
-        return board(budget,tab,start,edit,seed,subject=subject,domain=domain,locate=locate)
+        return board(budget,tab,start,edit,seed,subject=subject,domain=domain,locate=locate,create=create)
 
     @app.get('/api/wiki/schedule')
     def export(budget:int=Query(20,ge=1,le=10000)):

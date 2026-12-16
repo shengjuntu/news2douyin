@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+{% block title %}核对研究深度 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_atlas_style.html' %}
+{% set base='/wiki/atlas/question/' ~ q.id %}
+<section class="ns ka">
+ <div class="ns-line"><a href="{{ url('/wiki/atlas/cell',subject=q.subject,domain=q.domain) }}#q{{ q.id }}">← {{ q.subject }} · {{ q.domain }}</a>
+ <div class="ns-links"><a href="{{ url('/wiki/reader',question=q.id) }}">阅读器</a><a href="/wiki/schedule?locate={{ q.id }}#q{{ q.id }}">查看试排</a></div></div>
+ <h1>{{ q.title }}</h1>
+ <p><span class="pill {{ info.coverage }}">{{ status_labels[info.coverage] }}</span>　登记 L{{ q.level }}　·　确认 L{{ info.confirmed }}　·　目标 L{{ q.target }} {{ levels[q.target] }}</p>
+ {% if saved %}<p role="status" class="notice">已保存核对记录。研究任务仍由你在调度页决定是否完成。 <a href="/wiki/atlas">回到覆盖矩阵 →</a></p>{% endif %}
+ {% if info.coverage=='stale' %}<p class="ns-alert">问题、登记深度或依据版本已变化。旧结论保留在历史中，重新核对前本题确认进度为零。</p>{% endif %}
+ <div class="aside">
+  <div class="ns-panel ns-pad">
+   <h2>选择依据</h2>
+   <small>默认匹配词　{{ q.keywords }}。可以搜索其他页面，勾选后再填写判断。</small>
+   <form action="{{ base }}" class="ns-search">
+    {% if pick %}<input type="hidden" name="pick" value="{{ pick }}">{% endif %}
+    <input type="search" name="find" value="{{ find }}" maxlength="200" placeholder="查找其他 Wiki 页面" aria-label="查找其他 Wiki 页面">
+    <button>查找</button>{% if find %}<a href="{{ url(base,pick=pick) }}" style="white-space:nowrap">重置</a>{% endif %}
+   </form>
+   <small role="status" id="ref-status"></small>
+   <form method="post" id="assess" action="{{ base }}">
+    <input name="version" type="hidden" value="{{ q.version }}">
+    <div class="choices">{% for e in pages %}
+     <div class="choice">
+      <input type="checkbox" id="ref{{ e.version }}" name="refs" value="{{ e.version }}" {{ 'checked' if e.pinned or e.picked }}>
+      <span><label for="ref{{ e.version }}">{{ e.title }}</label>　<a href="{{ url('/wiki/reader',question=q.id,path=e.path) }}" target="_blank" rel="noopener">阅读 ↗</a>
+      <small><a href="{{ e.version_href }}" target="_blank" rel="noopener">#{{ e.version }}</a>　{{ e.path }}　·　{{ e.source_count }} 条出处{% if e.picked %}　阅读器带入{% elif e.pinned %}　上次选用{% endif %}</small></span>
+     </div>
+    {% else %}<p class="quiet">没有匹配资料。可以调整搜索词、从阅读器带入或<a href="/wiki/inbox">导入新资料</a>。</p>{% endfor %}</div>
+    <div class="ns-links">{% if start %}<a href="{{ url(base,pick=pick,find=find,start=[start-12,0]|max) }}">上一页</a>{% endif %}{% if start+12<other %}<a href="{{ url(base,pick=pick,find=find,start=start+12) }}">下一页</a>{% endif %}</div>
+    <hr style="border:0;border-top:1px solid var(--ns-line);margin:18px 0">
+    <label class="field" for="level">本次确认深度</label>
+    <select name="level" id="level" required><option value="">请选择</option>{% for n in range(q.target+1) %}<option value="{{ n }}">L{{ n }} · {{ levels[n] }}{{ '（撤销当前确认）' if n==0 }}</option>{% endfor %}</select>
+    <label class="field" style="margin-top:15px" for="note">判断、依据与尚未解决的问题</label>
+    <textarea id="note" name="note" maxlength="3000" rows="5" required placeholder="例如，公告说明了签署单位，仍缺少各部门的职责依据。"></textarea>
+    <p class="quiet">L1 以上需选 1 至 20 页。每次保存以本次选择为准，保留历史。L0 清除当前确认。</p>
+    <button class="primary" type="submit" style="margin-top:12px">保存核对记录</button>
+   </form>
+  </div>
+  <aside>
+   <div class="ns-panel ns-pad"><h2>核对历史 · {{ history|length }}</h2>
+   {% for h in history %}
+    <details class="history" {{ 'open' if loop.first }}>
+     <summary>L{{ h.level }}　{{ h.created|local_ts('Asia/Shanghai',true) }}</summary>
+     <small>{{ h.title }}</small><p class="answer">{{ h.note }}</p>
+     {% for ref in h.refs %}<p><a href="/wiki/version/{{ ref.version }}">#{{ ref.version }}　{{ ref.path }}</a>
+     </p>{% endfor %}
+    </details>
+   {% else %}<small>尚未确认。已有的登记深度仍保留在研究调度。</small>{% endfor %}
+   </div>
+   {% for r in info.refs if not r.valid %}<div class="ns-alert">{{ r.path }}<p>原依据 <a href="/wiki/version/{{ r.version }}">#{{ r.version }}</a>　{% if r.current %}<a href="/wiki/version/{{ r.current }}">当前 #{{ r.current }}</a>{% else %}当前版本不可用{% endif %}</p></div>{% endfor %}
+   <div class="ns-panel ns-pad"><h2>确认范围</h2><p class="quiet">记录按整页版本核对。页面的来源、关系或正文更新后，需要再次判断。核对说明不会改写 Wiki 正文。</p></div>
+  </aside>
+ </div>
+</section>
+<script>
+(()=>{
+ const form=document.querySelector('#assess');
+ const filter=document.querySelector('.ns-search'), status=document.querySelector('#ref-status');
+ // Keep the draft in this tab only. Never transfer an old selection to a newer file revision.
+ const list=form.querySelector('.choices'), pager=form.querySelector('.ns-links');
+ let latest=0;
+ async function find(url){
+  const seq=++latest;
+  status.textContent='查找中…';
+  try{
+   const res=await fetch(url,{cache:'no-store'});
+   if(!res.ok)throw Error();
+   const doc=new DOMParser().parseFromString(await res.text(),'text/html');
+   if(seq!==latest)return;
+   const update=doc.querySelector('#assess');
+   if(update.elements.version.value!==form.elements.version.value){
+    status.textContent='问题已有更新。请先复制当前判断，再刷新核对。';return
+   }
+   const previous=new Map([...list.querySelectorAll('input')].map(e=>[e.value,e]));
+   const keep=[...previous.values()].filter(e=>e.checked).map(e=>e.closest('.choice'));
+   const choices=[];
+   for(const node of update.querySelectorAll('.choice')){
+    const field=node.querySelector('input'), old=previous.get(field.value);
+    if(old?.checked)continue;
+    if(old)field.checked=false;
+    choices.push(node);
+   }
+   list.replaceChildren(...keep,...choices);
+   pager.replaceChildren(...doc.querySelector('#assess .ns-links').childNodes);
+   filter.replaceChildren(...doc.querySelector('.ns-search').childNodes);
+   status.textContent='保留已选 '+keep.length+' 页，当前另有 '+choices.length+' 页可选。';
+  }catch{if(seq===latest)status.textContent='资料查询失败，已保留草稿，请重试。'}
+ }
+ filter.onsubmit=e=>{
+  e.preventDefault();const url=new URL(filter.action);
+  url.search=new URLSearchParams(new FormData(filter));find(url)
+ };
+ for(const node of [filter,pager])node.onclick=e=>{
+  const link=e.target.closest('a');if(!link||e.ctrlKey||e.metaKey||e.shiftKey)return;
+  e.preventDefault();find(link.href)
+ };
+
+ form.onsubmit=()=>{
+  const n=form.querySelectorAll('input[name=refs]:checked').length;
+  if(+form.elements.level.value>0&&(n===0||n>20)){alert('请选择 1 至 20 个当前版本。');return false}
+ };
+})();
+</script>
+{% endblock %}

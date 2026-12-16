@@ -168,6 +168,40 @@ def schedule_demo(root):
     return app
 
 
+def atlas_demo(root):
+    """Simulated records only, isolated from the user's knowledge base."""
+    from news2douyin.server import wiki_framework as fw
+    app=research_demo(root)
+    core=app.state.wiki_core
+    def add(name,body,source,position,relations=()):
+        core.manual(name,body,'',dict(sources=[dict(name=source,position=position,url='')],
+            relations=[dict(kind=k,target=t,note=n) for k,t,n in relations]))
+        return core.head(name)
+    doc=add('甲国/贸易通告.md','# 进口关税调整通告\n\n> 教学案例 · 甲国及相关机构均为虚构。\n\n'
+        '## 哪一天开始执行？\n\n甲国贸易署在 3 月 1 日公布了新的进口关税安排。4 月 1 日起，本通告仅适用于表中由乙国直接出口至甲国、原产地为乙国的冷藏水果。\n\n'
+        '## 涉及哪些商品？\n\n| 商品 | 公告前 | 公告后 |\n| --- | ---: | ---: |\n| 鲜樱桃 | 8% | 5% |\n| 蓝莓 | 6% | 6% |\n\n'
+        '## 从公告到港口\n\n[[港口申报办法]]要求进口商提交原产地文件。海关按申报日执行新税率。'
+        '通告没有列明税率的最终决定机构，需核对 [[税则授权书]]。\n\n'
+        '出口商还要看船期。参见 [冷链运输](../物流/冷链海运.md)。',
+        '甲国贸易通告（模拟）','第 2 页 · 生效条款',[('发布机构','甲国贸易署','负责公布生效日期')])
+    agency=add('甲国/甲国贸易署.md','# 甲国贸易署\n\n甲国经济部门包含贸易署，负责发布进出口政策通知。详见 [[进口关税调整通告]]。','机构名录（模拟）','第 5 行')
+    port=add('甲国/港口申报办法.md','# 港口申报办法\n\n甲国海关审核商品申报和原产地证书，按申报日执行 [[进口关税调整通告]]。','通关公告（模拟）','第 1 页')
+    slots=[s[0] for template in fw.TEMPLATES.values() for s in template]
+    fw.apply_templates(core,'甲国、乙国',slots,3,3)
+    fw.apply_templates(core,'智利、巴西、印度',[s[0] for s in fw.TEMPLATES['贸易政策']],2,3)
+    fw.apply_templates(core,'丙国',[s[0] for s in fw.TEMPLATES['政府机构']],2,3)
+    demo={q['code']:q for q in fw.questions(core,core.research_index.read()) if q['subject']=='甲国'}
+    def check(code,level,note,*documents):
+        q=demo[code]
+        fw.record(core,q['id'],q['version'],level,note,[d.id for d in documents])
+    check('trade-doc',1,'通告公布于 3 月 1 日，4 月 1 日起生效。',doc)
+    check('trade-scope',1,'适用于乙国原产、由乙国直接出口至甲国的鲜樱桃和蓝莓。鲜樱桃降税，蓝莓税率不变。',doc,port)
+    check('trade-roles',1,'已知由贸易署发布、海关征收，决定权待核对。',doc)
+    check('gov-agencies',1,'名录确认由贸易署公布通知。',agency)
+    core.manual(agency.path,agency.body+'\n\n机构名录新增一栏，注明主管经济的上级部门。',agency.digest)
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -176,7 +210,13 @@ if __name__ == '__main__':
     parser.add_argument('--agent-demo',action='store_true',help='临时目录实跑 Agent，示例数据均为模拟')
     parser.add_argument('--research-demo',action='store_true',help='临时目录试用关联研究和引用导出，全部数据为模拟')
     parser.add_argument('--schedule-demo',action='store_true',help='临时目录试排研究问题，所有数据为虚构示例')
+    parser.add_argument('--atlas-demo',action='store_true',help='临时目录试用阅读器与知识体系，示例为虚构案例')
     args = parser.parse_args()
+    if args.atlas_demo:
+        with TemporaryDirectory(prefix='n2d-atlas-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/atlas' % args.port)
+            uvicorn.run(atlas_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.schedule_demo:
         with TemporaryDirectory(prefix='n2d-schedule-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/schedule' % args.port)

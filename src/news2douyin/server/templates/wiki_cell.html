@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}{{ subject }} · {{ domain }} · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_atlas_style.html' %}
+<section class="ns ka">
+ <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a>
+ <div class="ns-links"><a href="{{ url('/wiki/reader',subject=subject,domain=domain) }}">阅读相关资料</a>
+ <a href="{{ url('/wiki/schedule',subject=subject,domain=domain) }}">查看调度</a></div></div>
+ <div class="ns-line ns-bar">
+  <div><h1>{{ subject }} · {{ domain }}</h1><small>已达标 {{ stats.met }} / {{ stats.count }}　·　需复核 {{ stats.stale }}　·　确认进度 {{ stats.pct }}%</small></div>
+  <div class="ns-links">{% if domain in templates %}<a class="ns-btn" href="{{ url('/wiki/atlas/templates',subject=subject,domain=domain) }}">补充模板问题</a>{% endif %}
+  <a class="ns-btn primary" href="{{ url('/wiki/schedule',subject=subject,domain=domain,create=1) }}#editor">＋ 本地问题</a></div>
+ </div>
+ <p class="quiet">优先列出需复核和深度缺口较大的问题。资料命中只提供线索，确认后才计入进度。</p>
+ <div class="ns-panel">
+ {% for r in records %}
+ <article class="record" id="q{{ r.id }}">
+   <div class="ns-line"><div><span class="pill {{ r.coverage }}">{{ status_labels[r.coverage] }}</span>　<small>{{ states[r.state] }}　·　{{ '模板问题' if r.code else '本地问题' }}</small></div>
+    <small>确认 L{{ r.confirmed }}　/　目标 L{{ r.target }} {{ levels[r.target] }}　·　差 {{ r.gap }} 级</small></div>
+   <h2 style="margin:10px 0"><a class="qtitle" href="/wiki/atlas/question/{{ r.id }}">{{ r.title }}</a></h2>
+   {% if r.conclusion %}<div class="note"><small>{{ '以往记录，需重新核对' if r.coverage=='stale' else '最近核对' }}</small><p class="answer">{{ r.conclusion }}</p></div>{% endif %}
+   <div class="ns-links"><small>匹配 {{ r.matched }} 页</small>
+   {% for e in r.examples %}<a href="{{ url('/wiki/reader',path=e.path,question=r.id) }}">{{ e.title }}</a>{% endfor %}</div>
+   <div class="ns-links" style="margin-top:12px">
+    <a class="ns-btn" href="/wiki/atlas/question/{{ r.id }}">{{ '重新核对' if r.coverage=='stale' else '核对依据与深度' }}</a>
+    <a href="/wiki/schedule?locate={{ r.id }}#q{{ r.id }}">查看试排</a>
+    <a href="/wiki/schedule?edit={{ r.id }}#editor">编辑问题</a>
+   </div>
+ </article>
+ {% else %}<div class="ns-empty">还未登记问题。可以选择模板或添加一个本地问题。</div>{% endfor %}
+ </div>
+</section>
+{% endblock %}
