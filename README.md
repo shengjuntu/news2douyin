@@ -1,4 +1,20 @@
-# News2Douyin 0.95.0 · Wiki 目录导入
+# News2Douyin 0.97.0 · 研究调度与导入撤回
+
+「知识库 → 研究调度」登记问题、用已同步 Wiki 资料试排，按对象和领域筛选、追踪新匹配版本。可在收件箱预览整批撤回并重新导入。试排不派发模型任务。
+
+运行 `python tools/wiki_inbox_preview.py --schedule-demo`，打开 [研究调度](http://127.0.0.1:18087/wiki/schedule)。演示仅使用临时目录和虚构数据。升级前请成套备份数据库及数据目录。
+
+[升级与使用指南](docs/WIKI-SCHEDULE-0.97.md) · [版本任务表](docs/News2Douyin-版本任务表.md) · [验证记录](docs/validation/0.97.0/README.md)
+
+## 0.96.0 · Wiki 关联研究
+
+在「知识库 → 关联研究」用国家、商品、机构或政策词搜索，选一页作中心，按方向和关系类型追踪一到两层。点摘录行号回查历史版本。网页可以导出 Markdown 和 JSON，MCP 新增 wiki_context 和 wiki_graph。
+
+运行 `python tools/wiki_inbox_preview.py --research-demo`，打开 [关联研究](http://127.0.0.1:18087/wiki/explore)。示例仅用临时目录和模拟资料。升级保持现有目录与数据库，不增加表，也不修改已提交任务的格式。
+
+[使用指南](docs/WIKI-EXPLORE.md) · [验证记录](docs/validation/0.96.0/README.md) · [MCP 连接](docs/WIKI-MCP.md)
+
+## Wiki 目录导入
 
 将一批资料放进共享数据目录的 wiki-inbox，在「知识库 → Wiki 收件箱」点「开始导入」。新增独立命令 news2douyin-wiki-agent，支持本地规则、外部 Agent 整理和可选模型端点。服务记录草稿、分歧、出处和人工决定。已有任务不会因升级自动开始执行。
 

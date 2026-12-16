@@ -195,7 +195,7 @@ def job(core,job_id,offset,limit):
         method='MCP'
         state='review'
     if states:
-        state='review' if any(s in wk.ACTIVE for s in states) else 'closed'
+        state='withdrawn' if 'withdrawn' in states else ('review' if any(s in wk.ACTIVE for s in states) else 'closed')
     return dict(job_id=job_id,via=method,state=state,counts={s:states.count(s) for s in sorted(set(states))},
                 href='/wiki/review?job='+job_id,**text_slice(report,offset,limit))
 

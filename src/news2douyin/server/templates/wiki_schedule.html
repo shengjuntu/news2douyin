@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% block title %}研究调度 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<style>
+.schedule{--lane:#62dace;--sub:#a7b6cb;--line:#2e394b}
+.schedule .qbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.schedule h1+small{display:block;margin-top:3px}
+.schedule .budget{background:linear-gradient(112deg,#192833,#161e2c 60%);padding:20px 24px}
+.schedule .budget strong{font-size:26px;font-variant-numeric:tabular-nums}
+.schedule .budget input{width:88px;padding:5px 8px}
+.schedule .lanes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:22px;margin-top:16px}
+.schedule .lanes b{font-weight:500;font-size:13px}
+.schedule .lanes span{display:flex;align-items:center;justify-content:space-between;font-variant-numeric:tabular-nums}
+.schedule .track{height:5px;border-radius:4px;background:#344455;margin:7px 0}
+.schedule .track i{display:block;border-radius:4px;height:100%;background:var(--lane)}
+.schedule .lane{color:var(--lane);white-space:nowrap;font-size:13px}
+.schedule [data-lane=event]{--lane:#8dbbff}
+.schedule [data-lane=gap]{--lane:#ccb2ff}
+.schedule [data-lane=refresh]{--lane:#ffc47a}
+.schedule [data-lane=explore]{--lane:#f399b0}
+.schedule .tabs{gap:4px 10px;margin:10px 0 12px}
+.schedule .scope select{max-width:100%;font-size:13px;background:#141c28;border-color:#344256;padding:8px 10px}
+.schedule .tabs a{color:var(--sub);padding:6px 11px;border-radius:7px;font-size:13px}
+.schedule .tabs .on{background:#203c41;color:#93ece3}
+.schedule #editor{scroll-margin:100px}
+.schedule summary{cursor:pointer;color:var(--ns-accent)}
+.schedule #editor>summary{display:flex;align-items:center;font-size:14px;font-weight:600;list-style:none;padding:13px 20px}
+.schedule #editor[open]>summary{border-bottom:1px solid var(--line)}
+.schedule #editor:not([open])>summary:hover{background:#1b2939}
+.schedule #editor label{display:block;color:#cedaea;font-size:13px;margin:0}
+.schedule #editor :is(select,input){display:block;font:inherit;width:100%;min-width:0;margin-top:5px;padding:9px 10px;line-height:1.55;border:1px solid #36475f;background:#101823}
+.schedule .fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
+.schedule .full{grid-column:1/-1}
+.schedule .double{grid-column:span 2}
+.schedule .scores{display:flex;flex-wrap:wrap;gap:6px 16px;color:#c5d1e4;font-size:13px}
+.schedule .list{margin:0 0 12px}
+.schedule .task{padding:18px 21px;scroll-margin-top:100px;display:grid;grid-template-columns:32px minmax(0,1fr) max-content;gap:0 14px;border-bottom:1px solid var(--line)}
+.schedule .task:last-child{border:0}
+.schedule .task:target{background:#192838;box-shadow:inset 3px 0 #83d9cd}
+.schedule .rank{display:grid;place-items:center;align-self:start;background:#202d3f;border-radius:8px;font-size:15px;font-variant-numeric:tabular-nums;height:32px;color:#929db2}
+.schedule .chosen{color:#8cebe1;background:#173334}
+.schedule .question{overflow-wrap:anywhere;min-width:0}
+.schedule .question h2{color:#eff5ff;font-size:16px;margin:3px 0 5px}
+.schedule .right{font-variant-numeric:tabular-nums;text-align:right}
+.schedule .right strong{font-size:17px}
+.schedule .right small{display:block;color:#a6b6cd}
+.schedule .detail{grid-column:2/-1;margin-top:8px;font-size:13px;min-width:0;overflow-wrap:anywhere}
+.schedule .detail[open] summary{margin-bottom:10px}
+.schedule .detail .qbar{margin-top:12px}
+.schedule .detail button{min-height:31px;font-size:13px;padding:4px 10px}
+.schedule .detail .item{display:block;width:fit-content;margin:6px 0}
+.schedule .quiet{color:var(--sub)}
+.schedule .highlight{color:#ffd39d}
+@media(max-width:850px){
+.schedule .lanes{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 24px}
+.schedule .fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+.schedule .budget,.schedule .task{padding:15px}
+.schedule .task{grid-template-columns:minmax(0,1fr) auto;gap:6px}
+.schedule .rank{display:none}.schedule .detail{grid-column:1/-1}
+.schedule .tabs{gap:5px}.schedule .tabs a{padding:6px}
+}
+</style>
+{% set budget=plan.budget %}
+{% macro link(t='all',i=0) %}/wiki/schedule?budget={{ budget }}&amp;tab={{ t }}&amp;start={{ i }}&amp;subject={{ subject|urlencode }}&amp;domain={{ domain|urlencode }}{% endmacro %}
+<section class="ns schedule">
+ <div class="ns-line ns-bar">
+  <div><h1>研究调度</h1><small>本地试排　·　只读取已同步的 {{ plan.stats.pages }} 页 Wiki，不调用模型或外部服务</small></div>
+  <div class="ns-links"><a href="/wiki/explore">关联研究</a><a class="ns-btn" href="/api/wiki/schedule?budget={{ budget }}">导出全部 JSON ↓</a></div>
+ </div>
+ {% if plan.stats.skipped or plan.stats.waiting %}<p class="ns-alert">另有 {{ plan.stats.waiting }} 页待同步，{{ plan.stats.skipped }} 项不可读，本次未采用。<a href="/wiki">检查目录</a></p>{% endif %}
+ <div class="ns-panel budget">
+  <div class="ns-line">
+    <div><strong>{{ plan.selected }}</strong> 项建议开展　<span class="quiet">预计使用 {{ plan.used }} / {{ budget }} 点</span></div>
+    <form class="qbar" method="get" action="/wiki/schedule">
+     <input type="hidden" name="subject" value="{{ subject }}"><input type="hidden" name="domain" value="{{ domain }}"><label for="points">本轮预算</label><input id="points" name="budget" type="number" min="1" max="10000" value="{{ budget }}" required>
+     <button>重新试排</button>
+    </form>
+  </div>
+  <div class="lanes">
+   {% for l in plan.usage %}
+   <div data-lane="{{ l.lane }}">
+    <span><b>{{ l.title }}</b><small>{{ l.weight }}%</small></span>
+    <div class="track"><i style="width:{{ [100,100*l.used/([l.quota,1]|max)]|min }}%"></i></div>
+    <small>用 {{ l.used }} / 配 {{ l.quota }} 点{% if l.used>l.quota %}　借 {{ l.used-l.quota }}{% endif %}</small>
+   </div>
+   {% endfor %}
+  </div>
+ </div>
+ <details id="editor" class="ns-panel" {% if opened %}open{% endif %}>
+  <summary>{{ '编辑研究问题' if form.id else '＋ 登记研究问题' }}</summary>
+  <form method="post" class="ns-pad fields" action="/wiki/schedule/save">
+   {% if warning %}<div class="full ns-alert" role="alert">{{ warning }}</div>{% endif %}
+   <input type="hidden" name="budget" value="{{ budget }}"><input type="hidden" name="key" value="{{ form.id }}"><input type="hidden" name="version" value="{{ form.version }}">
+   <label class="double">国家或研究对象<input name="subject" required maxlength="80" placeholder="如 智利" value="{{ form.subject }}"></label>
+   <label class="double">领域<input name="domain" required maxlength="80" placeholder="如 农产品出口" value="{{ form.domain }}"></label>
+   <label class="double">队列<select name="lane">{% for k,v in lanes.items() %}<option value="{{ k }}" {{ 'selected' if k==form.lane }}>{{ v }}</option>{% endfor %}</select></label>
+   <label class="full">希望查清什么<input name="title" required maxlength="300" value="{{ form.title }}" placeholder="例如，出口商怎样安排春节前的海运船期？"></label>
+   <label class="full">匹配词　<small>同页同时出现用空格，任选一组用逗号。只按这里的词检索。</small><input name="keywords" required maxlength="240" placeholder="智利 车厘子,冷链 船期" value="{{ form.keywords }}"></label>
+   {% for k,v,lo,hi in [('priority','战略优先级',1,5),('cost','预计成本点',1,100),('level','当前深度',0,4),('target','目标深度',1,4),('urgency','外部变化',0,5),('reuse','复用价值',0,5)] %}
+    <label>{{ v }} · {{ lo }}–{{ hi }}<input type="number" name="{{ k }}" min="{{ lo }}" max="{{ hi }}" value="{{ form[k] }}" required></label>
+   {% endfor %}
+   <small class="full">深度从 0 到 4 依次表示未研究、基础事实、结构关系、运作机制、分析判断。分数越高越优先。成本点由你估计，只用于试排。</small>
+   <div class="full ns-links"><button class="primary">{{ '保存修改' if form.id else '加入候选' }}</button><a href="{{ link() }}">取消</a></div>
+  </form>
+ </details>
+ {% if plan.count %}
+ <form class="qbar scope" action="/wiki/schedule" method="get">
+  <input type="hidden" name="budget" value="{{ budget }}"><input type="hidden" name="tab" value="{{ tab }}">
+  <select name="subject" aria-label="按研究对象筛选"><option value="">全部对象</option>{% for s in subjects %}<option {{ 'selected' if subject==s }}>{{ s }}</option>{% endfor %}</select>
+  <select name="domain" aria-label="按领域筛选"><option value="">全部领域</option>{% for s in domains %}<option {{ 'selected' if domain==s }}>{{ s }}</option>{% endfor %}</select>
+  <button>筛选</button>
+  {% if subject or domain %}<a href="/wiki/schedule?budget={{ budget }}">清除</a> <small>上方预算与排名仍按全部问题计算</small>{% endif %}
+ </form>
+ {% endif %}
+ <div class="qbar tabs">
+  {% for k,v in [('all','全部'),('selected','建议开展'),('woken','新资料唤醒'),('deferred','预算暂缓'),('waiting','等待资料'),('paused','已暂停'),('done','已完成')] %}
+  <a class="{{ 'on' if tab==k }}" href="{{ link(k) }}">{{ v }} {{ counts[k] }}</a>
+  {% endfor %}
+ </div>
+ <div class="ns-panel list">
+  {% for r in records %}
+  <article class="task" id="q{{ r.id }}" data-lane="{{ r.lane }}">
+   <span class="rank {{ 'chosen' if r.order }}">{{ r.order or '·' }}</span>
+   <div class="question">
+    <small><span class="lane">{{ lanes[r.lane] }}</span>　{{ r.subject }} / {{ r.domain }}　L{{ r.level }} → L{{ r.target }}</small>
+    <h2>{{ r.title }}</h2>
+    <small>{% if r.woken %}<span class="highlight">新资料唤醒 · {{ r.new_count }} 页　</span>{% endif %}匹配 {{ r.matched }} 页　·　{{ r.next_step if r.eligible else labels[r.status] }}　·　{{ r.reason }}</small>
+   </div>
+   <div class="right"><strong>{{ '%g'|format(r.score) }}</strong> 分<small>{{ r.cost }} 点</small><small>{{ labels[r.status] }}</small></div>
+   <details class="detail">
+    <summary>查看依据与操作</summary>
+    <div class="scores">{% for label,value in r.factors.items() %}<span>{{ label }} +{{ '%g'|format(value) }}</span>{% endfor %}</div>
+    <p class="quiet">匹配词　{{ r.keywords }}　·　{{ '新匹配' if r.woken else '匹配' }}版本，最多显示 5 页。命中仅供核对。</p>
+    {% for e in r.evidence %}<a class="item" href="{{ e.version_href }}">#{{ e.version }}　{{ e.title }}　<small>{{ e.path }}</small></a>{% endfor %}
+    <form class="qbar" method="post" action="/wiki/schedule/{{ r.id }}/state">
+     <input type="hidden" name="budget" value="{{ budget }}"><input type="hidden" name="version" value="{{ r.version }}"><input type="hidden" name="material_key" value="{{ r.material_key }}">
+     <a href="{{ link() }}&amp;edit={{ r.id }}#editor">编辑问题</a>
+     <a href="/wiki/explore?q={{ r.keywords[:200]|urlencode }}">关联检索</a>
+     {% if r.state!='active' %}<button name="state" value="active">恢复候选</button>{% endif %}
+     {% if r.eligible %}<button name="state" value="waiting">{{ '继续等待' if r.woken else '等待新资料' }}</button>{% endif %}
+     {% if r.state not in ('paused','done') %}<button name="state" value="paused">暂停</button>{% endif %}
+     {% if r.state!='done' %}<button name="state" value="done">标为完成</button>{% endif %}
+    </form>
+   </details>
+  </article>
+  {% else %}<div class="ns-empty">
+   {% if plan.count %}这个分组暂时没有问题。<a href="{{ link() }}">查看全部 →</a>
+   {% else %}<h2>先登记一个想长期追踪的问题</h2>填入研究对象、领域和匹配词，试排会列出可以核对的 Wiki 版本。缺少资料时，可以让问题等待新资料。{% endif %}
+  </div>{% endfor %}
+ </div>
+ <div class="ns-line"><small>共 {{ total }} 项　·　预算先按比例分配，再共用余量。试排不派发任务。</small>
+ <div class="ns-links">{% if start %}<a href="{{ link(tab,[0,start-25]|max) }}">上一页</a>{% endif %}{% if start+25<total %}<a href="{{ link(tab,start+25) }}">下一页 →</a>{% endif %}</div></div>
+</section>
+{% endblock %}

@@ -1,0 +1,102 @@
+{% extends 'base.html' %}
+{% import 'wiki_bits.html' as bits %}
+{% block title %}关联研究 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_explore_style.html' %}
+{% set net=model.graph %}{% set pack=model.context %}
+{% macro go(p,offset=0) -%}/wiki/explore?q={{ query|urlencode }}&amp;path={{ p|urlencode }}&amp;hops={{ hops }}&amp;direction={{ direction }}&amp;kind={{ kind|urlencode }}&amp;start={{ offset }}{%- endmacro %}
+<section class="ns wx">
+ <div class="ns-line ns-bar">
+  <div class="wx-title"><h1>关联研究</h1><small>已同步 {{ stats.pages }} 页　·　{{ stats.edges }} 条关系</small></div>
+  <div class="ns-links"><a href="/wiki">全部页面</a><a href="/wiki/schedule{% if query %}?seed={{ query|urlencode }}#editor{% endif %}">{{ "登记研究问题" if query else "研究调度" }}</a><a class="ns-btn" href="/wiki/inbox">Wiki 收件箱</a></div>
+ </div>
+ <form class="wx-search" action="/wiki/explore" role="search">
+  <input type="search" aria-label="检索知识库" name="q" value="{{ query }}" maxlength="200" placeholder="输入国家、政策、商品或研究问题" autocomplete="off">
+  <button type="submit">检索</button>{% if query or path and not net %}<a href="/wiki/explore">清除</a>{% endif %}
+ </form>
+ {% if notice %}<p role="alert" class="ns-alert">{{ notice }} <a href="/wiki/explore">重新浏览</a></p>{% endif %}
+ {% if stats.waiting or stats.skipped %}<p class="ns-alert">{{ stats.waiting }} 页尚未同步，{{ stats.skipped }} 项不可读，已从本次检索中排除。<a href="/wiki">返回知识库检查同步</a></p>{% endif %}
+ {% if not stats.pages %}
+ <div class="ns-panel ns-empty"><h2>还没有可研究的页面</h2><p>从 <a href="/wiki/inbox">收件箱导入资料</a>，或<a href="/wiki/edit">创建页面</a>。用双括号链接页面，也可以在编辑页登记关系与出处。</p></div>
+ {% elif not net and not total and not notice %}
+ <div class="ns-panel ns-empty"><h2>没有找到匹配的资料</h2><p>试着分开输入主体和商品，例如“智利 车厘子”。 <a href="/wiki/explore">浏览已有关系</a></p></div>
+ {% else %}
+ <div class="wx-layout">
+  <div class="wx-left">
+   <div class="ns-line wx-label"><h2>{{ '匹配页面' if query else '按关联数量浏览' }}</h2><small>{{ total }} 页</small></div>
+   <div class="wx-results">
+    {% for p in results %}
+    <a class="wx-hit" href="{{ go(p.path,start) }}" {% if p.path==path %}aria-current="true"{% endif %}>
+     <span>{{ p.title }}</span><small>{{ p.degree }} 条关系　·　{{ p.source_count }} 条出处</small>
+     <small class="wx-path">{{ p.path }}</small>
+    </a>
+    {% else %}<p class="quiet">没有匹配页。</p>{% endfor %}
+   </div>
+   {% if total>12 %}<div class="ns-line wx-pager">{% if start %}<a href="{{ go(path,[0,start-12]|max) }}">上一页</a>{% endif %}<small>{{ start//12+1 }} / {{ (total+11)//12 }}</small>{% if start+12<total %}<a href="{{ go(path,start+12) }}">下一页</a>{% endif %}</div>{% endif %}
+  </div>
+  {% if net %}
+  <section id="wx-board" class="wx-board">
+   <div class="ns-line wx-head">
+    <h2><a href="{{ net.nodes[0].href }}">{{ net.nodes[0].title }} ↗</a></h2>
+    <form action="/wiki/explore" class="wx-filter">
+     <input type="hidden" name="q" value="{{ query }}"><input type="hidden" name="path" value="{{ path }}">
+     <input type="hidden" name="start" value="{{ start }}">
+     <select name="hops" aria-label="展开层数">{% for n in (1,2) %}<option value="{{ n }}" {% if n==hops %}selected{% endif %}>{{ n }} 层</option>{% endfor %}</select>
+     <select name="direction" aria-label="关系方向">{% for val,label in [('both','双向'),('in','指向本页'),('out','本页指向')] %}<option value="{{ val }}" {% if val==direction %}selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+     <select name="kind" aria-label="关系类型"><option value="">全部关系</option>{% for k in kinds %}<option value="{{ k }}" {% if k==kind %}selected{% endif %}>{{ k }}</option>{% endfor %}</select>
+     <button type="submit">应用</button>
+    </form>
+   </div>
+   <div class="wx-stage" id="wx-stage">
+     <div class="wx-legend"><span>登记关系</span><span>正文引用</span></div>
+     <div id="wx-view"><svg id="wx-net" role="group" aria-label="页面关系图，点击页面更换中心"></svg></div>
+     <div class="wx-controls">
+      <button id="wx-out" aria-label="缩小">−</button><button id="wx-in" aria-label="放大">＋</button>
+      <button id="wx-fit">适应</button><button id="wx-full">全屏</button>
+     </div>
+   </div>
+   <div class="ns-line wx-caption"><small>{{ net.nodes|length }} 页 · {{ net.edges|length }} 条关系</small><small>{{ '点选节点切换中心　拖动平移' if net.nodes|length>1 else '当前范围没有其他关联页' }}</small></div>
+   {% if net.omitted_neighbors or net.omitted_edges %}<p class="wx-warn">还有 {{ net.omitted_neighbors }} 个相邻页面和 {{ net.omitted_edges }} 条额外关系未展示。可缩小范围或更换中心。</p>{% endif %}
+   <details class="wx-rel" {% if net.edges and net.edges|length>=net.nodes|length %}open{% endif %}>
+    <summary>关系明细 · {{ net.edges|length }}</summary>
+    {% for e in net.edges %}
+    <div><a href="{{ go(e.origin) }}">{{ e.origin }}</a>　<span>{{ e.kind }} →</span>　<a href="{{ go(e.resolved) }}">{{ e.resolved }}</a>
+     <small>{{ '正文引用' if e.via=='link' else '登记关系' }}{% if e.note %}　·　{{ e.note }}{% endif %}</small></div>
+    {% else %}<small>可在<a href="/wiki/edit?path={{ path|urlencode }}">编辑页面</a>时添加关系。</small>{% endfor %}
+   </details>
+   {% if net.issue_count %}<details class="wx-rel wx-problems">
+    <summary>待核对的链接 · {{ net.issue_count }}</summary>
+    {% for e in net.issues %}<div>{{ '重名' if e.match_count else '未找到已同步页' }}　<b>{{ e.target }}</b>　<small>{{ e.kind }} · <a href="/wiki/edit?path={{ e.origin|urlencode }}">修改 {{ e.origin }}</a></small>
+     {% for target in e.candidates %}<a href="/wiki/page?path={{ target|urlencode }}">{{ target }}</a>　{% endfor %}
+     {% if e.match_count>8 %}<small>显示前 8 个候选。</small>{% endif %}</div>{% endfor %}
+    {% if net.issue_count>25 %}<small>仅显示前 25 项。</small>{% endif %}
+   </details>{% endif %}
+  </section>
+  {% endif %}
+ </div>
+ {% if net %}
+ <section class="wx-pack">
+  <div class="ns-line">
+    <div><h2>研究摘录 · {{ pack['items']|length }}</h2><small>每页一段原文，出处按页面登记。关联页只提供背景。</small></div>
+    <div class="ns-links"><span id="wx-msg" role="status"></span><button id="wx-copy">复制摘录</button><button id="wx-md">导出 Markdown</button><button id="wx-json">导出 JSON</button></div>
+  </div>
+  <div class="wx-cards">
+  {% for item in pack['items'] %}
+   <article>
+    <div class="ns-line"><small><b>{{ item.ref }}</b>　{{ {'center':'中心页','linked':'关联背景','match':'检索匹配'}[item.role] }}</small><a class="wx-cite" href="{{ item.quote_href }}">版本 {{ item.version }} · 第 {{ item.quote.line }}{% if item.quote.end_line!=item.quote.line %}–{{ item.quote.end_line }}{% endif %} 行 ↗</a></div>
+    <h3><a href="{{ item.href }}">{{ item.title }}</a></h3>
+    {% if item.matched %}<small>{{ item.matched|join('、') }}命中　{{ item.matched_terms|join(' · ') }}{% if '正文' not in item.matched %}，下方展示开头{% endif %}</small>{% endif %}
+    <div class="wx-quote">{{ item.quote.text }}</div>
+    {% if item.trace %}<div class="wx-trace">{% for edge in item.trace %}<small>{{ edge.origin }}　{{ edge.kind }} → {{ edge.target }}</small>{% endfor %}</div>{% endif %}
+    <details><summary>页面出处 · {{ item.source_count }}</summary>{{ bits.evidence(item) }}{% if item.source_count>4 %}<a href="{{ item.version_href }}">查看全部出处 →</a>{% endif %}</details>
+   </article>
+  {% endfor %}
+  </div>
+ </section>
+ <script type="application/json" id="wx-data">{{ model|tojson }}</script>
+ {% include 'wiki_explore_script.html' %}
+ {% endif %}
+ {% endif %}
+</section>
+{% endblock %}

@@ -21,8 +21,10 @@ SECTIONS = {
     ),
     'wiki': (
         ('Wiki 页面', '/wiki', 'wiki_home wiki_read wiki_edit wiki_version'),
+        ('关联研究', '/wiki/explore', 'wiki_explore'),
+        ('研究调度', '/wiki/schedule', 'wiki_schedule'),
         ('Wiki 收件箱', '/wiki/inbox', 'wiki_inbox'),
-        ('合并与裁决', '/wiki/review', 'wiki_queue wiki_decision'),
+        ('合并与裁决', '/wiki/review', 'wiki_queue wiki_decision wiki_withdraw'),
         ('连接 Agent', '/wiki/agent', 'wiki_agent'),
         ('国家与地区', '/country-reference.html', 'country-reference'),
     ),

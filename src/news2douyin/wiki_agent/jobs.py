@@ -178,6 +178,9 @@ class Job:
                 outcome = read(old.folder/'decisions.json')
                 if outcome['job_id']!=prior or not outcome['complete']:
                     raise ValueError('上次任务的裁决尚未完成。')
+                if outcome.get('withdrawal'):
+                    prior = old.task['previous']
+                    continue
                 for row in outcome['changes']:
                     decisions[row['path']] = {k:row[k] for k in ('path','state','reason','decision')}
             elif exists(old.folder/'resolved.md'):

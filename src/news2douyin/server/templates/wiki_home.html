@@ -5,7 +5,7 @@
 <section class="ns">
   <div class="ns-line ns-bar">
     <h1>知识库</h1>
-    <div class="ns-links"><a class="ns-btn" href="/wiki/inbox">Wiki 收件箱</a><a class="ns-btn primary" href="/wiki/edit">＋ 新建页面</a></div>
+    <div class="ns-links"><a class="ns-btn" href="/wiki/explore{% if q %}?q={{ q[:200]|urlencode }}{% endif %}">关联研究</a><a class="ns-btn" href="/wiki/schedule">研究调度</a><a class="ns-btn" href="/wiki/inbox">Wiki 收件箱</a><a class="ns-btn primary" href="/wiki/edit">＋ 新建页面</a></div>
   </div>
   {% if pending %}<p class="ns-alert"><a href="/wiki/review">{{ pending }} 项修改等待处理　→</a></p>{% endif %}
   <div class="ns-split">

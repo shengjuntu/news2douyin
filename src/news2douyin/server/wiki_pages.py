@@ -158,6 +158,10 @@ def catalog(root, *, stamps=False):
             try:
                 if stamps:
                     st=(Path(base)/f).lstat()
+                    if (not stat.S_ISREG(st.st_mode) or st.st_nlink!=1 or
+                            getattr(st,'st_file_attributes',0)&1024):
+                        skipped.append(name)
+                        continue
                     pages[name]=(st.st_mtime_ns,st.st_ctime_ns,st.st_ino,st.st_size)
                 else:
                     pages[name]=load(root,name)
@@ -277,7 +281,10 @@ def register(app,storage_root,render):
     from . import wiki_core as wk, wiki_review
     core=app.state.wiki_core=wk.Core(storage,getattr(app.state,'engine',None))
     wiki_review.register(app,core,render)
-    from . import wiki_mcp
+    from . import wiki_mcp, wiki_explore, wiki_withdraw, wiki_schedule
+    wiki_explore.register(app,core,render)
+    wiki_schedule.register(app,core,render)
+    wiki_withdraw.register(app,core,render)
     wiki_mcp.register(app,core)
 
     @app.get('/wiki/agent',include_in_schema=False)

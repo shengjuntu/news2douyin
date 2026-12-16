@@ -1,0 +1,173 @@
+<script>
+(()=>{
+ const by=id=>document.getElementById('wx-'+id), data=JSON.parse(by('data').textContent);
+ const {graph,context}=data, {nodes,edges}=graph, svg=by('net'), view=by('view');
+ const ns='http://www.w3.org/2000/svg';
+ function el(parent,tag,attrs={},text){
+   const item=document.createElementNS(ns,tag);
+   Object.entries(attrs).forEach(([k,v])=>item.setAttribute(k,v));
+   if(text!==undefined)item.textContent=text;
+   parent.append(item);return item;
+ }
+ function short(text,units){
+   let count=0,s='';
+   for (const c of text){count+=c.codePointAt(0)>255?2:1;if(count>units)return s+'…';s+=c}
+   return s;
+ }
+ function pageLink(path){
+   const u=new URL(location.href);u.searchParams.set('path',path);u.searchParams.delete('start');
+   return u.pathname+u.search;
+ }
+ function draw(){
+   svg.replaceChildren();
+   const defs=el(svg,'defs');
+   for(const [name,color] of [['link','#89a9f6'],['relation','#62d5c3']]){
+     const marker=el(defs,'marker',{id:'wx-'+name,viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6.5,markerHeight:6.5,orient:'auto-start-reverse'});
+     el(marker,'path',{d:'M0 0 L10 5 L0 10Z',fill:color});
+   }
+   const layer=el(svg,'g',{}), pos=new Map(), first=nodes.filter(n=>n.depth===1);
+   const compact=view.clientWidth<540;
+   let width,height;
+   if(compact){
+     width=342;height=nodes.length*84+4;
+     nodes.forEach((n,i)=>pos.set(n.path,{x:171+(n.depth?65:0),y:43+84*i,side:n.depth}));
+   }else{
+     const cols=new Map(), maxDepth=Math.max(...nodes.map(n=>n.depth));
+     const incoming=first.filter(n=>edges[n.edge].origin===n.path).length;
+     const split=first.length>1&&(incoming===0||incoming===first.length);
+     for(const n of nodes){
+       let side=0;
+       if(n.depth===1)side=split?(first.indexOf(n)%2?1:-1):(edges[n.edge].origin===n.path?-1:1);
+       else if(n.depth>1)side=pos.get(n.parent).side;
+       const col=side*n.depth;
+       if(!cols.has(col))cols.set(col,[]);
+       cols.get(col).push(n);pos.set(n.path,{side,col});
+     }
+     const step=maxDepth===2?292:315;
+     const left=Math.min(...cols.keys()),right=Math.max(...cols.keys());
+     width=(right-left)*step+184;
+     height=Math.max(150,Math.max(...Array.from(cols.values(),v=>v.length))*91);
+     for(const [col,items] of cols)items.forEach((n,i)=>Object.assign(pos.get(n.path),{
+       x:92+(col-left)*step,y:height/2+(i-(items.length-1)/2)*91}));
+   }
+   const half=compact?91:82;
+   const tree=new Set(nodes.slice(1).map(n=>n.edge));
+   // Keep secondary links behind the traversal tree. Exact labels remain in the list.
+   edges.forEach((e,i)=>{
+     if(tree.has(i))return;
+     const a=pos.get(e.origin),b=pos.get(e.resolved),side=a.x>width/2?1:-1;
+     const offset=22+8*(i%4);
+     let d;
+     if(a===b){
+       d='M'+(a.x-36)+' '+(a.y-33)+' c-15 -49 87 -49 72 0';
+     }else if(a.x===b.x||compact){
+       const rail=compact?width-5:a.x+side*(half+offset);
+       const ax=a.x+(compact?1:side)*half,bx=b.x+(compact?1:side)*(half+1);
+       d='M'+ax+' '+a.y+' C'+rail+' '+a.y+' '+rail+' '+b.y+' '+bx+' '+b.y;
+     }else{
+       const sign=b.x>a.x?1:-1;
+       const ay=a.y+16,by=b.y+16,mx=(a.x+b.x)/2;
+       d='M'+(a.x+sign*half)+' '+ay+' C'+mx+' '+(ay+offset)+' '+mx+' '+(by+offset)+' '+(b.x-sign*(half+2))+' '+by;
+     }
+     const curve=el(layer,'path',{d,fill:'none',opacity:.67,stroke:e.via==='link'?'#89a9f6':'#62d5c3','stroke-width':1.45,
+        'stroke-dasharray':e.via==='link'?'5 4':'none','marker-end':'url(#wx-'+e.via+')'});
+     el(curve,'title',{},e.origin+' → '+e.resolved+' · '+e.kind+' '+e.note);
+   });
+   for (const n of nodes.slice(1)){
+     const e=edges[n.edge],a=pos.get(n.parent),b=pos.get(n.path);
+     const forward=e.origin===n.parent,link=e.via==='link';
+     let line,cx,cy;
+     if(compact){
+       const rail=7+(n.depth-1)*14;
+       line='M'+(a.x-half)+' '+a.y+' H'+rail+' V'+b.y+' H'+(b.x-half-1);
+       cx=84;cy=b.y;
+     }else{
+       const sign=b.x>a.x?1:-1,from=a.x+sign*(half+2),to=b.x-sign*(half+2),gap=to-from;
+       line='M'+from+' '+a.y+' C'+(from+.38*gap)+' '+a.y+' '+(to-.52*gap)+' '+b.y+' '+to+' '+b.y;
+       cx=from+gap*.59;cy=a.y+(b.y-a.y)*.71;
+     }
+     const path=el(layer,'path',{d:line,fill:'none',stroke:link?'#84a4e7':'#4ebba9','stroke-width':1.7,
+       'stroke-dasharray':link?'5 4':'none',[forward?'marker-end':'marker-start']:'url(#wx-'+e.via+')'});
+     el(path,'title',{},e.origin+' → '+e.resolved+' · '+e.kind+' '+e.note);
+     const text=short(e.kind,compact?10:12);
+     const w=Math.min(compact?104:108,Array.from(text).length*14+16);
+     el(layer,'rect',{x:cx-w/2,y:cy-11,width:w,height:22,rx:5,fill:'#101b28'});
+     el(layer,'text',{x:cx,y:cy+4.5,'text-anchor':'middle',fill:link?'#b4caff':'#94ddcf','font-size':13.5},text);
+   }
+   for (const n of nodes){
+     const {x,y}=pos.get(n.path),focus=!n.depth;
+     const g=el(layer,'a',{href:focus?n.href:pageLink(n.path),'aria-label':(focus?'阅读页面 ':'以此页为中心 ')+n.title});
+     el(g,'title',{},n.title+' · '+n.path);
+     el(g,'rect',{x:x-half,y:y-32,width:half*2,height:64,rx:9,fill:focus?'#11453f':'#19283a',stroke:focus?'#5ad7bc':'#405773','stroke-width':focus?1.7:1.1});
+     el(g,'text',{x,y:y-3,'text-anchor':'middle',fill:focus?'#d9fff6':'#eef4ff','font-size':15,'font-weight':600},short(n.title,18));
+     el(g,'text',{x,y:y+18,'text-anchor':'middle',fill:focus?'#92dbcd':'#9fb5cf','font-size':12.5},
+       (focus?'中心页':short(n.path.includes('/')?n.path.split('/')[0]:'页面',11))+' · '+n.source_count+' 条出处');
+   }
+   state={layer,width,height,compact};fit(true);
+ }
+ let state,scale=1,tx=0,ty=0;
+ function transform(){state.layer.setAttribute('transform','translate('+tx+' '+ty+') scale('+scale+')')}
+ function fit(initial=false){
+   const w=view.clientWidth,h=view.clientHeight;
+   scale=Math.min(1.16,(w-12)/state.width,(h-80)/state.height);
+   if(initial)scale=Math.max(scale,state.compact ? .89 : .70);
+   tx=(w-state.width*scale)/2;
+   ty=initial&&state.compact&&state.height*scale>h-80?37:(h-state.height*scale)/2-4;
+   transform();
+ }
+ function zoom(mult,x=view.clientWidth/2,y=view.clientHeight/2){
+   const next=Math.max(.08,Math.min(3,scale*mult));
+   tx=x-(x-tx)*next/scale;ty=y-(y-ty)*next/scale;scale=next;transform();
+ }
+ by('in').onclick=()=>zoom(1.22);by('out').onclick=()=>zoom(1/1.22);by('fit').onclick=()=>fit();
+ function expand(on){
+   by('board').classList.toggle('wx-expanded',on);by('full').textContent=on?'退出全屏':'全屏';
+   document.body.style.overflow=on?'hidden':'';requestAnimationFrame(draw);
+ }
+ by('full').onclick=()=>expand(!by('board').classList.contains('wx-expanded'));
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&by('board').classList.contains('wx-expanded'))expand(false)});
+ view.addEventListener('wheel',e=>{
+   if(!(e.ctrlKey||e.metaKey||by('board').classList.contains('wx-expanded')))return;
+   e.preventDefault();const rect=view.getBoundingClientRect();zoom(e.deltaY<0?1.13:1/1.13,e.clientX-rect.left,e.clientY-rect.top);
+ },{passive:false});
+ let drag=null,moved=false;
+ view.addEventListener('pointerdown',e=>{if(e.button!==0)return;moved=false;drag=[e.pointerId,e.clientX,e.clientY,tx,ty]});
+ view.addEventListener('pointermove',e=>{
+   if(!drag||drag[0]!==e.pointerId)return;
+   const dx=e.clientX-drag[1],dy=e.clientY-drag[2];
+   if(!moved&&Math.hypot(dx,dy)<5)return;
+   view.setPointerCapture(e.pointerId);moved=true;tx=drag[3]+dx;ty=drag[4]+dy;transform();
+ });
+ for(const type of ['pointerup','pointercancel','lostpointercapture'])window.addEventListener(type,()=>{drag=null});
+ view.addEventListener('click',e=>{if(moved&&e.detail)e.preventDefault()},true);
+ new ResizeObserver(draw).observe(view);
+ const clean=s=>String(s).replace(/[\r\n]+/g,' ').replace(/[\\`*_{}\[\]<>#!|]/g,'\\$&');
+ function markdown(){
+   let lines=['# Wiki 研究摘录','',context.notice,'','检索内容　'+clean(context.query||context.center),''];
+   for(const item of context.items){
+     const q=item.quote;
+     lines.push('## '+item.ref+' · '+clean(item.title),'',clean(item.path)+'　·　[版本 '+item.version+'，第 '+q.line+'–'+q.end_line+' 行]('+new URL(item.quote_href,location.href).href+')','');
+     if(item.matched_terms.length)lines.push('匹配词　'+clean(item.matched_terms.join(' · ')),'');
+     if(item.role==='linked')lines.push('关联背景，未直接命中问题。','');
+     lines.push(...q.text.split(/\r\n?|\n/).map(s=>'    '+s),'');
+     for(const e of item.trace)lines.push('- '+clean(e.origin)+'　'+clean(e.kind)+' → '+clean(e.target));
+     lines.push('','页面出处 · '+item.source_count+' 条','');
+     for(const s of item.sources)lines.push('- '+clean([s.name,s.position,s.url].filter(Boolean).join(' · ')));
+     if(item.source_count>item.sources.length)lines.push('- 其余出处见该版本。');
+     lines.push('');
+   }
+   return lines.join('\n');
+ }
+ function save(name,type,content){
+   const url=URL.createObjectURL(new Blob([content],{type})),a=document.createElement('a');
+   a.href=url;a.download='wiki-'+context.index.snapshot.slice(0,10)+name;document.body.append(a);a.click();a.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),2000);
+ }
+ by('md').onclick=()=>save('.md','text/markdown;charset=utf-8',markdown());
+ by('json').onclick=()=>save('.json','application/json',JSON.stringify(data,null,2));
+ by('copy').onclick=async()=>{
+   try{await navigator.clipboard.writeText(markdown());by('msg').textContent='已复制'}
+   catch{by('msg').textContent='剪贴板不可用，请导出文件'}
+ };
+})();
+</script>

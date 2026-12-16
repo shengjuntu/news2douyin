@@ -13,12 +13,12 @@ from urllib.parse import urlsplit
 
 from sqlalchemy import select, func, insert, update, create_engine, URL
 
-from ..storage.wiki_schema import revision as R, change as C, submission as M
+from ..storage.wiki_schema import revision as R, change as C, submission as M, withdrawal as W, question as Q
 from .wiki_pages import LOCK, checked, load, page_url, store
 
 log = logging.getLogger(__name__)
 FIELDS = {'sources': ('name', 'position', 'url'), 'relations': ('kind', 'target', 'note')}
-STATES = {'ready':'待合并', 'open':'待裁决', 'kept':'保留原文', 'accepted':'采用草稿',
+STATES = {'withdrawn':'已撤回','ready':'待合并', 'open':'待裁决', 'kept':'保留原文', 'accepted':'采用草稿',
           'edited':'人工合并', 'applied':'已写入', 'same':'无变化', 'merged':'自动合并'}
 ACTIVE = ('ready', 'open')
 
@@ -133,6 +133,11 @@ def tip(conn,path):
     return conn.execute(select(R).where(R.c.path==path).order_by(R.c.id.desc()).limit(1)).mappings().first()
 
 
+def live(row):
+    # A blank digest is a compensating version for a page created by a withdrawn batch.
+    return row if row and row['digest'] else None
+
+
 def page_at(root,path):
     try:
         return load(root,path)
@@ -181,7 +186,7 @@ class Core:
             if db.is_symlink():
                 raise ValueError('预览数据库不能是链接。')
             engine=create_engine(URL.create('sqlite',database=str(db)))
-            R.metadata.create_all(engine,tables=[R,C,M])
+            R.metadata.create_all(engine,tables=[R,C,M,W,Q])
         self.engine=engine
         self.seen={}
         self.errors={}
@@ -213,7 +218,7 @@ class Core:
                 head=remember(conn,old)
             if (old.rev if old else '')!=rev or (version and version!=signature(head)):
                 raise FileExistsError('页面已存在或已被其他人修改。你的编辑保留在下方，请对照当前版本。')
-            if not rev and self.head(path):
+            if not rev and live(self.head(path)):
                 raise FileExistsError('历史中存在同名页面，请核实文件是否已移走。')
             url=store(self.home,path,body,rev)
             with self.engine.begin() as conn:
@@ -310,7 +315,7 @@ class Core:
                 head=remember(conn,page)
                 base=conn.execute(select(R.c.body).where(R.c.path==path,R.c.digest==entry['base'])
                                     .limit(1)).scalar_one_or_none() if entry['base'] else None
-                removed=not page and tip(conn,path) is not None
+                removed=not page and live(tip(conn,path)) is not None
             if choice!='auto' and (rev!=expected or version!=signature(head)):
                 raise FileExistsError('裁决期间页面发生了变化，请对照最新版本再决定。')
             reason=entry['reason']
@@ -385,9 +390,18 @@ class Core:
                          'changes':[dict(path=r.path,state=r.state,reason=r.reason,
                                   decision=r.note,before=r.prior_id,after=r.result_id,
                                   decided_at=r.decided) for r in rows]}
+                if any(r.state=='withdrawn' for r in rows):
+                    with self.engine.connect() as conn:
+                        receipt=conn.execute(select(W).where(W.c.job==job)).mappings().one()
+                    payload['withdrawal']=dict(created=receipt.created,note=receipt.note,
+                                               items=json.loads(receipt['items']))
                 atomic_json(folder/'decisions.json',payload)
                 title='处理完成' if payload['complete'] else '处理中'
+                if 'withdrawal' in payload:
+                    title='已撤回'
                 lines=['# Wiki 导入结果 · '+title, '', '任务 '+job, '']
+                if 'withdrawal' in payload:
+                    lines.extend(['撤回说明 · '+payload['withdrawal']['note'],''])
                 for r in rows:
                     lines.append(f'- {STATES[r.state]} · {r.path}')
                     if r.reason:

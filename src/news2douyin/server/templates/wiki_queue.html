@@ -4,7 +4,7 @@
 {% block content %}
 <section class="ns">
  <div class="ns-line ns-bar"><h1>合并与裁决</h1><a class="ns-btn" href="/wiki/inbox">返回收件箱</a></div>
- {% if job %}<p class="quiet">当前任务 · {{ job[:12] }}　<a href="/wiki/review">查看全部任务</a></p>{% endif %}
+ {% if job %}<p class="quiet">当前任务 · {{ job[:12] }}　<a href="/wiki/review">查看全部任务</a>　<a href="/wiki/withdraw/{{ job }}">撤回与记录 →</a></p>{% endif %}
  {% if receipt %}<details class="ns-panel ns-pad"><summary>Agent 提交报告 · MCP</summary><pre class="wk-text">{{ receipt.report }}</pre></details>{% endif %}
  <div class="ns-split">
   <div>

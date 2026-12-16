@@ -70,7 +70,7 @@ def test_roles_transports_and_disabled(client,monkeypatch,tmp_path):
     assert rpc(c,'tools/list',headers={'mcp-protocol-version':'unknown'}).status_code==400
     assert c.post(PATH,headers={'authorization':'Bearer '+WRITE,'content-type':'application/json'},
         content=b'x'*(4194304+1)).status_code==413
-    for token,count in [(READ,9),(WRITE,10)]:
+    for token,count in [(READ,11),(WRITE,12)]:
         tools=rpc(c,'tools/list',token=token).json()['result']['tools']
         assert len(tools)==count
         assert all(t['inputSchema']['additionalProperties'] is False for t in tools)

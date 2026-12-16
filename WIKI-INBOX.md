@@ -1,6 +1,6 @@
-# Wiki 收件箱与人工裁决 · 0.95
+# Wiki 收件箱与人工裁决 · 0.96
 
-[连接 Agent 和 MCP](docs/WIKI-MCP.md)
+[连接 Agent 和 MCP](docs/WIKI-MCP.md) · [导入后的关联研究](docs/WIKI-EXPLORE.md)
 
 ## 使用独立 Agent
 

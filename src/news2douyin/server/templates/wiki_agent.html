@@ -42,7 +42,7 @@
  </div>
  <p class="wm-text">在服务端环境变量或 .env 中设置需要的令牌，重启后生效。请为不同权限使用独立的随机值。</p>
  <div class="ns-panel ns-pad">
-  <div class="ns-line"><h2>工具清单</h2><small>9 个读取工具 · 1 个提案工具</small></div>
+  <div class="ns-line"><h2>工具清单</h2><small>{{ config.tools|length-1 }} 个读取工具 · 1 个提案工具</small></div>
   <div class="wm-table">
    {% for key,title in config.tools.items() %}<div><code>{{ key }}</code><span {% if key=='wiki_propose' %}class="ns-tag"{% endif %}>{{ title }}</span></div>{% endfor %}
   </div>

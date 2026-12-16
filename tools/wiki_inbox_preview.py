@@ -111,13 +111,82 @@ def agent_demo(root):
     return app
 
 
+def research_demo(root):
+    """Illustrative trade case, isolated in a temporary directory by --research-demo."""
+    app=build(root)
+    app.state.wiki_inbox.agent_root=''
+    app.state.wiki_inbox.scan()
+    core=app.state.wiki_core
+    def add(path,body,source,position,*relations):
+        title=Path(path).stem
+        core.manual(path,'# '+title+'\n\n'+body+'\n\n教学模拟，所有数量与记录均为虚构。','',
+                    dict(sources=[dict(name=source,position=position,url='')],
+                         relations=[dict(kind=k,target=t,note=n) for k,t,n in relations]),
+                    note='关联研究演示 · 虚构案例')
+    add('商品/智利车厘子.md','节前销售窗口短，进口商需要在到货时间、运费和剩余库存之间做选择。',
+        '商品档案.md','节前销售窗口',('采用运输方式','冷链海运','模拟订单采用海运。'))
+    add('物流/冷链海运.md','船期决定了到达港口的时间。提单上的数量不等同于最终签收数量。',
+        '船期表.csv','第 2 条')
+    add('单据/港口卸船.md','腊月廿八，提单 A07 对应的卸船量为 1,500 箱。还需核实离港交接。',
+        '港口记录.csv','A07 · 卸船',('运输方式','冷链海运','海运到港。'))
+    add('单据/市场签收.md','除夕中午，市场累计签收 1,350 箱。交接人员提到另一车仍在路上，未确认装载量。见 [[承运回单]]。',
+        '收货表.jsonl','第 1 行',('后续环节','终端销售','两端记录截至同一时点。'))
+    add('单据/终端销售.md','截至除夕 12 时，已售 1,200 箱。需要库存盘点、调拨和退货记录才能推算损耗。',
+        '市场日报.pdf','第 3 页')
+    add('方法/库存核对.md','核对到货、签收、已售三种口径。详见 [[节前到货差额]]。','复核说明.md','第 4 行')
+    add('研究/进口商备货.md','进口商如何确定订货量？先排查不同统计环节产生的差额，再估算缺货风险。',
+        '采购笔记.md','问题 2',('参考案例','节前到货差额','采购数量与实际到货的比较。'))
+    add('专题/节前到货差额.md','同一批智利车厘子，卸船 1,500 箱，签收 1,350 箱，卖出 1,200 箱。两个环节相差各 150 箱，不能将总差额直接算作损耗。\n\n需要两份补充材料，一份是承运回单，一份是 [[库存盘点表]]。',
+        '到货复核表.csv','批次 A07',('涉及商品','智利车厘子','比较同一批车厘子。'),
+        ('核对卸船','港口卸船','记录第一段的起点。'),('核对签收','市场签收','核对两个环节的分界。'),
+        ('核对销量','终端销售','核对同一批次的销售量。'))
+    return app
+
+
+def schedule_demo(root):
+    """Fictional questions in an isolated Wiki. A new receipt wakes a waiting question."""
+    from news2douyin.server import wiki_planning as planning
+    app = research_demo(root)
+    core = app.state.wiki_core
+    def add(subject,domain,title,keywords,lane,priority,cost,level,target,urgency=0,reuse=2):
+        fields=dict(subject=subject,domain=domain,title=title,keywords=keywords,lane=lane,
+                    priority=priority,cost=cost,level=level,target=target,urgency=urgency,reuse=reuse)
+        return planning.save(core,fields)
+    def wait(key):
+        row=next(x for x in planning.preview(core)['rows'] if x['id']==key)
+        planning.transition(core,key,row['version'],'waiting',row['material_key'])
+    add('智利','出口物流','车厘子走海运，船期怎样影响春节前的销售窗口？','智利 车厘子,冷链 船期','base',5,4,1,3,2,5)
+    add('甲国','政府组织','哪些机构决定进口关税，哪些机构负责执行？','甲国 关税','base',4,3,0,2,1,4)
+    add('甲国','国际贸易','这次关税调整涉及哪些商品，何时生效？','甲国 关税','event',5,6,0,2,5,4)
+    add('甲国','工业体系','行业协会参与调整的证据有哪些？','甲国 行业协会','explore',2,1,0,3)
+    add('中国','库存管理','核对市场签收和终端销售的统计时点','市场签收,终端销售','refresh',3,2,1,2)
+    add('智利','定价','海运费变化会如何影响进口商的订货量？','海运,运费','gap',4,5,1,4)
+    wait(add('中国','市场流通','签收后未售出的货物如何处理？','库存盘点表','gap',3,2,1,3))
+    wait(add('智利','出口物流','卸船和签收之间相差的 150 箱去了哪里？','承运回单','gap',5,4,1,3,3,4))
+    core.manual('单据/承运回单.md','# 承运回单\n模拟批次 A07，另车装载 150 箱，交接时间待核。','',
+                dict(sources=[dict(name='承运回单（虚构）',position='第 1 行',url='')],relations=[]))
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
     parser.add_argument('--port', type=int, default=18087)
     parser.add_argument('--demo',action='store_true',help='在临时目录试用车厘子裁决示例，退出即清理')
     parser.add_argument('--agent-demo',action='store_true',help='临时目录实跑 Agent，示例数据均为模拟')
+    parser.add_argument('--research-demo',action='store_true',help='临时目录试用关联研究和引用导出，全部数据为模拟')
+    parser.add_argument('--schedule-demo',action='store_true',help='临时目录试排研究问题，所有数据为虚构示例')
     args = parser.parse_args()
+    if args.schedule_demo:
+        with TemporaryDirectory(prefix='n2d-schedule-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/schedule' % args.port)
+            uvicorn.run(schedule_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
+    if args.research_demo:
+        with TemporaryDirectory(prefix='n2d-explore-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/explore' % args.port)
+            uvicorn.run(research_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.demo or args.agent_demo:
         with TemporaryDirectory(prefix='n2d-wiki-demo-') as folder:
             print('演示数据仅保存在临时目录。请打开 http://127.0.0.1:%d/wiki/review' % args.port)

@@ -79,29 +79,43 @@ def register(app,core,render):
         return RedirectResponse('/wiki/review?job='+row.job,303)
 
     @app.get('/wiki/version/{number}',include_in_schema=False)
-    def version(number:int):
+    def version(number:int,start:int|None=None,end:int|None=None):
         row=core.version(number)
         if not row:
             raise HTTPException(404,'版本不存在。')
+        quote=None
+        if start is not None or end is not None:
+            if (start is None or end is None or not 0<=start<end<=len(row.body) or end-start>2000):
+                raise HTTPException(422,'请检查引用范围。')
+            quote=dict(line=row.body.count('\n',0,start)+1,body=row.body[start:end],
+                       before=row.body[max(0,start-125):start],after=row.body[end:end+125])
         records=core.history(row.path)
         older=next((v for v in records if v.id<number),None)
         prior=core.version(older.id) if older else None
         pages,_=catalog(core.root)
         page=pages.get(row.path)
         head=core.head(row.path)
-        return display('wiki_version',item=row,info=wk.row_info(row),before=wk.row_info(prior),
-                       page=page,version=wk.signature(head),prior=prior,
+        return display('wiki_version',item=row,quote=quote,info=wk.row_info(row),before=wk.row_info(prior),
+                       page=page,version=wk.signature(head),prior=prior,archived=not page and not head.digest,
                        delta=wk.diff(prior.body if prior else '',row.body),
                        prose=markdown(row.body,index(pages)),is_latest=head.id==number and page and page.rev==row.digest)
 
     @app.post('/wiki/version/{number}/restore',include_in_schema=False)
-    def restore(request:Request,number:int,rev:str=Form(...),version:str=Form(...)):
+    def restore(request:Request,number:int,rev:str=Form(''),version:str=Form(...)):
         local(request)
         row=core.version(number)
         if not row:
             raise HTTPException(404,'版本不存在。')
         try:
-            url=core.manual(row.path,row.body,rev,wk.row_info(row),version,'恢复自版本 '+str(number),'版本恢复')
+            with wk.LOCK:
+                if not row.digest:
+                    raise ValueError('移出记录没有正文。')
+                if not rev:
+                    head=core.head(row.path)
+                    if head.digest or version!=wk.signature(head):
+                        raise FileExistsError()
+                    version='0'
+                url=core.manual(row.path,row.body,rev,wk.row_info(row),version,'恢复自版本 '+str(number),'版本恢复')
         except (OSError,ValueError) as exc:
             raise HTTPException(409,'版本发生变化或无法恢复，请重新核对。') from exc
         return RedirectResponse(url,303)

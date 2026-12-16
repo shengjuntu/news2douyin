@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% block title %}批次撤回 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<section class="ns">
+ <div class="ns-line"><a href="/wiki/inbox">← Wiki 收件箱</a><a href="/wiki/review?job={{ job }}&amp;past=true">合并记录 · {{ job[:12] }}</a></div>
+ <div class="ns-line ns-bar"><h1>{{ '本批已撤回' if receipt else '预览撤回' }}</h1><span class="ns-tag">{{ rows|length }} 项</span></div>
+ {% if receipt %}<p>撤回于 {{ receipt.created|local_ts('Asia/Shanghai',true) }}　{{ receipt.note }}</p>
+ <p class="quiet">原始资料和版本记录已保留。最近一批资料可在收件箱重新导入。</p>
+ {% elif blocked %}<p class="ns-alert">已暂停整批撤回，尚未修改任何页面。请先核对下方标记的页面。后续编辑可在版本记录中逐页对照。</p>
+ {% else %}<p class="quiet">正文、来源和关系会一起还原。新页将移出当前 Wiki，其他页面指向它的链接可能暂时失效。原始资料、历史版本和裁决记录会保留。</p>{% endif %}
+ <div class="ns-panel">
+ {% for r in rows %}
+  <div class="ns-item" style="flex-wrap:wrap;gap:12px">
+   <div style="overflow-wrap:anywhere;min-width:0"><b><a href="/wiki/review/{{ r.key }}">{{ r.path }}</a></b>
+   <small>{{ states[r.state] }}　{% if r.result_id %}<a href="/wiki/version/{{ r.result_id }}">当时版本 #{{ r.result_id }}</a>{% endif %}
+   {% if r.prior_id %}　<a href="/wiki/version/{{ r.prior_id }}">原版本 #{{ r.prior_id }}</a>{% endif %}
+   {% if r.undo_id %}　<a href="/wiki/version/{{ r.undo_id }}">撤回记录 #{{ r.undo_id }}</a>{% endif %}</small></div>
+   {% if r.issue %}<span class="wk-warn">{{ r.issue }}</span>{% else %}<span class="ns-tag">{{ actions[r.action] }}</span>{% endif %}
+  </div>
+ {% endfor %}
+ </div>
+ {% if not receipt and not blocked %}
+ <form class="ns-panel ns-pad ns-edit" method="post">
+  <input type="hidden" name="token" value="{{ token }}">
+  <label for="reason">撤回原因</label><input id="reason" type="text" name="note" required maxlength="400" pattern=".*\S.*" placeholder="例如，导入了错误的资料目录">
+  <p><label><input style="width:auto;display:inline" type="checkbox" name="confirm" value="yes" required> 已核对以上范围，撤回本批所有修改和待裁决项</label></p>
+  <div class="ns-links"><button type="submit">确认撤回本批</button><a href="/wiki/inbox">取消</a></div>
+ </form>{% endif %}
+</section>
+{% endblock %}

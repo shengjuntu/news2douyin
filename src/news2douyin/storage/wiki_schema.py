@@ -42,3 +42,35 @@ submission = Table(
     Column('report', Text, nullable=False),
     Column('created', String(40), nullable=False),
 )
+
+# A receipt preserves each original decision and its compensating version.
+withdrawal = Table(
+    'wiki_withdrawal', SQLModel.metadata,
+    Column('job', String(32), primary_key=True),
+    Column('created', String(40), nullable=False),
+    Column('note', Text, nullable=False),
+    Column('items', Text, nullable=False),
+)
+
+# A durable research question is independent of any one day's allocation.
+question = Table(
+    'wiki_research_question', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('identity', String(64), nullable=False, unique=True),
+    Column('subject', String(80), nullable=False),
+    Column('domain', String(80), nullable=False),
+    Column('title', String(300), nullable=False),
+    Column('keywords', String(240), nullable=False),
+    Column('lane', String(16), nullable=False),
+    Column('priority', Integer, nullable=False),
+    Column('level', Integer, nullable=False),
+    Column('target', Integer, nullable=False),
+    Column('cost', Integer, nullable=False),
+    Column('reuse', Integer, nullable=False),
+    Column('urgency', Integer, nullable=False),
+    Column('state', String(16), nullable=False, index=True),
+    Column('since_id', Integer, nullable=False),
+    Column('created', String(40), nullable=False),
+    Column('updated', String(40), nullable=False),
+    Column('version', Integer, nullable=False),
+)

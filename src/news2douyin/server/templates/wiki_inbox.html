@@ -104,7 +104,7 @@ const icons=key=>{let svg=document.createElementNS('http://www.w3.org/2000/svg',
  for(let [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
  let p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',art[key]);svg.append(p);return svg};
 for(let k of ['refresh','folder','copy','close','chevron'])$(k).append(icons(k));
-const labels={checking:['检查中','#a7b6c8'],ready:['待导入','#79b6ff'],updated:['有更新','#79b6ff'],
+const labels={withdrawn:['已撤回','#dcbb97'],checking:['检查中','#a7b6c8'],ready:['待导入','#79b6ff'],updated:['有更新','#79b6ff'],
  queued:['等待 Agent','#b4bfe2'],running:['导入中','#61d9e3'],review:['待裁决','#ffc77c'],failed:['导入失败','#ff8792'],
  unchanged:['无变更','#bfc9df'],kept:['已保留原文','#a7b6c8'],reported:['待核验','#ffc77c'],done:['已导入','#65dba9'],missing:['原件已移走','#acb9cc'],empty:['空文件夹','#acb9cc'],
  unreadable:['无法读取','#ff8792'],uncertain:['待核对','#ffc77c']};
@@ -150,7 +150,11 @@ async function openHistory(item){
    if(v.verification)box.append(tag('p','msg',v.verification+' 核实 Agent 已结束后再重试。'));
    if(v.queue_url){
      const link=tag('a','',v.state==='review'?'进入逐页裁决 →':'查看合并记录 →');
-     link.href=v.queue_url;box.append(tag('p','body'));box.lastChild.append(link);
+     link.href=v.queue_url+(v.state==='review'?'':'&past=true');box.append(tag('p','body'));box.lastChild.append(link);
+     if(v.state!=='running'){
+       const undo=tag('a','',v.state==='withdrawn'?'撤回记录':'预览撤回');
+       undo.href='/wiki/withdraw/'+v.id;box.lastChild.append('　',undo)
+     }
    }
    if(v.outcomes?.length){
      let total=v.outcomes.length, pending=v.outcomes.filter(c=>['ready','open'].includes(c.state)).length;

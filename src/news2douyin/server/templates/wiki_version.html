@@ -10,19 +10,26 @@
  {% if item.note %}<p>{{ item.note }}</p>{% endif %}
  <div class="ns-split">
   <div>
+   {% if quote %}
+   <section id="quote" class="ns-panel ns-pad" style="scroll-margin-top:110px">
+    <h2>引用原文 · 第 {{ quote.line }} 行起</h2>
+    <div style="white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.9;color:#a6b1c2">{{ quote.before }}<mark style="background:#544527;color:#ffe096">{{ quote.body }}</mark>{{ quote.after }}</div>
+   </section>
+   {% endif %}
    {% if prior %}<details class="ns-panel ns-pad" open><summary>与上一版本的差异</summary>
       {{ bits.patch(delta) }}
       {% if before!=info %}<p>来源或关系已变化。<a href="/wiki/version/{{ prior.id }}">对照上一版本 →</a></p>{% endif %}
    </details>{% endif %}
+   {% if not item.digest %}<p class="ns-alert">此版本记录撤回时移出新页的操作。历史正文仍可回查。</p>{% endif %}
    <article class="ns-panel ns-prose">{{ prose|safe }}</article>
   </div>
   <aside>
    {% if item.job %}<div class="ns-panel ns-pad"><a href="/wiki/review?job={{ item.job }}&amp;past=true">查看导入任务 {{ item.job[:10] }} →</a></div>{% endif %}
    <div class="ns-panel ns-pad ns-rail"><h2>当时的来源</h2>{{ bits.evidence(info) }}</div>
    <div class="ns-panel ns-pad ns-rail"><h2>当时的关系</h2>{{ bits.relations(info) }}</div>
-   {% if page and not is_latest %}
+   {% if (page and not is_latest or archived) and item.digest %}
    <form class="ns-panel ns-pad" method="post" action="/wiki/version/{{ item.id }}/restore">
-    <input type="hidden" name="rev" value="{{ page.rev }}"><input type="hidden" name="version" value="{{ version }}">
+    <input type="hidden" name="rev" value="{{ page.rev if page else '' }}"><input type="hidden" name="version" value="{{ version }}">
     <p>恢复这版正文、来源和关系。原有记录会保留。</p><button type="submit">恢复为新版本</button>
    </form>{% endif %}
   </aside>
