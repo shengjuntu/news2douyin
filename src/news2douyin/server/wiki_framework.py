@@ -58,7 +58,7 @@ TEMPLATES = {
 }
 
 
-def url(route, **args):
+def url(route, /, **args):
     query=urlencode({k:v for k,v in args.items() if v not in (None,'',0)})
     return route+('?'+query if query else '')
 

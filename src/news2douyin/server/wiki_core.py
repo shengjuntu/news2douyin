@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import select, func, insert, update, create_engine, URL
 
 from ..storage.wiki_schema import revision as R, change as C, submission as M, withdrawal as W, question as Q
-from ..storage.wiki_schema import framework_slot, question_review, claim, claim_decision, template_proposal, branch_proposal, template_edition, template_binding, country_goal, research_draft
+from ..storage.wiki_schema import framework_slot, question_review, claim, claim_decision, template_proposal, branch_proposal, template_edition, template_binding, country_goal, research_draft, daily_job, daily_batch, daily_item, daily_review, daily_suggestion
 from .wiki_pages import LOCK, checked, load, page_url, store
 
 log = logging.getLogger(__name__)
@@ -187,7 +187,7 @@ class Core:
             if db.is_symlink():
                 raise ValueError('预览数据库不能是链接。')
             engine=create_engine(URL.create('sqlite',database=str(db)))
-            R.metadata.create_all(engine,tables=[R,C,M,W,Q,framework_slot,question_review,claim,claim_decision,template_proposal,branch_proposal,template_edition,template_binding,country_goal,research_draft])
+            R.metadata.create_all(engine,tables=[R,C,M,W,Q,framework_slot,question_review,claim,claim_decision,template_proposal,branch_proposal,template_edition,template_binding,country_goal,research_draft,daily_job,daily_batch,daily_item,daily_review,daily_suggestion])
         self.engine=engine
         self.seen={}
         self.errors={}

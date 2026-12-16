@@ -144,10 +144,12 @@ def create_app(*, db_url: str | None = None, storage_root: str = 'runs_v7') -> F
         with startup.phase('workers.daily_finance'):
             app.state.finance_worker.start()
         app.state.wiki_inbox.start()
+        app.state.wiki_daily.start()
         startup.ready()
         try:
             yield
         finally:
+            app.state.wiki_daily.stop()
             app.state.wiki_inbox.stop()
             app.state.standing_worker.stop()
             app.state.finance_worker.stop()

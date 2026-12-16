@@ -237,3 +237,60 @@ research_draft = Table(
     Column('payload', Text, nullable=False),
     Column('updated', String(40), nullable=False),
 )
+
+# Daily intake is a derived ledger. Versions are valid in [opened, closed).
+# Zero means still visible. No row mutates a source record or a Wiki revision.
+daily_job = Table(
+    'wiki_daily_job', SQLModel.metadata,
+    Column('day', String(10), primary_key=True),
+    Column('owner', String(32), nullable=False),
+    Column('state', String(16), nullable=False),
+    Column('origin', String(12), nullable=False),
+    Column('started', String(40), nullable=False),
+    Column('touched', String(40), nullable=False),
+    Column('stage', String(80), nullable=False),
+    Column('count', Integer, nullable=False),
+    Column('batch', Integer, nullable=False),
+)
+daily_batch = Table(
+    'wiki_daily_batch', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('day', String(10), nullable=False),
+    Column('created', String(40), nullable=False),
+    Column('origin', String(12), nullable=False),
+    Column('signature', String(64), nullable=False),
+    Column('stats', Text, nullable=False),
+    Index('ix_wiki_daily_day_batch','day','id'),
+)
+daily_item = Table(
+    'wiki_daily_item', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('day', String(10), nullable=False),
+    Column('key', String(64), nullable=False),
+    Column('route', String(16), nullable=False),
+    Column('digest', String(64), nullable=False),
+    Column('payload', Text, nullable=False),
+    Column('opened', Integer, nullable=False),
+    Column('closed', Integer, nullable=False),
+    Index('uq_wiki_daily_period','day','key','opened',unique=True),
+    Index('ix_wiki_daily_active','day','closed','key'),
+    Index('ix_wiki_daily_category','day','route','key'),
+)
+daily_review = Table(
+    'wiki_daily_review', SQLModel.metadata,
+    Column('evidence_item', Integer, nullable=False),
+    Column('item', Integer, primary_key=True, autoincrement=False),
+    Column('proposal', String(64), primary_key=True),
+    Column('choice', String(16), nullable=False),
+    Column('question', Integer, nullable=False),
+    Column('created', String(40), nullable=False),
+)
+
+# One row per distinct suggested question per item version. The group's oldest
+# active item anchors its decision across same-day arrivals.
+daily_suggestion = Table(
+    'wiki_daily_suggestion', SQLModel.metadata,
+    Column('item', Integer, primary_key=True, autoincrement=False),
+    Column('proposal', String(64), primary_key=True),
+    Index('ix_daily_suggestion_proposal','proposal','item'),
+)

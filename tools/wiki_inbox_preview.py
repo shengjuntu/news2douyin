@@ -358,6 +358,56 @@ def research_tasks_demo(root):
     return app
 
 
+def daily_demo(root):
+    """Populate real read-model tables with fictional rows in a disposable local workspace."""
+    from sqlalchemy import insert
+    from news2douyin.server import wiki_daily as daily, wiki_goals as goals, wiki_planning as pl
+    from news2douyin.server.wiki_core import encode,now
+    from news2douyin.digest.models import DailyDigestIssue
+    from news2douyin.desk.models import Watch, WatchEvent, RadarEntry
+    from news2douyin.desk.focus_models import FocusLead, FocusTrash, FocusCandidate, FocusDefinition, FocusFilterPolicy
+    from news2douyin.world_radar.models import WorldProgress, WorldStory, WorldStorySource
+    app=build(root)
+    core=app.state.wiki_core
+    app.state.wiki_inbox.scan()
+    tables=(DailyDigestIssue,Watch,WatchEvent,RadarEntry,FocusLead,FocusTrash,FocusCandidate,FocusDefinition,FocusFilterPolicy,
+            WorldStory,WorldProgress,WorldStorySource)
+    Watch.metadata.create_all(core.engine,tables=[t.__table__ for t in tables])
+    pl.save(core,dict(subject='甲国',domain='贸易政策',title='甲国关税的生效日期如何确定？',keywords='甲国 关税'))
+    params=dict(scope='focus',domain='工业体系',subjects='乙国',priority=4,target=1,days=90)
+    goals.commit(core,goals.preview(core,**params)['token'],**params)
+    day=goals.local_day().isoformat()
+    title='甲国公布水果进口关税调整公告'
+    link='https://example.org/fruit/notice'
+    stamp=now()
+    excerpt='甲国在公告中列出了关税调整时间，并说明生效时间应以正式文件为准。这里是虚构的演示材料，仅用于检查不同渠道转载的去重结果。'
+    with core.engine.begin() as conn:
+        def add(model,**kwargs):
+            conn.execute(insert(model.__table__).values(**kwargs))
+        add(DailyDigestIssue,day=day,status='ready',items_json=encode([dict(key='d1',
+            title=title,source_url=link,source_key='local:fruit',excerpt=excerpt)]))
+        add(WorldStory,id='ws_demo',anchor_json='{}')
+        add(WorldProgress,key='p1',story_id='ws_demo',action_id='a1',day=day,country='',
+            observed_at=stamp,card_json=encode(dict(title=title)),fingerprint='demo')
+        add(WorldStorySource,progress_key='p1',reference_id='r1',document_id='d1',
+            ordinal=0,url=link+'?utm_source=world',path=link,title=title,excerpt=excerpt)
+        add(Watch,key='demo',name='贸易与工业',kind='keywords',scope='贸易')
+        add(RadarEntry,key='fruit',title=title,seen=stamp,priority=3,band='优先看',reason='演示',
+            evidence='',headings='',material='',geography='[]',sources=encode([
+                dict(key='article-1',title=title,url=link),
+                dict(key='article-2',duplicate_of='article-1',title='转载 · '+title,url='https://example.net/reprint')]))
+        add(WatchEvent,watch='demo',event='fruit',choice='include',first_seen=stamp)
+        for i,(name,body,url) in enumerate([(title,excerpt,'https://example.com/copy'),
+            ('乙国发布工业产量月报','乙国首次列出三家工厂的产量口径。','https://example.org/plants'),
+            ('丙国周末天气预报','本周末部分地区有小雨。','https://example.org/weather')]):
+            add(FocusLead,key='demo'+str(i),watch='demo',scope_version=1,candidate='report:'+str(i),
+                observed_at=stamp,title=name,excerpt=body,url=url,provider='演示')
+    core.manual('甲国/水果公告.md','# 水果公告核对记录\n甲国关税日期待核实。','',
+                details=dict(sources=[dict(name='演示公告',position='第一段',url=link)],relations=[]))
+    daily.run(core,day,daily.reserve(core,day),propagate=True)
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -372,7 +422,13 @@ if __name__ == '__main__':
     parser.add_argument('--templates-demo',action='store_true',help='使用三个虚构国家试填模板、发布与回退')
     parser.add_argument('--country-plan-demo',action='store_true',help='在临时目录试用国别目标、部门优先级和复核周期')
     parser.add_argument('--research-tasks-demo',action='store_true',help='比较单国纵深与跨国横向研究清单')
+    parser.add_argument('--daily-demo',action='store_true',help='在临时目录试用每日增量整理、去重与提议审核')
     args = parser.parse_args()
+    if args.daily_demo:
+        with TemporaryDirectory(prefix='n2d-daily-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/daily' % args.port)
+            uvicorn.run(daily_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.research_tasks_demo:
         with TemporaryDirectory(prefix='n2d-research-tasks-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/research-tasks' % args.port)

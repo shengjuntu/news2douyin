@@ -16,6 +16,7 @@
     <div class="daily-tools">
       {% if published and is_today and not busy %}<button type="button" class="ghost" data-daily-request>{{ '重试今日更新' if job=='failed' else '重新生成今日精选' }}</button>{% endif %}
       {% if published %}<a href="/api/radar/daily/{{ issue.day }}/shortlist.md?revision={{ issue.revision }}">每日精选 · Markdown（{{ cards|length }} 条）</a>{% endif %}
+      <a href="/wiki/daily?day={{ issue.day }}">每日增量</a>
       <a href="/admin/daily-radar?day={{ issue.day }}">日报管理</a>
     </div>
   </header>

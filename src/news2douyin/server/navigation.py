@@ -27,6 +27,7 @@ SECTIONS = {
         ('关联研究', '/wiki/explore', 'wiki_explore'),
         ('国别规划', '/wiki/country-plan', 'wiki_goal_board wiki_goal_cell wiki_goal_editor wiki_goal_preview'),
         ('任务试排', '/wiki/research-tasks', 'wiki_tasks'),
+        ('每日增量', '/wiki/daily', 'wiki_daily'),
         ('研究调度', '/wiki/schedule', 'wiki_schedule'),
         ('Wiki 收件箱', '/wiki/inbox', 'wiki_inbox'),
         ('合并与裁决', '/wiki/review', 'wiki_queue wiki_decision wiki_withdraw'),

@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+{% block title %}每日增量 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+{% set d=data %}{% set st=d.stats %}{% set j=d.job %}
+{% set busy=j and j.state=='running' and not j.expired %}
+{% macro page(route='',start=0) %}{{ url(base,batch=d.batch,route=route,start=start) }}#records{% endmacro %}
+{% macro pointer(src) %}
+{% if src.href and (main or src.kind=='wiki') %}<a href="{{ src.href }}">{{ labels[src.kind] }}{% if src.name %} · {{ src.name }}{% endif %} ↗</a>
+{% else %}{{ labels[src.kind] }}{% if src.name %} · {{ src.name }}{% endif %}{% endif %}
+{% if src.url %}　<a href="{{ src.url }}" target="_blank" rel="noopener noreferrer">原文 ↗</a>{% endif %}
+{% endmacro %}
+<style>
+.delta .head{margin:10px 0 15px}.delta .head h1{margin-bottom:3px}
+.delta .tools{margin:0}.delta .tools input[type=date]{width:152px}.delta .tools form{flex-wrap:nowrap}.delta form{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.delta input[type=date]{color-scheme:dark;min-width:140px;padding:8px 10px}
+.delta .heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.delta .metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));margin:15px 0}
+.delta .metrics a{display:block;color:var(--sub);padding:16px 21px;border-right:1px solid var(--border);line-height:1.75;font-size:13px}
+.delta .metrics a:last-child{border-right:none}.delta .metrics a:hover{background:#1b2b3c;text-decoration:none}
+.delta .metrics b{display:block;font:600 25px/1.35 system-ui;color:#e3edf8;font-variant-numeric:tabular-nums}
+.delta .metrics a:nth-child(3) b{color:var(--green)}.delta .metrics a:nth-child(4) b{color:var(--amber)}
+.delta .rowInfo{color:var(--dim);font-size:13px;line-height:1.7}.delta .rowInfo a{margin-right:5px}
+.delta .stripe{margin:15px 0 10px;display:flex;flex-wrap:wrap;gap:8px 17px;align-items:center}
+.delta .trail{margin-left:auto}.delta .trail summary{font-size:14px}
+.delta .rail{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:14px 0}
+.delta .rail a{padding:9px 13px;background:#1a293a;border-radius:6px;line-height:1.8}
+.delta .entry{border-bottom:1px solid var(--border);padding:20px;scroll-margin-top:94px}
+.delta .entry:last-child{border-bottom:none}.delta .entry h3{line-height:1.55;font-size:17px;font-weight:600;margin:0}
+.delta .flag{background:#253446;color:#afc0d5;padding:4px 8px;font-size:12px;border-radius:5px;flex-shrink:0}
+.delta .flag.matched{color:var(--green);background:#173932}.delta .flag.proposed{color:var(--amber);background:#402f1d}
+.delta .suggest{margin:12px 0;background:#141e2b;border-left:2px solid #61778d;padding:11px 15px}
+.delta .matched .suggest{border-color:var(--green)}.delta .proposed .suggest{border-color:#e3af75}
+.delta .suggest p{font-size:13px;color:var(--sub);margin:7px 0;line-height:1.65}
+.delta .suggest .ns-btn{font-size:13px;padding:6px 12px}.delta .suggest .ns-alert[hidden]{display:none}
+.delta .suggest .ns-alert{width:100%;color:#ffb0ac}.delta .suggest strong{font-weight:550;font-size:15px}
+.delta .sources summary{font-size:13px}.delta .source{margin:12px 0;border-top:1px solid var(--border);padding-top:10px;font-size:14px;line-height:1.65}
+.delta .entry:target{outline:2px solid #467d8a;outline-offset:-2px}
+.delta #records{scroll-margin-top:94px}.delta .clip{max-height:420px;overflow:auto}
+.delta .ns-line{gap:9px}.delta .ns-pad{padding:16px 18px}.delta .btn-quiet{background:#293647}
+@media(max-width:750px){
+.delta .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}.delta .metrics a{padding:10px 12px;border:none}
+.delta .metrics b{font-size:21px}.delta .stripe{gap:8px 12px}.delta .trail{margin-left:0}.delta .entry{padding:14px}
+.delta .suggest{padding:11px}.delta .entry .heading{gap:6px}.delta .tools{width:100%}.delta .tools input{min-width:120px;max-width:146px}
+}
+</style>
+<section class="ns ka ledger cplan delta">
+ <div class="ns-line"><div class="ns-links"><a href="/wiki">← Wiki</a><a href="/wiki/country-plan">国别规划</a><a href="/wiki/research-tasks">任务试排</a></div>
+ {% if main %}<div class="ns-links"><a href="{{ url('/radar/world',day=d.day) }}">世界态势</a><a href="/focus">焦点</a></div>{% endif %}</div>
+ <div class="heading head">
+  <div><h1>每日增量</h1><small>合并转载，查看哪些资料能回答已有问题。只读本地来源，不调用模型。</small></div>
+  <div class="tools">
+   <form action="{{ base }}" method="get"><input type="date" id="day-selector" name="day" aria-label="上海日期" min="1979-01-01" max="{{ today }}" value="{{ d.day }}" required><button class="ns-btn">查看</button></form>
+   <form id="organize" action="{{ base }}/run" method="post" data-checked><input type="hidden" name="day" value="{{ d.day }}">
+   <button class="ns-btn primary" type="submit" {% if busy %}disabled{% endif %}>{{ '整理中' if busy else '重新整理' if d.batch else '整理这一天' }}</button>
+   <p role="alert" class="ns-alert" hidden></p></form>
+  </div>
+ </div>
+ <div class="ns-line rowInfo">
+  <div>{{ d.day }} · 上海日期　{% if d.batch %}批次 #{{ d.batch }}　{{ d.created|local_ts('Asia/Shanghai',true) }} 生成{% else %}尚未整理{% endif %}</div>
+  <span>{% if main and clock %}每日 {{ clock }} 自动整理前一天{% elif main and invalid %}定时配置无效，当前仅手动{% else %}手动整理{% endif %}</span>
+ </div>
+ <script>
+ document.getElementById('day-selector').addEventListener('change',e=>{
+  const organize=document.getElementById('organize');
+  organize.elements.day.value=e.target.value;
+  organize.querySelector('button').textContent='整理所选日期';
+ });
+ </script>
+ {% if busy %}<p role="status" class="notice">{{ j.stage }} · {{ j.count }}　整理结束后自动显示结果。</p>
+ <script>setTimeout(()=>location.replace({{ url(base,day=d.day)|tojson }}),2500)</script>
+ {% elif j and (j.expired or j.state=='failed') %}<p class="ns-alert">{{ '上次整理已超时，可重新整理。' if j.expired else j.stage }}</p>
+ {% elif j and j.batch==d.batch and j.stage.startswith('内容无变化') %}<p class="hint">{{ j.touched|local_ts('Asia/Shanghai',true) }} 已复查，内容无变化，沿用批次 #{{ d.batch }}。</p>{% endif %}
+ {% if d.batch and d.batch!=d.latest %}<p class="notice">正在查看历史批次，审核入口已关闭。<a href="{{ url(base,day=d.day) }}">查看当日最新批次 #{{ d.latest }} →</a></p>{% endif %}
+ {% if d.batch %}
+ <div class="ns-panel metrics">
+  <a href="#sources"><b>{{ st.total }}</b>来源记录</a>
+  <a href="{{ page() }}"><b>{{ st.unique }}</b>合并后</a>
+  {% for key,value in routes.items() %}<a href="{{ page(key) }}"><b>{{ st[key] }}</b>{{ value }}</a>{% endfor %}
+ </div>
+ <div class="stripe rowInfo" id="sources">
+  {% for channel in st.channels %}<span>{{ labels[channel] }}　{{ st.by_source.get(channel,0) }}</span>{% endfor %}
+  <span>合并 {{ st.folded }} 条重复记录</span>
+ </div>
+ <div class="rowInfo">{{ st.proposed }} 条新题线索形成 {{ st.suggestions }} 道建议题　·　本批新增 {{ st.added }}　更新 {{ st.changed }}　移出 {{ st.removed }}　·　已跳过 {{ st.superseded }} 条非当前或撤回的 Wiki 版本</div>
+ {% if st.pending_pages or st.skipped_pages %}<p class="ns-alert">有 {{ st.pending_pages }} 页待同步、{{ st.skipped_pages }} 项不可读，<a href="/wiki">检查 Wiki</a> 后可重新整理。</p>{% endif %}
+ {% else %}
+ <p class="ns-panel ns-pad">选择上方日期并点「查看」，再点「整理这一天」。可用来源为 {% for k in d.channels %}{{ labels[k] }}{{ '、' if not loop.last }}{% endfor %}。</p>
+ {% endif %}
+ <div class="ns-line" id="records">
+ <div class="tabs">{% if d.batch %}{% for k,v in [('', '全部'),('matched','已有问题'),('proposed','新问题建议'),('suggestions','按题合并 · '+st.suggestions|string),('archive','仅归档')] %}<a href="{{ page(k) }}" {% if k==d.route %}aria-current="page"{% endif %}>{{ v }}</a>{% endfor %}{% endif %}</div>
+ <div class="ns-links">{% if d.batch %}<a href="{{ url('/api'+base,batch=d.batch,route=d.route,start=d.start) }}">本页 JSON</a>{% endif %}<a href="#history">批次记录 ↓</a></div>
+ </div>
+ {% if d.route=='suggestions' %}<p class="hint">每道题只展示一份代表资料。可展开同题的全部线索，采纳或略过一次即可。</p>
+ {% elif d.route.startswith('p-') %}<p class="hint">同一建议题的 {{ d.total }} 条线索　<a href="{{ page('suggestions') }}">返回合并视图</a></p>{% endif %}
+ {% if d.batch %}<div class="ns-panel">
+ {% for item in d['items'] %}
+ <article id="i{{ item.hits[0].proposal if d.route=='suggestions' else item.id }}" class="entry {{ item.route }}">
+  <div class="heading"><div class="line"><span class="flag {{ item.route }}">{{ routes[item.route] }}</span><h3>{{ item.title }}</h3></div><small>{{ item.counts.values()|sum }} 条记录</small></div>
+  {% for hit in item.hits %}
+  <div class="suggest">
+   <div class="heading"><strong>{{ hit.subject }} · {{ hit.domain }}　{{ hit.title }}</strong>
+    {% if hit.id %}<a href="/wiki/atlas/question/{{ hit.id }}">查看问题 #{{ hit.id }} →</a>{% else %}<a href="{{ url('/wiki/country-plan/cell',subject=hit.subject,domain=hit.domain) }}">规划 L{{ hit.level }} · P{{ hit.priority }} →</a>{% endif %}
+   </div>
+   <p>命中「{{ hit.terms|join('」和「') }}」　{{ pointer(hit.source) }}{% if hit.id %}　·　当时{{ states[hit.state] }}{% if hit.changed %}　<span class="amber">问题已更新</span>{% endif %}{% endif %}</p>
+   <p>{{ hit.context }}</p>
+   {% if hit.proposal %}
+    {% if hit.support>1 %}<p><a href="{{ page('p-'+hit.proposal) }}">查看同题的 {{ hit.support }} 条线索 →</a>　此操作对该组生效。</p>{% endif %}
+    {% if hit.decision %}<small>{% if hit.decision.question %}已登记为 <a href="/wiki/atlas/question/{{ hit.decision.question }}">问题 #{{ hit.decision.question }}</a>{% else %}已略过该建议{% endif %}</small>
+    {% elif d.batch==d.latest and not busy %}
+     <form method="post" action="{{ base }}/review" data-checked>
+      <input type="hidden" name="batch" value="{{ d.batch }}"><input type="hidden" name="item" value="{{ item.id }}">
+      <input type="hidden" name="proposal" value="{{ hit.proposal }}"><input type="hidden" name="route" value="{{ d.route }}"><input type="hidden" name="start" value="{{ d.start }}">
+      <button type="submit" class="ns-btn" name="choice" value="accept">采纳并登记</button>
+      <button type="submit" class="ns-btn btn-quiet" name="choice" value="dismiss">略过</button><small>登记后从 L0 开始，重新整理可更新匹配。</small>
+      <p class="ns-alert" role="alert" hidden></p>
+     </form>
+    {% endif %}
+   {% endif %}
+  </div>
+  {% endfor %}
+  {% if item.route=='archive' %}<p class="hint">未命中已有问题或规划中的基础题。已保留来源。</p>{% endif %}
+  {% if item.hit_count>item.hits|length %}<p class="hint">共有 {{ item.hit_count }} 项命中，展示前 {{ item.hits|length }} 项。</p>{% endif %}
+  <details class="sources"><summary>查看出处　{% for k,v in item.counts.items() %}{{ labels[k] }} {{ v }}　{% endfor %}</summary>
+   <div class="clip">{% for src in item.refs %}<div class="source">
+    <strong>{{ src.title }}</strong>　{{ pointer(src) }}<div class="rowInfo">{{ src.source }}{% if src.article %}　·　{{ src.article }}{% endif %}{% if src.original %}　·　转自 {{ src.original }}{% endif %}{% if src.job %}　·　导入批次 {{ src.job }}{% endif %}</div>
+    {% if src.excerpt %}<div>{{ src.excerpt }}</div>{% endif %}</div>{% endfor %}</div>
+   {% if item.counts.values()|sum>item.refs|length %}<p class="hint">此处保留前 {{ item.refs|length }} 条出处样本，统计包含全部记录。</p>{% endif %}
+  </details>
+ </article>
+ {% else %}<p class="ns-pad">这组没有记录。</p>{% endfor %}
+ </div>
+ {% if d.total %}<div class="ns-line offset"><small>{{ d.start+1 }}–{{ d.start+d['items']|length }} / {{ d.total }}</small><div class="ns-links">{% if d.start %}<a href="{{ page(d.route,[0,d.start-d.limit]|max) }}">← 上一页</a>{% endif %}{% if d.start+d.limit<d.total %}<a href="{{ page(d.route,d.start+d.limit) }}">下一页 →</a>{% endif %}</div></div>{% endif %}
+ {% endif %}
+ <details class="hint offset"><summary>日期与归并规则</summary>
+ <p>每日精选按刊期，世界态势按索引日期，事件雷达按所见时间，焦点按首次关联或线索观测时间，Wiki 取所选日期写入且当前仍有效的版本。来源记录数含同一报道在不同渠道的引用。</p>
+ <p>同日按规范网址、原文标识或相同的标题及较长摘要合并。关键词须在同一份材料内出现。匹配优先于新题建议。结果仅供核对，不会自动改写结论或派发任务。</p></details>
+ <div id="history"><div class="ns-line"><h2>最近批次</h2>
+  <div class="ns-links">{% if d.previous %}<a href="{{ url(base,batch=d.previous) }}">← 同日上一批 #{{ d.previous }}</a>{% endif %}{% if d.following %}<a href="{{ url(base,batch=d.following) }}">同日下一批 #{{ d.following }} →</a>{% endif %}</div></div><small>相同结果沿用原批次。选择日期可查看更早的整理结果。</small></div>
+ <div class="rail">{% for old in d.history %}<a href="{{ url(base,batch=old.id) }}">#{{ old.id }}　{{ old.day }} · {{ old.count }} 条</a>{% else %}<small>还没有整理批次。</small>{% endfor %}</div>
+</section>
+{% endblock %}
