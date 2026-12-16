@@ -1,0 +1,184 @@
+{% extends 'base.html' %}
+{% block title %}Wiki 收件箱 · News2Douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<style>
+body{font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", "DejaVu Sans", sans-serif}
+header .logo{margin-right:12px}
+#inbox{--line:#283141;--muted:#a1aec2;--aqua:#66dddc;--bg:#151a24;max-width:1080px;margin:12px auto;font-size:14px;line-height:1.55}
+#inbox :is(button,input){font:inherit;line-height:1.4}#inbox button{font-size:13px;font-weight:550;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:7px;min-height:34px;padding:7px 14px}
+#inbox button.lite{background:transparent;color:var(--muted);padding:4px 6px}
+#inbox button.lite:hover{background:#232b3b;color:white}#inbox svg{width:17px;height:17px;flex-shrink:0;vertical-align:middle}
+#inbox .inline{display:flex;align-items:center;gap:9px;min-width:0}#inbox .bar{display:flex;align-items:center;justify-content:space-between;gap:12px}
+#inbox .crumb{color:var(--muted);font-size:13px;gap:6px;margin:20px 0 15px}
+#inbox .crumb a{color:inherit}#inbox h1{font-size:26px;margin:0;font-weight:640;letter-spacing:.03em}
+#inbox .watch{font-size:12px;gap:8px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+#inbox .bulb{width:7px;height:7px;display:inline-block;background:currentColor;border-radius:50%;flex:none}
+#inbox .watch .bulb{color:#61d9aa;box-shadow:0 0 0 4px #16302b}
+#inbox .source{margin:11px 0 26px;color:var(--muted);font-size:13px;flex-wrap:wrap;gap:5px 13px}
+#inbox .path{color:#c3d2e6;gap:8px}#inbox .path code{font-size:13px;overflow-wrap:anywhere}
+#inbox .path svg{width:16px;height:16px}
+#inbox .list{border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--bg)}
+#inbox .line{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(110px,.78fr) minmax(125px,.85fr) minmax(158px,.83fr);padding:16px 21px;align-items:center;gap:14px;border-top:1px solid var(--line)}
+#inbox .line:hover{background:#19202c}
+#inbox .labels{background:#1b222f;font-size:12px;font-weight:550;color:var(--muted);border-top:0;padding:12px 21px}
+#inbox .labels>:last-child{text-align:right;padding-right:6px}#inbox .file{gap:14px}
+#inbox .kind{display:grid;place-items:center;width:39px;height:41px;border-radius:9px;flex-shrink:0}
+#inbox .kind svg{width:22px;height:22px}#inbox .name{display:block;font-weight:560;font-size:15px;overflow-wrap:anywhere;color:#f0f3f9}
+#inbox small{font-size:12px;color:var(--muted)}#inbox .state{display:inline-flex;align-items:center;gap:8px;font-size:13px}
+#inbox .time{font-variant-numeric:tabular-nums;color:#b5c2d6;font-size:13px}
+#inbox .action{justify-content:flex-end;gap:6px;flex-wrap:wrap}
+#inbox .action button{background:#253043;color:#e0e9fa;border:1px solid #354057}
+#inbox .action button:hover{background:#30425b}
+#inbox .action .start{background:#e3254f;color:white;border:1px solid #fc436a;min-width:92px}
+#inbox .action .start:hover{background:#f52d58}#inbox .action .review{background:#392e22;border-color:#59442d;color:#ffcb83}
+#inbox .meta{font-size:12px;color:var(--muted);margin:14px 2px}
+#inbox .msg{color:#ffd39e;margin:8px 0}
+#inbox dialog{background:#171d29;color:#e8eef9;border:1px solid #3b465c;border-radius:14px;width:min(670px,95vw);padding:22px;max-height:85vh}
+#inbox dialog::backdrop{background:#050811bb}#inbox dialog h2{margin:0;color:white;overflow-wrap:anywhere}
+#inbox .body{white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.8}
+#inbox dialog details{border-top:1px solid #344057;padding:14px 0}
+#inbox dialog summary{cursor:pointer;color:#bbcadc}#inbox dialog h3{margin:16px 0 7px;font-size:14px}
+#inbox .zero{text-align:center;padding:56px 10px;color:var(--muted)}
+#inbox .inline,#inbox .state{gap:0}
+#inbox .file>:first-child{margin-right:13px}
+#inbox .watch .bulb{margin-right:9px}
+#inbox .state .bulb{margin-right:7px}
+#inbox .path>code{margin:0 4px 0 7px}
+#inbox .path{margin-right:12px}
+#inbox .action button+button{margin-left:7px}
+#inbox .crumb span{margin:0 4px}
+#inbox .msg:empty{display:none}
+#inbox .watch button{margin-left:5px}
+#inbox .source{row-gap:6px}
+#inbox .meta{gap:2px 9px}
+#inbox .line{padding-top:17px;padding-bottom:17px}
+#inbox .labels{padding-block:12px}
+@media(max-width:780px){
+#inbox .line{grid-template-columns:minmax(0,1fr) max-content;gap:8px;padding:15px}
+#inbox .file{grid-column:1/-1}#inbox .time{display:none}#inbox .labels{display:none}
+#inbox .action{flex-wrap:wrap}#inbox .state{font-size:12px}#inbox .title{flex-wrap:wrap}
+#inbox .source{margin-bottom:14px}#inbox .meta{align-items:flex-start;flex-wrap:wrap}
+#inbox .line:first-of-type{border-top:0}#inbox .kind{width:32px;height:35px}
+}
+</style>
+<section id="inbox">
+ <div class="inline crumb"><a href="/wiki">知识库</a><span id="chevron"></span>资料导入</div>
+ <div class="bar title"><h1>Wiki 收件箱</h1>
+   <div class="inline watch"><span id="lamp" class="bulb"></span><span id="seen">检查目录中</span><button id="refresh" class="lite" title="刷新列表" aria-label="刷新列表"></button></div>
+ </div>
+ <div class="inline source">
+   <div class="inline path"><span id="folder"></span><code id="directory">wiki-inbox</code><button class="lite" id="copy" aria-label="复制目录路径" title="复制目录路径"></button></div>
+   <span>一个文件或文件夹一行，由 Agent 执行导入。</span>
+ </div>
+ <div role="status" class="msg" id="message"></div>
+ <div class="list">
+   <div class="line labels"><span>资料</span><span>状态</span><span>最近提交</span><span>操作</span></div>
+   <div id="rows"><div class="zero">正在读取列表…</div></div>
+ </div>
+ <div class="bar meta"><span id="total"></span><span id="agent"></span></div>
+ <dialog id="history" aria-labelledby="jobTitle">
+  <div class="bar"><h2 id="jobTitle">导入记录</h2><button class="lite" id="close" aria-label="关闭"></button></div>
+  <div id="reports" style="margin-top:14px"></div>
+ </dialog>
+</section>
+<script>
+(()=>{
+const $=id=>document.getElementById(id);
+function fill(e,...nodes){e.textContent=''; e.append(...nodes)}
+const art={
+ folder:'M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18',
+ doc:'M5 4a2 2 0 0 1 2-2h7l5 5v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2Z M13 2v6h6 M9 12h6 M9 16h5',
+ video:'M5 5H19Q21 5 21 7V17Q21 19 19 19H5Q3 19 3 17V7Q3 5 5 5ZM10 9l5 3-5 3Z',
+ audio:'M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4',
+ archive:'M3 4H21V9H3ZM5 9V20H19V9M10 13H14',
+ table:'M4 4H20V20H4ZM4 9H20M4 14H20M10 9V20',
+ close:'M6 6l12 12M6 18L18 6',chevron:'M9 6l6 6-6 6',
+ copy:'M9 9H20V21H9ZM5 15H3V3H15V5',refresh:'M20 10A8.3 8.3 0 1 0 18 18M20 4v6h-6',
+ check:'M5 12l5 5L20 6'
+};
+const icons=key=>{let svg=document.createElementNS('http://www.w3.org/2000/svg','svg');
+ for(let [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.7','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v);
+ let p=document.createElementNS(svg.namespaceURI,'path');p.setAttribute('d',art[key]);svg.append(p);return svg};
+for(let k of ['refresh','folder','copy','close','chevron'])$(k).append(icons(k));
+const labels={checking:['检查中','#a7b6c8'],ready:['待导入','#79b6ff'],updated:['有更新','#79b6ff'],
+ queued:['等待 Agent','#b4bfe2'],running:['导入中','#61d9e3'],review:['待裁决','#ffc77c'],failed:['导入失败','#ff8792'],
+ reported:['待核验','#ffc77c'],done:['已导入','#65dba9'],missing:['原件已移走','#acb9cc'],empty:['空文件夹','#acb9cc'],
+ unreadable:['无法读取','#ff8792'],uncertain:['待核对','#ffc77c']};
+const human=n=>{let i=0;while(n>=1024&&i<4){i++;n/=1024}return +(n.toFixed(i?1:0))+' '+['B','KB','MB','GB','TB'][i]};
+const ts=(t,full=false)=>new Intl.DateTimeFormat('sv-SE',{year:full?'numeric':undefined,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Shanghai'}).format(t*1000);
+function tag(k,cls='',s=''){let e=document.createElement(k);e.className=cls;e.textContent=s;return e}
+function button(text,cls,fn){let e=tag('button',cls,text);e.onclick=fn;return e}
+function badge(state){let [label,color]=labels[state];let el=tag('span','state');el.style.color=color;
+ el.append(tag('span','bulb'),document.createTextNode(label));return el}
+const endpoint='/api/wiki/inbox';
+async function api(path,method='GET'){
+ let r=await fetch(endpoint+path,{method,headers:method==='POST'?{'X-Wiki-Action':'start'}:{},cache:'no-store'});
+ let body=await r.json();if(!r.ok)throw Error(body.detail||'请求未完成');return body}
+function row(item){
+ const {name,state,count,size,folder,history,last,date,skipped}=item,ext=name.split('.').pop().toLowerCase();
+ let [kind,color]=folder?['folder','#7cbaff']:/^(mp4|mov|webm|mkv|avi)$/.test(ext)?['video','#bd9cff']:
+ /^(wav|mp3|m4a|flac|ogg)$/.test(ext)?['audio','#77dbce']:/^(csv|xlsx|parquet|xls)$/.test(ext)?['table','#78d7a2']:
+ /^(zip|rar|tar|gz|7z)$/.test(ext)?['archive','#f1c281']:['doc','#f3959a'];
+ let line=tag('div','line'),file=tag('div','inline file'),sym=tag('span','kind'),info=tag('div');
+ sym.append(icons(kind));sym.style.background=color+'14';sym.style.color=color;
+ let desc=(folder?'文件夹 · '+count+' 个文件':name.includes('.')?ext.toUpperCase():'文件')+' · '+human(size);
+ if(skipped)desc+=' · 已忽略 '+skipped+' 个链接或特殊项';
+ if(item.missing)desc='原件已移走，保留历史记录';
+ info.append(tag('span','name',name),tag('small','',desc));file.append(sym,info);
+ let actions=tag('div','inline action');
+ if(last)actions.append(button(state==='reported'?'核对报告':item.action?'记录':state==='review'?'查看裁决项':state==='done'?'查看报告':'查看记录',
+   item.action?'lite':state==='review'?'review':'',()=>openHistory(item)));
+ if(item.action)actions.append(button(item.action,'start',async event=>{
+   let b=event.currentTarget;b.disabled=true;b.textContent='提交中…';$('message').textContent='';
+   try{await api('/'+item.key+'/start?'+new URLSearchParams({revision:item.revision,previous:last}),'POST')}
+   catch(err){$('message').textContent=err.message}finally{signature='';await loadRows()}
+ }));
+ if(!last&&!item.action)actions.append(tag('small','',state==='checking'?'等待文件稳定':'—'));
+ let when=tag('span','time',last?ts(date,true):'—');line.append(file,badge(state),when,actions);return line
+}
+async function openHistory(item){
+ $('jobTitle').textContent=item.name;$('reports').textContent='读取中…';$('history').showModal();
+ try{
+  let data=await api('/'+item.key+'/history');fill($('reports'));
+  data.forEach((v,i)=>{
+   let box=tag('details');box.open=i===0;let head=tag('summary','',ts(v.created,true)+'　'+v.agent+'　');head.append(badge(v.state));box.append(head);
+   box.append(tag('small','', 'wiki-jobs/'+v.id));
+   if(v.verification)box.append(tag('p','msg',v.verification+' 核实 Agent 已结束后再重试。'));
+   if(v.pages?.length){
+     box.append(tag('h3','','本次写入的 Wiki 页面'));
+     for(const page of v.pages){
+       const link=tag('a','',page.title);link.href=page.href;link.title=page.path;
+       const block=tag('div','body');block.append(link);box.append(block);
+     }
+   }
+   for(let [title,txt] of [['待裁决',v.review],['任务说明',v.error],['导入报告',v.report]])if(txt)box.append(tag('h3','',title),tag('div','body',txt));
+   if(!v.report&&!v.review&&!v.error)box.append(tag('p','body',v.state==='queued'?'任务已写入共享目录，等待 Agent 领取。':'任务已交给 Agent，等待返回报告。'));
+   $('reports').append(box)
+  })
+ }catch(err){$('reports').textContent=err.message}
+}
+let signature='',tick=0;
+async function loadRows(){
+ const id=++tick;
+ try{
+  let data=await api('');if(tick!==id)return;
+  $('seen').textContent=data.error?'检查失败':data.seen?'自动检查 · '+new Date(data.seen*1000).toLocaleTimeString('zh-CN',{hour12:false,timeZone:'Asia/Shanghai'}):'正在检查';
+  $('lamp').style.color=data.error?'#fe9160':'#64dcaa';
+  $('directory').textContent=data.directory;$('agent').textContent='北京时间 · '+(data.agent==='RunDesk'?'RunDesk':'共享目录')+' 接收任务';
+  if(data.error)$('message').textContent=data.error;
+  else if($('message').textContent.startsWith('更新失败')||$('message').textContent.startsWith('收件箱暂时'))$('message').textContent='';
+  let sig=JSON.stringify(data.rows);if(sig===signature)return;
+  let container=$('rows');let fragment=document.createDocumentFragment();for(let x of data.rows)fragment.append(row(x));fill(container,fragment);signature=sig;
+  if(!data.rows.length)container.append(tag('div','zero',!data.seen?'目录检查中…':'收件箱为空。把资料放进上方目录，系统会自动发现。'));
+  $('total').textContent='共 '+data.rows.length+' 条记录';
+ }catch(err){$('message').textContent='更新失败 · '+err.message;$('lamp').style.color='#f9897d';$('seen').textContent='连接异常'}
+}
+$('close').onclick=()=>$('history').close();
+$('refresh').onclick=()=>{$('message').textContent='';loadRows()};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('directory').textContent);fill($('copy'),icons('check'));setTimeout(()=>fill($('copy'),icons('copy')),1400)}
+ catch{window.getSelection().selectAllChildren($('directory'));$('message').textContent='路径已选中，可以手动复制。'}};
+loadRows();setInterval(()=>{if(!document.hidden)loadRows()},4000)
+})();
+</script>
+{% endblock %}

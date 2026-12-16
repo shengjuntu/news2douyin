@@ -1,0 +1,27 @@
+<header id="n2d-head">
+  <div class="n2d-top">
+    <a class="n2d-logo" href="/radar/world" aria-label="News2Douyin 首页"><svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true"><path fill="#f45372" d="M2 5h6v18H2zM11 10h6v13h-6zM20 2h6v21h-6z"/><path fill="#70e0da" d="M2 2h6v3H2zM11 6h6v4h-6zM20 12h6v11h-6z"/></svg>News2Douyin</a>
+    <nav class="n2d-areas" aria-label="主导航">
+    {% for key, title, href in shell.areas %}
+      <a href="{{ href }}" data-area="{{ key }}"{% if shell.group==key %} aria-current="true"{% endif %}>{{ title }}</a>
+    {% endfor %}
+    </nav>
+    <details id="n2d-admin" {% if shell.group=='admin' %}class="n2d-selected"{% endif %}>
+      <summary><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 7h5m5 0h8M3 17h9m5 0h4"/><circle cx="10.5" cy="7" r="2.5"/><circle cx="14.5" cy="17" r="2.5"/></svg>运行管理 <span aria-hidden="true">⌄</span></summary>
+      <div>{% for label, href, _ in shell.admin %}<a href="{{ href }}"{% if shell.current==href %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</div>
+    </details>
+  </div>
+</header>
+{% if shell.sections %}
+<nav class="n2d-sub" aria-label="工作区导航">
+{% for label, href, _ in shell.sections %}<a href="{{ href }}"{% if href==shell.current %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+{% endif %}
+<script>
+(()=>{
+ const menu=document.getElementById('n2d-admin');
+ document.addEventListener('click',event=>{if(menu.open&&!menu.contains(event.target))menu.open=false});
+ document.addEventListener('keydown',event=>{if(menu.open&&event.key==='Escape'){menu.open=false;menu.querySelector('summary').focus()}});
+ menu.addEventListener('focusout',event=>{if(event.relatedTarget&&!menu.contains(event.relatedTarget))menu.open=false});
+})();
+</script>

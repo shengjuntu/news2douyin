@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from .navigation import navigation
 
 from fastapi import FastAPI, Form, Query, HTTPException
 from fastapi.responses import HTMLResponse, RedirectResponse, FileResponse
@@ -49,7 +50,7 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
 
     def render(name: str, **ctx) -> HTMLResponse:
         page = env.get_template(name)
-        return HTMLResponse(page.render(fmt_ts=_fmt_ts, active=ctx.pop('active', ''), **ctx))
+        return HTMLResponse(page.render(shell=navigation(name, ctx.get("active"), "work" in ctx), fmt_ts=_fmt_ts, active=ctx.pop('active', ''), **ctx))
 
     from .causal import register as register_causal
     register_causal(app, engine, render)
@@ -345,6 +346,12 @@ def register_webui_routes(app: FastAPI, engine, scheduler, storage_root: str) ->
     register_workbench(app,engine,storage_root,render)
     from .candidates import register as register_candidates
     register_candidates(app,engine,storage_root,render)
+    from .wiki_pages import register as register_wiki_pages
+    register_wiki_pages(app, storage_root, render)
+    from .workspaces import register as register_workspaces
+    register_workspaces(app, engine, render)
+    from .wiki_inbox import register as register_wiki_inbox
+    register_wiki_inbox(app, storage_root, render)
     from .knowledge import register as register_knowledge
     register_knowledge(app,engine,render)
     from .intake import register as register_intake

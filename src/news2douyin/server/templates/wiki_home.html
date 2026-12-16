@@ -1,0 +1,40 @@
+{% extends 'base.html' %}
+{% block title %}知识库 · News2Douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<section class="ns">
+  <div class="ns-line ns-bar">
+    <h1>知识库</h1>
+    <div class="ns-links"><a class="ns-btn" href="/wiki/inbox">Wiki 收件箱</a><a class="ns-btn primary" href="/wiki/edit">＋ 新建页面</a></div>
+  </div>
+  <div class="ns-split">
+    <div>
+      <form class="ns-search" style="margin-top:0" action="/wiki">
+        <input type="search" name="q" value="{{ q }}" maxlength="400" aria-label="搜索 Wiki" placeholder="搜索标题、路径或正文">
+        <button type="submit">搜索</button>{% if q %}<a style="white-space:nowrap" href="/wiki">清除</a>{% endif %}
+      </form>
+      <div class="ns-line"><h2>{{ '搜索结果' if q else '最近更新' }}</h2><small>{{ total }} 页</small></div>
+      <div class="ns-panel">
+      {% for p in items %}
+        <a class="ns-item" href="{{ p.href }}"><div><b>{{ p.title }}</b><small>{{ p.path }}</small></div><time>{{ p.updated|local_ts('Asia/Shanghai') }}</time></a>
+      {% else %}
+        <div class="ns-empty">
+        {% if q %}没有匹配的页面。{% if q|length<=120 and '/' not in q %}<a href="/wiki/edit?title={{ q|urlencode }}">用这个标题新建页面</a>{% endif %}
+        {% else %}还没有 Wiki 页面。可以<a href="/wiki/edit">写第一张卡片</a>，或将资料放入收件箱交给 Agent。{% endif %}
+        </div>
+      {% endfor %}
+      </div>
+      <div class="ns-links">{% if start %}<a href="/wiki?q={{ q|urlencode }}&amp;start={{ [start-30,0]|max }}">← 上一页</a>{% endif %}{% if start+30<total %}<a href="/wiki?q={{ q|urlencode }}&amp;start={{ start+30 }}">下一页 →</a>{% endif %}</div>
+    </div>
+    <aside>
+      <div class="ns-panel ns-pad ns-rail" style="margin-top:0">
+        <h2>页面关联</h2>
+        <p>在正文中写入 <code>[[页面标题]]</code>，即可跳转并查看反向链接。</p>
+        <p class="quiet">出现同名页面时，用相对路径指定，例如 <code>[[机构/商务部.md]]</code>。</p>
+      </div>
+      <details class="ns-panel ns-pad"><summary style="cursor:pointer">本地 Markdown 目录 · {{ count }} 页</summary><p class="quiet" style="overflow-wrap:anywhere">{{ root }}</p></details>
+    </aside>
+  </div>
+  {% if skipped %}<details class="ns-alert"><summary>还有 {{ skipped|length }} 项无法读取，点击查看路径</summary>{% for s in skipped %}<p>{{ s }}</p>{% endfor %}</details>{% endif %}
+</section>
+{% endblock %}

@@ -1,4 +1,5 @@
 from pathlib import Path
+from .navigation import navigation
 
 from fastapi import Request, HTTPException
 from fastapi.responses import HTMLResponse, Response, RedirectResponse
@@ -32,7 +33,7 @@ def register_short_script_routes(app, engine, storage_root):
             from ..research.lifecycle import archive_state
             if archive_state(s, case_id)['deleted_at']:
                 return RedirectResponse('/workbench?view=trash', 303)
-        return HTMLResponse(env.get_template('short_scripts.html').render(active='short_scripts', case_id=case_id))
+        return HTMLResponse(env.get_template('short_scripts.html').render(shell=navigation('short_scripts.html'), active='short_scripts', case_id=case_id))
 
     @app.get('/api/short-scripts')
     def listing():

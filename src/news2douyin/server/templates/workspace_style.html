@@ -1,0 +1,95 @@
+<style>
+:root{--ns-paper:#151b25;--ns-line:#2b3443;--ns-quiet:#a3b2c7;--ns-ink:#eff4fa;--ns-accent:#70dbd3}
+body{background:#0e1219;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+#n2d-head{background:#131923;padding:0 22px;display:block;position:sticky;z-index:18;border-bottom:1px solid var(--ns-line);top:0}
+.n2d-top,.n2d-logo,.n2d-areas,#n2d-admin summary,.n2d-sub,.ns-line{display:flex;align-items:center}
+.n2d-top{max-width:1370px;margin:auto;gap:clamp(16px,3vw,48px)}
+.n2d-logo{gap:9px;color:white;font-size:17px;font-weight:700;letter-spacing:-.4px}
+.n2d-logo:hover,.n2d-sub a:hover{ text-decoration:none }
+.n2d-areas{gap:clamp(4px,1vw,15px);flex:1}
+.n2d-areas a,.n2d-sub a{color:var(--ns-quiet);white-space:nowrap;line-height:20px}
+.n2d-areas a{padding:20px 10px 18px;font-weight:500;border-radius:0;border-bottom:3px solid transparent}
+.n2d-areas a[aria-current]{color:white;border-color:var(--ns-accent)}
+.n2d-areas a:hover,.n2d-sub a:hover{color:white;background:#202936}
+#n2d-admin{position:relative;margin-left:auto}
+#n2d-admin summary{list-style:none;padding:9px 5px;color:#b8c5d6;gap:7px;cursor:pointer;white-space:nowrap;font-size:13px}
+#n2d-admin summary::-webkit-details-marker{display:none}
+#n2d-admin[open] summary,#n2d-admin.n2d-selected summary{color:var(--ns-accent)}
+#n2d-admin>div{position:absolute;right:0;top:calc(100% + 6px);z-index:100;background:#1a222f;border:1px solid #384356;padding:6px;border-radius:10px;width:182px;box-shadow:0 15px 48px #03050990;max-height:70vh;overflow:auto}
+#n2d-admin a{display:block;color:#ced7e5;padding:10px 14px;border-radius:6px;font-size:14px}
+#n2d-admin a:hover,#n2d-admin a[aria-current]{background:#263548;color:white;text-decoration:none}
+.n2d-sub{max-width:1200px;gap:4px 8px;padding:17px 20px 0;margin:auto;flex-wrap:wrap}
+.n2d-sub a{font-size:13px;padding:7px 12px}
+.n2d-sub a[aria-current]{color:#8cebe1;background:#173334}
+.ns{line-height:1.6;color:var(--ns-ink);padding:4px 0 32px}
+.ns h1{font-size:27px;font-weight:650;letter-spacing:.02em;margin:0;overflow-wrap:anywhere}
+.ns h2{color:#dfebf7;font-size:16px;margin:0 0 12px}
+.ns p{margin:5px 0}
+.ns .ns-line{justify-content:space-between;gap:10px;flex-wrap:wrap}
+.ns .ns-line h2{margin:0}
+.ns small,.ns .quiet,.ns time{color:var(--ns-quiet);font-size:13px}
+.ns .ns-bar{margin:4px 0 22px}
+.ns a{color:var(--ns-accent)}
+.ns .ns-btn,.ns button{cursor:pointer;display:inline-flex;align-items:center;justify-content:center;min-height:37px;gap:6px;font-weight:580;padding:8px 15px;border-radius:7px;background:#253041;color:#f5f8fc;font-size:14px;border:1px solid #334056;white-space:nowrap}
+.ns .ns-btn:hover,.ns button:hover{background:#334257;text-decoration:none}
+.ns .primary{background:#dc2850;color:#fff;border-color:#ee365e}
+.ns .primary:hover{background:#bc2043}
+.ns .ns-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px;margin-bottom:27px}
+.ns .ns-tile{padding:20px;border:1px solid var(--ns-line);border-radius:11px;color:var(--ns-ink);background:var(--ns-paper);transition:background .16s}
+.ns a.ns-tile:hover{border-color:#447878;background:#1c2633;text-decoration:none}
+.ns .ns-tile svg{color:var(--ns-accent);margin-bottom:13px}
+.ns .ns-tile strong{display:block;font-size:17px;line-height:1.5}
+.ns .ns-tile p{color:#aab8ca;font-size:13px;margin:6px 0 0}
+.ns .ns-tile span{float:right;color:#82a2b9}
+.ns .ns-panel{overflow:hidden;margin:12px 0 21px;border-radius:10px;background:var(--ns-paper);border:1px solid var(--ns-line)}
+.ns .ns-links{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+.ns .ns-item{display:flex;align-items:center;gap:12px;padding:15px 19px;border-bottom:1px solid var(--ns-line);font-size:14px;color:#e3eaf5;overflow-wrap:anywhere}
+.ns .ns-item:last-child{border-bottom:0}
+.ns a.ns-item:hover{background:#1b2633;text-decoration:none;color:#82e7dc}
+.ns .ns-item>div{flex:1;min-width:0}
+.ns .ns-item time{font-variant-numeric:tabular-nums;white-space:nowrap}
+.ns .ns-item small{display:block;margin-top:3px}
+.ns .ns-empty{padding:28px 20px;color:#b9c9de}
+.ns .ns-tag{display:inline-flex;color:#8cebe1;background:#193435;font-size:12px;padding:3px 8px;border-radius:6px}
+.ns .ns-search{display:flex;align-items:center;gap:8px;margin:20px 0;max-width:640px}
+.ns input,.ns textarea{background:#141c28;border:1px solid #344256;color:#f0f3f8;font:inherit;width:100%;min-width:0;line-height:1.6;padding:9px 12px;border-radius:7px}
+.ns .ns-alert{padding:11px 15px;background:#32281d;border:1px solid #705133;color:#fdce90;border-radius:8px;margin:10px 0}
+.ns .ns-split{display:grid;grid-template-columns:minmax(0,1fr) 286px;gap:22px;align-items:start}
+.ns .ns-pad{padding:18px 20px}
+.ns .ns-pad a{overflow-wrap:anywhere}
+.ns .ns-edit textarea{min-height:47vh;font-family:"Cascadia Code",monospace;font-size:15px}
+.ns .ns-edit label{display:block;margin:16px 0 6px;color:#c3d3e6}
+.ns .ns-prose{line-height:1.9;overflow-wrap:anywhere;font-size:15px;padding:6px 26px 26px}
+.ns .ns-prose :is(h1,h2,h3){margin:22px 0 8px}
+.ns .ns-prose h1{font-size:21px}
+.ns .ns-prose h2{font-size:18px}
+.ns .ns-prose blockquote{margin:12px 0;padding-left:14px;color:#bacade;border-left:3px solid #476873}
+.ns .ns-prose pre{white-space:pre-wrap}
+.ns .ns-prose table{display:block;overflow-x:auto}
+.ns .ns-prose code{background:#0c141c}
+.ns .ns-prose a.ns-broken{color:#f4c888;border-bottom:1px dashed #b99161}
+.ns .ns-rail{display:flex;flex-direction:column;gap:9px}
+.ns .ns-rail a{line-height:1.6}
+@media(max-width:980px){
+ #n2d-head{position:static;padding:0 12px}
+ .n2d-top{flex-wrap:wrap;gap:0;padding:5px 0 0}
+ .n2d-areas{order:3;flex:0 0 100%;justify-content:space-between}
+ .n2d-areas a{padding:10px 8px;font-size:13px}
+ .n2d-sub{padding:12px 12px 0;gap:5px}
+ .n2d-sub a{padding:4px 7px}
+ .ns .ns-split{grid-template-columns:minmax(0,1fr);gap:0}
+}
+@media(max-width:640px){
+ .n2d-areas{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+ .n2d-areas a{padding:7px;text-align:center;border-width:2px}
+ .ns .ns-grid{grid-template-columns:1fr;gap:10px}
+ .ns .ns-tile{padding:13px 15px}
+ .ns .ns-tile svg{margin:2px 10px 10px 0;float:left}
+ .ns h1{font-size:22px}
+ .ns .ns-tile p{margin-left:34px}
+ .ns .ns-item{padding:12px;flex-wrap:wrap}
+ .ns .ns-item time{font-size:11px}
+ .ns .ns-prose{padding:0 15px 15px}
+ .ns .ns-bar{margin-bottom:14px}
+}
+</style>

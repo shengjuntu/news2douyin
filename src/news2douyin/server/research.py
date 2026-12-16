@@ -3,6 +3,7 @@ import os
 import hmac
 import json
 from pathlib import Path
+from .navigation import navigation
 from urllib.parse import urlsplit
 
 from fastapi import Form, Query, Request, HTTPException
@@ -77,7 +78,7 @@ def register_research_routes(app, engine, storage_root):
 
     def page(name, **context):
         context.setdefault('active', 'workbench')
-        return HTMLResponse(env.get_template(name).render(**context))
+        return HTMLResponse(env.get_template(name).render(shell=navigation(name, context.get("active")), **context))
 
     from .finance import register as register_finance
     register_finance(app, engine, storage_root, page)
@@ -287,7 +288,7 @@ def register_research_routes(app, engine, storage_root):
             version = params.get('protocolVersion')
             result = {'protocolVersion': version if version in supported else '2025-03-26',
                       'capabilities': {'tools': {'listChanged': False}},
-                      'serverInfo': {'name': 'news2douyin-research', 'version': '0.91.0'}}
+                      'serverInfo': {'name': 'news2douyin-research', 'version': '0.92.0'}}
         elif method == 'ping':
             result = {}
         elif method == 'tools/list':

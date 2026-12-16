@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}{{ desk.title }} · News2Douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% set icons={
+ '趋势':'M3 3v18h18 M6 15l4-5 4 3 6-7 M15 6h5v5',
+ '线索':'M16 16l5 5 M18 10.5A7.5 7.5 0 1 1 3 10.5A7.5 7.5 0 1 1 18 10.5',
+ '关系':'M5 8a3 3 0 1 0 0-6a3 3 0 1 0 0 6M18 10a3 3 0 1 0 0-6a3 3 0 1 0 0 6M11 22a3 3 0 1 0 0-6a3 3 0 1 0 0 6M8 5l7 1M6 8l4 8M17 10l-5 6',
+ '文稿':'M5 3h10l4 4v14H5Z M14 3v5h5M9 12h6M9 16h6',
+ '视频':'M2 5h14v14H2ZM16 10l6-3v10l-6-3ZM7 9l4 3-4 3Z',
+ '信源':'M4 17v4h4v-4z M4 10a11 11 0 0 1 11 11 M4 3a18 18 0 0 1 18 18',
+ '订阅':'M3 4h18v16H3z M3 6l9 7 9-7'} %}
+<section class="ns">
+ <div class="ns-line ns-bar"><h1>{{ desk.title }}</h1><a class="ns-btn primary" href="{{ desk.action[1] }}">{{ desk.action[0] }}</a></div>
+ {% if active=='data' %}<form class="ns-search" action="/articles"><input name="q" aria-label="搜索新闻库" placeholder="输入标题或正文关键词"><button>搜索新闻库</button></form>{% endif %}
+ <div class="ns-grid">{% for icon,title,summary,link in desk.links %}
+  <a class="ns-tile" href="{{ link }}"><span aria-hidden="true">↗</span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ icons[icon] }}"/></svg>
+   <strong>{{ title }}</strong><p>{{ summary }}</p></a>
+ {% endfor %}</div>
+ <div class="ns-line"><h2>{{ desk.recent }}</h2><a href="{{ desk.more }}">查看全部 →</a></div>
+ <div class="ns-panel">
+ {% for title,desc,date,url in rows %}<a class="ns-item" href="{{ url }}"><div>{{ title }}{% if desc %}<small>{{ desc }}</small>{% endif %}</div><time>{{ date|local_ts('Asia/Shanghai') }}</time></a>
+ {% else %}<div class="ns-empty">{{ warning or desk.empty }}</div>{% endfor %}
+ </div>
+ <div class="ns-links">{% for title,link in desk.secondary %}<a href="{{ link }}">{{ title }}</a>{% endfor %}</div>
+</section>
+{% endblock %}

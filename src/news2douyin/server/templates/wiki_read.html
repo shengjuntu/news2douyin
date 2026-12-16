@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}{{ page.title }} · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<section class="ns">
+ <div class="ns-line ns-bar">
+  <div><a href="/wiki">← 返回知识库</a><p class="quiet" style="overflow-wrap:anywhere">{{ page.path }}　·　更新于 {{ page.updated|local_ts('Asia/Shanghai') }}</p></div>
+  <a class="ns-btn" href="/wiki/edit?path={{ page.path|urlencode }}">编辑页面</a>
+ </div>
+ <div class="ns-split">
+  <article class="ns-panel ns-prose" style="margin-top:0">{% if not page.body.lstrip().startswith('# ') %}<h1>{{ page.title }}</h1>{% endif %}{{ prose|safe }}</article>
+  <aside>
+    <div class="ns-panel ns-pad ns-rail" style="margin-top:0">
+     <h2>反向链接 · {{ backlinks|length }}</h2>
+     {% for p in backlinks %}<a href="{{ p.href }}">{{ p.title }}</a>{% else %}<small>还没有页面引用这里。</small>{% endfor %}
+    </div>
+    <div class="ns-panel ns-pad ns-rail">
+     <h2>文中关联 · {{ links|length }}</h2>
+     {% for title,paths in links %}
+       {% if paths|length==1 %}<a href="/wiki/page?path={{ paths[0]|urlencode }}">{{ title }}</a>
+       {% elif paths %}<a href="/wiki?q={{ title|urlencode }}">{{ title }} · 同名待选</a>
+       {% else %}<a href="/wiki?q={{ title|urlencode }}">{{ title }} · 未创建</a>{% endif %}
+     {% else %}<small>正文未引用其他 Wiki 页面。</small>{% endfor %}
+    </div>
+    {% if history is none %}<p class="ns-alert">无法读取编辑快照，请检查历史目录和权限。</p>
+    {% else %}<details class="ns-panel ns-pad"><summary style="cursor:pointer">编辑前快照 · {{ history|length }}</summary>
+    {% for digest, date in history %}<p><a href="/wiki/edit?path={{ page.path|urlencode }}&amp;restore={{ digest }}">{{ date|local_ts('Asia/Shanghai',true) }} · 预览</a></p>{% else %}<p class="quiet">在页面编辑器里保存修改时保留旧正文。</p>{% endfor %}
+    </details>{% endif %}
+  </aside>
+ </div>
+</section>
+{% endblock %}
