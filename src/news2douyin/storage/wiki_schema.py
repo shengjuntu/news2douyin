@@ -1,5 +1,5 @@
 """Append-only Wiki revisions and one durable change per proposed page."""
-from sqlalchemy import Column, Integer, String, Table, Text, Index
+from sqlalchemy import Column, Integer, String, Table, Text, Index, LargeBinary
 from sqlmodel import SQLModel
 
 revision = Table(
@@ -314,4 +314,27 @@ event_index = Table(
     'wiki_event_index', SQLModel.metadata,
     Column('day', String(10), primary_key=True),
     Column('batch', Integer, nullable=False),
+)
+
+# One human-approved global trial per Shanghai day. The compact pending list
+# contains only unchanged, eligible deferrals, not copies of all source evidence.
+budget_day = Table(
+    'wiki_budget_day', SQLModel.metadata,
+    Column('day', String(10), primary_key=True),
+    Column('revision', Integer, nullable=False),
+    Column('updated', String(40), nullable=False),
+    Column('token', String(64), nullable=False),
+    Column('settings', Text, nullable=False),
+    Column('snapshot', Text, nullable=False),
+    Column('pending', Text, nullable=False),
+)
+
+# Frozen ranking inputs, one compressed record per retained joint plan.
+replay_day = Table(
+    'wiki_replay_day', SQLModel.metadata,
+    Column('day', String(10), primary_key=True),
+    Column('revision', Integer, nullable=False),
+    Column('token', String(64), nullable=False),
+    Column('fingerprint', String(64), nullable=False),
+    Column('payload', LargeBinary, nullable=False),
 )

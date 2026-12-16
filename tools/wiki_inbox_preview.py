@@ -455,6 +455,88 @@ def event_demo(root):
     return app
 
 
+def budget_demo(root,case='hot'):
+    """Offline preview with a fictional, saved previous round and an optional news spike."""
+    from datetime import datetime,time,timedelta
+    from sqlalchemy import insert
+    from news2douyin.server import wiki_daily as daily, wiki_goals as goals, wiki_framework as fw, wiki_budget as budget
+    from news2douyin.server.wiki_core import encode
+    from news2douyin.digest.models import DailyDigestIssue
+    app=build(root)
+    app.state.wiki_budget_demo={'hot':'热点日','quiet':'安静日','sparse':'长期题不足'}[case]
+    core=app.state.wiki_core
+    app.state.wiki_inbox.scan()
+    DailyDigestIssue.metadata.create_all(core.engine,tables=[DailyDigestIssue.__table__])
+    names=['甲国','乙国','丙国','丁国','戊国','己国']
+    subjects='、'.join(names)
+    for domain,members,target in [('贸易政策',subjects,1),('工业体系','甲国、乙国' if case=='sparse' else subjects,
+                                                       1 if case=='sparse' else 2)]:
+        args=dict(scope='group',domain=domain,subjects=members,label='演示六国' if members==subjects else '演示两国',
+                  priority=3,target=target,days=90)
+        goals.commit(core,goals.preview(core,**args)['token'],**args)
+    fw.apply_templates(core,subjects,['trade-doc','trade-scope'],1,3)
+    today=goals.local_day()
+    prior=today-timedelta(days=1)
+    with core.engine.begin() as conn:
+        old=budget._read(core,conn,prior,dict(budget=20),include_pending=True)
+        stamp=datetime.combine(prior,time(10),tzinfo=goals.ZONE).isoformat()
+        conn.execute(insert(budget.D).values(day=prior.isoformat(),revision=1,token=old['token'],updated=stamp,
+                     settings=encode(old['params']),pending=encode(old['pending']),
+                     snapshot=encode(budget.snapshot(old,stamp,1))))
+        reports=[] if case=='quiet' else [
+            dict(key=f'{i}-{j}',title=name+'宣布调整关税和原产地范围（演示）',
+                 source_url=f'https://example.org/demo/{i}?utm_source={j}') for i,name in enumerate(names) for j in range(5)]
+        conn.execute(insert(DailyDigestIssue.__table__).values(day=today.isoformat(),status='ready',items_json=encode(reports)))
+    day=today.isoformat()
+    daily.run(core,day,daily.reserve(core,day),propagate=True)
+    return app
+
+
+def replay_demo(root):
+    """Build 7 synthetic days before starting the preview service, with no network."""
+    from contextlib import ExitStack
+    from datetime import datetime,time,timedelta,timezone
+    from unittest.mock import patch
+    from sqlalchemy import insert
+    from news2douyin.server import wiki_daily as daily, wiki_goals as goals, wiki_framework as fw, wiki_budget as budget
+    from news2douyin.server.wiki_core import encode
+    from news2douyin.digest.models import DailyDigestIssue
+    app=build(root)
+    app.state.wiki_replay_demo=True
+    core=app.state.wiki_core
+    app.state.wiki_inbox.scan()
+    DailyDigestIssue.metadata.create_all(core.engine,tables=[DailyDigestIssue.__table__])
+    names=['甲国','乙国','丙国','丁国','戊国','己国']
+    subjects='、'.join(names)
+    today=goals.local_day()
+    for i,spike in enumerate([0,6,0,0,0,0,2]):
+        d=today-timedelta(days=6-i)
+        day=d.isoformat()
+        clock=min(datetime.combine(d,time(11,30),tzinfo=goals.ZONE),datetime.now(goals.ZONE))
+        stamp=clock.astimezone(timezone.utc).isoformat()
+        # The clock is scoped to the isolated demo builder, never a request.
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(goals,'local_day',return_value=d))
+            for module in (goals,fw,daily,budget):
+                stack.enter_context(patch.object(module,'now',return_value=stamp))
+            if i==0:
+                for domain,target in [('贸易政策',1),('工业体系',2)]:
+                    args=dict(scope='group',domain=domain,subjects=subjects,label='演示六国',
+                              priority=3,target=target,days=90)
+                    goals.commit(core,goals.preview(core,**args)['token'],**args)
+                fw.apply_templates(core,subjects,['trade-doc','trade-scope'],1,3)
+            reports=[dict(key=f'{i}-{j}-{n}',title=name+'宣布调整关税和原产地范围（演示）',
+                          source_url=f'https://example.org/demo/{i}/{j}?utm_source={n}')
+                     for j,name in enumerate(names[:spike]) for n in range(5)]
+            with core.engine.begin() as conn:
+                conn.execute(insert(DailyDigestIssue.__table__).values(day=day,status='ready',items_json=encode(reports)))
+            daily.run(core,day,daily.reserve(core,day),propagate=True)
+            result=budget.preview(core,budget=20)
+            budget.commit(core,result['token'],result['revision'],**result['params'])
+    return app
+
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -471,7 +553,20 @@ if __name__ == '__main__':
     parser.add_argument('--research-tasks-demo',action='store_true',help='比较单国纵深与跨国横向研究清单')
     parser.add_argument('--daily-demo',action='store_true',help='在临时目录试用每日增量整理、去重与提议审核')
     parser.add_argument('--event-demo',action='store_true',help='临时库演示事件对研究试排的影响，所有资料均为模拟')
+    parser.add_argument('--budget-demo',nargs='?',const='hot',choices=['hot','quiet','sparse'],
+                        help='在临时库演示联合预算，可选热点日、安静日或长期题不足')
+    parser.add_argument('--replay-demo',action='store_true',help='临时库回放七个模拟研究日，对比六组安排')
     args = parser.parse_args()
+    if args.replay_demo:
+        with TemporaryDirectory(prefix='n2d-replay-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/research-replay' % args.port)
+            uvicorn.run(replay_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
+    if args.budget_demo:
+        with TemporaryDirectory(prefix='n2d-budget-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/research-budget' % args.port)
+            uvicorn.run(budget_demo(folder,args.budget_demo),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.event_demo:
         with TemporaryDirectory(prefix='n2d-event-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/research-tasks?budget=4' % args.port)

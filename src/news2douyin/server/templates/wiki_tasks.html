@@ -50,7 +50,7 @@
 </form>
 {% endmacro %}
 <section class="ns ka ledger cplan rt">
- <div class="ns-line"><div class="ns-links"><a href="/wiki/country-plan">← 国别规划</a><a href="/wiki/schedule">已登记问题调度</a><a href="/wiki/daily">每日增量</a></div>
+ <div class="ns-line"><div class="ns-links"><a href="/wiki/country-plan">← 国别规划</a><a href="/wiki/schedule">已登记问题调度</a><a href="/wiki/daily">每日增量</a><a href="/wiki/research-budget">联合预算 →</a></div>
  {% if p.domain %}<a href="{{ url('/api'+base,**p) }}">导出两份试排 JSON ↓</a>{% endif %}</div>
  <div class="head"><h1>研究任务试排</h1><small>两种方案分别使用同一份预算。按上海日期 {{ data.date }} 核对，不会派发任务。</small></div>
  {% if demo %}<p class="notice">演示库 · 以下新闻、官方公告和 TradeView 数据均为虚构示例。试试把预算改为 4 点，切换「对照原计划」。</p>{% endif %}

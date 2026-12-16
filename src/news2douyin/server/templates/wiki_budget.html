@@ -1,0 +1,155 @@
+{% extends 'base.html' %}
+{% block title %}联合预算 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+<style>
+.joint{--blue:#8ebeff;--line:#2a3848;font-variant-numeric:tabular-nums}
+.joint [hidden]{display:none!important}.joint .config{display:grid;grid-template-columns:repeat(6,minmax(0,1fr)) auto;gap:14px;align-items:end}
+.joint .config label{font-size:13px;color:var(--sub);min-width:0}
+.joint .config input,.joint .config select{margin-top:5px;width:100%;height:39px;background:#101924;border:1px solid #39485e;border-radius:6px;color:#edf4ff;padding:7px 10px;font:15px system-ui}
+.joint .config button{height:39px}.joint .ns-panel{padding:18px 20px;margin-bottom:14px}
+.joint .balance{background:linear-gradient(112deg,#152832,#161e2a 66%)}
+.joint .total{font-weight:620;font-size:23px;margin-right:12px}
+.joint .meter{display:flex;height:12px;border-radius:6px;overflow:hidden;background:repeating-linear-gradient(120deg,#354354,#354354 4px,#2c3849 4px,#2c3849 8px);margin:14px 0}
+.joint .research{--tone:var(--green)}.joint .event{--tone:var(--blue)}
+.joint .meter span,.joint .chip:before{background:var(--tone)}
+.joint .chip:before{content:'';display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:7px}
+.joint .usage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px;margin:6px 0 12px}
+.joint .chip,.joint .usage strong{font-weight:580;color:var(--tone)}.joint .usage small{display:block;margin-top:3px}
+.joint .usage strong{font-size:18px;margin-left:10px}
+.joint .foot{border-top:1px solid var(--line);padding-top:12px;font-size:13px;color:var(--sub)}
+.joint .ns-alert,.joint .warning{font-size:14px;color:var(--amber)}
+.joint .tools{margin:12px 0;gap:9px}.joint .tools select{min-width:110px;max-width:250px;font-size:14px}
+.joint #list{scroll-margin-top:108px}.joint .ns-links,.joint .tabs a{font-size:14px}
+.joint .tasks{padding:0}.joint .entry{display:grid;grid-template-columns:90px minmax(0,1.5fr) minmax(0,1fr) auto;gap:18px;border-bottom:1px solid var(--line);padding:16px 18px;font-size:14px;align-items:start}
+.joint .entry:last-child{border:0}.joint .entry small{display:block;margin-top:3px}
+.joint .entry strong{display:block;margin:4px 0;font-size:15px;font-weight:550}
+.joint .entry .badge{color:var(--tone);font-weight:550}.joint .entry .reason{color:var(--sub);line-height:1.75;font-size:13px}
+.joint .entry .cost{text-align:right}.joint .entry .cost b{display:block;font-size:16px}
+.joint .entry .cost a{display:block;margin-top:7px}.joint .entry .cue{margin-top:6px;color:var(--sub);font-size:13px}
+.joint .saved{padding:13px 16px}.joint .saved ol{max-height:300px;overflow:auto;line-height:1.85;padding-left:28px}
+.joint .ns-pad{padding:18px}.joint .tabs{gap:7px}
+@media(max-width:980px){.joint .config{grid-template-columns:repeat(4,minmax(0,1fr))}.joint .entry{grid-template-columns:86px minmax(0,1fr) auto;gap:8px 12px}.joint .entry .reason{grid-column:2/4}.joint .entry .cost{grid-column:3;grid-row:1}}
+@media(max-width:650px){.joint .usage{grid-template-columns:1fr;gap:10px}.joint .config{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.joint .config button{grid-column:1/-1}
+.joint .ns-panel:not(.tasks){padding:14px}.joint .tools select{flex:auto;max-width:100%}.joint .entry{padding:14px;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px}.joint .entry .reason{grid-column:1/3}.joint .entry .cost{grid-column:2;grid-row:1/3}.joint .entry .kind small{display:inline;margin-left:9px}.joint .entry .cost a{max-width:96px}.joint .entry .info{grid-column:1}.joint .total{font-size:21px}}
+</style>
+{% macro save(action,label) %}
+<form action="{{ base }}/save" method="post" data-checked class="approval">
+ {% for name,value in p.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+ <input type="hidden" name="token" value="{{ data.token }}"><input type="hidden" name="revision" value="{{ data.revision }}">
+ <input type="hidden" name="action" value="{{ action }}">
+ <button type="submit">{{ label }}</button><p class="ns-alert" role="alert" hidden></p>
+</form>
+{% endmacro %}
+<section class="ns ka ledger cplan joint">
+ <div class="ns-line"><div class="ns-links"><a href="/wiki/country-plan">国别规划</a><a href="/wiki/research-tasks">任务试排</a><a href="/wiki/daily">每日增量</a><a href="/wiki/research-replay">调度回放 →</a></div>
+ <div class="ns-links"><a href="/api{{ base }}?{{ query }}">导出完整试排 ↓</a></div></div>
+ <div class="head"><h1>联合预算</h1><small>{{ data.day }}　·　{{ data.subjects|length }} 个研究对象，{{ data.domains|length }} 个领域共用一份预算。保存会同时记录完整候选供调度回放，不会派发任务。</small></div>
+ {% if demo %}<p class="notice">演示库 · {{ demo }}　使用虚构新闻和模拟的上轮清单。退出后自动清理。</p>{% endif %}
+ {% if not data.domains %}<div class="ns-panel"><h2>先确定要研究哪些国家和领域</h2><p>联合预算会汇总生效规划中的缺口、复核、分歧与近期事件。</p><a href="/wiki/country-plan/edit?scope=group">设置共同目标 →</a></div>
+ {% else %}
+ <div class="ns-panel">
+  <form method="get" action="{{ base }}" id="settings" class="config">
+   {% for key,label in [('budget','总预算 · 点'),('reserve','主动保障 %'),('share','事件常规份额 %'),('cap','事件上限 %')] %}
+   <label>{{ label }}<input type="number" required name="{{ key }}" value="{{ p[key] }}" step="1" min="{{ 1 if key=='budget' else 0 }}" max="{{ 10000 if key=='budget' else 100 }}"></label>
+   {% endfor %}
+   {% for key,label in [('borrow','余量借用'),('aging','等待补偿')] %}
+   <label>{{ label }}<select name="{{ key }}">{% for value in [1,0] %}<option value="{{ value }}"{% if p[key]==value %} selected{% endif %}>{{ '开启' if value else '关闭' }}</option>{% endfor %}</select></label>
+   {% endfor %}
+   <button class="primary" type="submit">重新试排</button>
+  </form>
+  <p id="adjust" class="warning" role="status" hidden></p>
+ </div>
+ <div class="ns-line hint"><details><summary>分配规则与等待补偿</summary>
+  <p>主动研究优先保留 {{ s.floor }} 点，常规份额 {{ s.research.quota }} 点。事件复核常规份额 {{ s.event.quota }} 点，最高 {{ s.cap }} 点。任务不可拆分。允许借用时，优先满足可实现的主动保障，事件可借剩余额度，再把未使用的点数交给主动研究补位。</p>
+  <p>同时有事件和长期缺口的题，只从事件额度扣一次。每路先看分歧，再看规划优先级和补偿，同等条件下按对象轮流选题。每被已保存计划暂缓一轮加 1，最多加 5。关闭补偿只取消加分，仍记录本轮暂缓。</p>
+  <p>只保存每日最后一版。前一轮取最近一个已保存日期。暂停、已完成、等待新资料、超过单项限额的任务均不累计。点数是成本估计。没有调用模型。</p>
+  <a href="{{ base }}?{{ defaults }}">按默认参数重算</a>
+ </details><small>{{ '上轮计划 · '~data.previous if data.previous else '还没有上轮计划' }}</small></div>
+ {% if data.sources.pending %}<p class="warning">旧批次尚未建立事件索引，打开日期后重新整理。
+ {% for day in data.sources.pending %}<a href="/wiki/daily?day={{ day }}">{{ day }}</a>　{% endfor %}</p>{% endif %}
+ {% if data.info.skipped or data.info.waiting %}<p class="warning">有 {{ data.info.waiting }} 页待同步、{{ data.info.skipped }} 项不可读，<a href="/wiki">检查 Wiki</a>。</p>{% endif %}
+ <section class="balance ns-panel">
+  <div class="ns-line"><div><span class="total">{{ s.used }} / {{ s.total }} 点</span>入选 {{ s.selected }} 题　·　剩余 {{ s.remaining }} 点</div>
+  {% if data.matches %}<span class="pill accepted">已保存 · 与当前一致</span>{% elif s.selected %}{{ save('save','替换今日计划' if data.saved else '保存今日计划') }}{% endif %}</div>
+  <div class="meter" role="img" aria-label="主动研究 {{ s.research.used }} 点，事件复核 {{ s.event.used }} 点，剩余 {{ s.remaining }} 点">{% for k in lanes %}<span class="{{ k }}" style="width:{{ s[k].used*100/s.total }}%"></span>{% endfor %}</div>
+  <div class="usage">
+  {% for k,label in lanes.items() %}{% set lane=s[k] %}
+   <div class="{{ k }}"><span class="chip">{{ label }}</span><strong>{{ lane.used }} 点</strong>　{{ lane.selected }} / {{ lane.eligible }} 题
+    <small>常规 {{ lane.quota }} 点　·　{{ '保障 '~s.floor if k=='research' else '上限 '~s.cap }} 点　·　可排需求 {{ lane.demand }} 点</small>
+    {% if lane.borrowed %}<span class="amber">借用{{ '事件' if k=='research' else '主动研究' }} {{ lane.borrowed }} 点</span>{% endif %}
+   </div>
+  {% endfor %}
+  </div>
+  <div class="ns-line foot"><span>入选中 {{ s.dual_selected }} 题双重触发，{{ s.compensated }} 题有等待补偿。{{ s.pending }} 题将在保存后累计等待。</span><a href="#list">核对任务 ↓</a></div>
+  {% if s.feasible<s.floor %}<p class="warning">本轮主动研究在额度内最多可安排 {{ s.feasible }} 点，低于 {{ s.floor }} 点保障。请检查任务成本和可排数量。</p>{% endif %}
+  {% if s.remaining %}<p class="hint">剩余 {{ s.remaining }} 点。{% if not p.borrow %}借用已关闭，两个常规份额独立使用。{% elif s.event.used==s.cap and s.event.selected<s.event.eligible %}事件复核已达上限。{% else %}其余整题受成本、状态或上限限制。{% endif %}</p>{% endif %}
+ </section>
+ {% endif %}
+ {% if data.saved %}{% set d=data.saved %}
+ <details class="saved ns-panel">
+  <summary>今日已保存 · 第 {{ data.revision }} 版　{{ d.stats.selected }} 题　{{ d.stats.used }} 点　{{ '与本次一致' if data.matches else '与本次不同，请核对后替换' }}</summary>
+  <small>当时预算 {{ d.params.budget }} 点，主动保障 {{ d.params.reserve }}%，事件常规份额 {{ d.params.share }}%，上限 {{ d.params.cap }}%。</small>
+  <ol>{% for t in d['items'] %}<li>{{ t.subject }} · {{ t.domain }}　{{ t.title }}　{{ t.cost }} 点　{{ t.why }}</li>{% endfor %}</ol>
+  <div class="ns-line"><a href="/api{{ base }}/saved?day={{ data.day }}">下载此版 JSON ↓</a>
+   <details><summary>撤下今日计划</summary><p>撤下后，今日不计入下轮等待。保留 Wiki、国别规划和以前日期的计划。</p>{{ save('clear','确认撤下今日计划') }}</details></div>
+ </details>
+ {% endif %}
+ {% if data.history %}<details class="hint"><summary>最近保存的计划 · 下载 JSON</summary><div class="ns-links">
+ {% for day in data.history %}<a href="/api{{ base }}/saved?day={{ day }}">{{ day }} ↓</a>{% endfor %}</div></details>{% endif %}
+ {% if data.domains %}
+ <div class="ns-line offset" id="list"><h2>任务明细</h2><small>筛选只影响展示，保存和导出使用全部范围。</small></div>
+ <form action="{{ base }}#list" method="get" class="tools">
+ {% for name,value in p.items() %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+ <input type="hidden" name="tab" value="{{ tab }}">
+ {% for key,label,values in [('subject','全部对象',data.subjects),('domain','全部领域',data.domains),('lane','两类任务',lanes)] %}
+ <select name="{{ key }}" aria-label="{{ label }}"><option value="">{{ label }}</option>
+ {% for name in values %}<option value="{{ name }}"{% if filters[key]==name %} selected{% endif %}>{{ lanes[name] if key=='lane' else name }}</option>{% endfor %}</select>
+ {% endfor %}
+ <button type="submit">筛选</button>{% if filters.subject or filters.domain or filters.lane %}<a href="{{ base }}?{{ query }}#list">清除筛选</a>{% endif %}
+ </form>
+ <div class="tabs">{% for k,label in tabs.items() %}<a href="{{ link(k) }}"{% if tab==k %} aria-current="page"{% endif %}>{{ label }} · {{ counts[k] }}</a>{% endfor %}</div>
+ <div class="tasks ns-panel">
+ {% for t in rows %}
+ <article class="entry {{ t.lane }}">
+  <div class="kind"><span class="badge">{{ lanes[t.lane] }}</span><small>{{ '第 '~t.order~' 项' if t.order else '暂缓' }}</small></div>
+  <div class="info"><a href="{{ t.cell }}">{{ t.subject }} · {{ t.domain }}</a>　<small style="display:inline">L{{ t.level }} → L{{ t.target }}</small>
+   <strong>{{ t.title }}</strong><small>规划 P{{ t.priority }}{% if t.waits %}　·　已等 {{ t.waits }} 轮{% if t.bonus %}　·　补偿 +{{ t.bonus }}{% endif %}{% endif %}</small>
+   {% if t.event %}{% set e=t.event %}<details class="cue"><summary>{{ e.label }} · 至 {{ e.through }}</summary>{{ e.title }}<small>{{ e.rule }}</small>
+    <div class="ns-links">{% if main or e.channel=='daily' %}<a href="{{ e.href }}">查看来源记录 ↗</a>{% endif %}
+    {% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer">原文 ↗</a>{% endif %}</div></details>{% endif %}
+  </div>
+  <div class="reason"><span class="{{ 'amber' if not t.order else 'quiet' }}">{{ t.why }}</span>
+   {% if t.dual %}<small class="amber">双重触发 · 只计事件额度</small>{% endif %}
+   <small>{{ t.reasons|join(' · ') }}</small>
+  </div>
+  <div class="cost"><b>{{ t.cost }} 点</b><a href="{{ t.href }}">{{ t.action }} →</a></div>
+ </article>
+ {% else %}<div class="ns-pad">没有符合当前条件的任务。</div>{% endfor %}
+ </div>
+ {% if counts[tab]>size %}<div class="ns-line"><small>{{ start+1 }}–{{ start+rows|length }} / {{ counts[tab] }}</small><div class="ns-links">
+ {% if start %}<a href="{{ link(tab,[0,start-size]|max) }}">← 上一页</a>{% endif %}{% if start+size<counts[tab] %}<a href="{{ link(tab,start+size) }}">下一页 →</a>{% endif %}</div></div>{% endif %}
+ {% endif %}
+</section>
+<script>
+(()=>{
+ const form=document.querySelector('#settings');
+ if(!form)return;
+ const note=document.querySelector('#adjust');
+ function check(){
+  const f=form.elements;
+  const error=Number(f.share.value)>Number(f.cap.value)?'事件常规份额不能高于事件上限。':
+     Number(f.share.value)+Number(f.reserve.value)>100?'主动保障与事件常规份额合计不能超过 100%。':'';
+  f.share.setCustomValidity(error);
+  const dirty=[...form.querySelectorAll('input,select')].some(el=>el.value!==(el.tagName==='SELECT'?[...el.options].find(o=>o.defaultSelected)?.value:el.defaultValue));
+  note.textContent=error||(dirty?'参数已修改，请先重新试排再保存。':'');
+  note.hidden=!note.textContent;
+  document.querySelectorAll('form.approval button').forEach(button=>button.disabled=dirty);
+ }
+ form.addEventListener('input',check);
+ form.addEventListener('change',check);
+ window.addEventListener('pageshow',check);
+})();
+</script>
+{% endblock %}

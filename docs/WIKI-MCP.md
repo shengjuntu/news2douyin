@@ -1,4 +1,4 @@
-# Wiki MCP · 1.5
+# Wiki MCP · 1.7
 
 打开「知识库 → 连接 Agent」或 `/wiki/agent`，可复制本实例的地址，查看两种权限是否启用。传输方式为无状态 Streamable HTTP，端点为 `/mcp/wiki`，与 `/mcp/focus` 和 `/mcp/research` 分开。
 
@@ -6,14 +6,14 @@
 
 分支提议的参数与示例见 [研究分支](WIKI-BRANCHES-1.0.md)。
 
-[跨国试填和模板版本](WIKI-TEMPLATES-1.1.md)使用网页审核。[国别研究规划](WIKI-COUNTRY-PLAN-1.2.md)沿用网页审核，可通过 `GET /api/wiki/country-plan` 导出。[任务试排](WIKI-RESEARCH-TASKS-1.3.md)和[每日增量](WIKI-DAILY-1.4.md)沿用网页操作。[事件复核](WIKI-EVENTS-1.5.md)可用试排 JSON 查看依据。MCP 工具和写入权限保持不变。
+[跨国试填和模板版本](WIKI-TEMPLATES-1.1.md)使用网页审核。[国别研究规划](WIKI-COUNTRY-PLAN-1.2.md)沿用网页审核，可通过 `GET /api/wiki/country-plan` 导出。[任务试排](WIKI-RESEARCH-TASKS-1.3.md)和[每日增量](WIKI-DAILY-1.4.md)沿用网页操作。[事件复核](WIKI-EVENTS-1.5.md)可用试排 JSON 查看依据。[联合预算](WIKI-BUDGET-1.6.md)可用 `GET /api/wiki/research-budget` 导出，保存仍在网页确认。[调度回放](WIKI-REPLAY-1.7.md)由 `GET /api/wiki/research-replay` 只读导出，支持 JSON 与逐日 CSV。MCP 工具和写入权限保持不变。
 
 ## 部署和连接
 
 沿用原服务的数据库和数据目录。先备份数据库、配置、wiki、wiki-history、wiki-inbox 和 wiki-jobs。停止旧服务后在本版工程根目录执行下列命令，保留原来启用的可选依赖。
 
 ```bash
-python -m pip install --upgrade "./release-1.5.0/news2douyin-1.5.0-py3-none-any.whl"
+python -m pip install --upgrade "./release-1.7.0/news2douyin-1.7.0-py3-none-any.whl"
 ```
 
 启动时服务在 PostgreSQL 或 SQLite 中自动创建 wiki_mcp_submission，用于保存批次说明和重试凭据摘要。原有修订、裁决和 Markdown 保留。独立预览继续使用自己的 SQLite。

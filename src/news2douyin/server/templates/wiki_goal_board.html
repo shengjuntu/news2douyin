@@ -5,7 +5,7 @@
 {% include 'wiki_goal_style.html' %}
 {% macro filtered(state) %}{{ url(base,search=filters.search,domain=filters.domain,show_all=filters.show_all,state=state) }}{% endmacro %}
 <section class="ns ka ledger cplan">
- <div class="ns-line"><div class="ns-links"><a href="/wiki/atlas">← 知识体系</a><a href="{{ url('/wiki/research-tasks',domain=filters.domain) if filters.domain and view.planned else '/wiki/research-tasks' }}">任务试排 →</a><a href="/wiki/schedule">研究调度</a></div>
+ <div class="ns-line"><div class="ns-links"><a href="/wiki/atlas">← 知识体系</a><a href="{{ url('/wiki/research-tasks',domain=filters.domain) if filters.domain and view.planned else '/wiki/research-tasks' }}">任务试排 →</a><a href="/wiki/research-budget">联合预算</a><a href="/wiki/schedule">研究调度</a></div>
   <div class="ns-links"><a href="#rules">规划记录 · {{ rules|length }}</a><a href="/api/wiki/country-plan">导出 JSON ↓</a></div></div>
  <div class="ns-line head">
   <div><h1>国别研究规划</h1><small>确定研究重点和复核节奏。按上海日期 {{ date }} 核对进度。</small></div>

@@ -1,0 +1,108 @@
+{% extends 'base.html' %}
+{% block title %}调度回放 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+<style>
+.replay{font-variant-numeric:tabular-nums;--blue:#94c5ff;--surface:#141d29}
+.replay .ns-panel{padding:17px 19px;margin-bottom:16px}
+.replay .ns-line{gap:12px}.replay h2{margin:0 0 10px;font-size:17px}
+.replay .form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:14px;align-items:end}
+.replay .form label{font-size:13px;color:var(--sub);min-width:0}
+.replay .form input,.replay .form select{margin-top:5px;width:100%;height:39px;background:#101924;border:1px solid #39485e;border-radius:6px;color:#edf4ff;padding:6px 9px;font:14px system-ui;color-scheme:dark;min-width:0}
+.replay button{height:39px}.replay summary{cursor:pointer;color:var(--teal)}
+.replay .paper{margin:13px 0 18px;font-size:14px;line-height:1.75;color:var(--sub)}
+.replay .insight{display:flex;align-items:baseline;gap:10px 24px;flex-wrap:wrap;background:linear-gradient(108deg,#16332f,#162230);padding:16px 18px;border-radius:9px}
+.replay .insight b{font-size:19px;color:var(--green)}.replay .insight small{display:block;color:var(--sub)}
+.replay .insight>div:first-child{margin-right:auto}.replay .insight .name{display:block;font-weight:600;margin-bottom:5px}
+.replay .sheet{border:1px solid var(--border);border-radius:8px;margin:12px 0 10px}
+.replay .sheet :is(th,td){white-space:nowrap;text-align:right;font-size:14px;padding:11px 13px}
+.replay .sheet :is(th,td):first-child{text-align:left;min-width:108px}
+.replay .sheet .lit td{background:#193431}.replay .sheet .lit td:first-child a{color:var(--teal)}
+.replay .sheet .dyn{color:var(--green)}.replay .sheet .delta{color:var(--blue)}
+.replay .sheet .measure{display:flex;align-items:center;gap:9px;justify-content:end}
+.replay .meter{width:78px;height:7px;overflow:hidden;background:#35445a;border-radius:5px;display:inline-flex}
+.replay .meter span{background:var(--teal)}.replay .meter span+span{background:var(--blue)}
+.replay .sheet .tint td{background:#172a2d}.replay .tabs{gap:7px}
+.replay .task{padding:15px 3px;border-top:1px solid var(--border);display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) minmax(0,1fr);gap:10px 16px;font-size:14px;line-height:1.6}
+.replay .task strong,.replay .task small{display:block}.replay small{line-height:1.7;color:var(--sub)}
+.replay .task summary{font-size:13px}.replay .on{color:var(--green)}.replay .off{color:#c1cada}
+.replay .section{margin-top:24px;scroll-margin-top:94px}.replay .warn{color:var(--amber)}
+.replay p{margin:9px 0}.replay .report{margin:10px 0}.replay .demo{color:var(--teal)}
+@media(max-width:900px){.replay .form{grid-template-columns:repeat(2,minmax(0,1fr))}.replay .form button{grid-column:1/-1}.replay .meter{display:none}}
+@media(max-width:650px){.replay .insight{display:grid;grid-template-columns:1fr 1fr}.replay .ns-panel,.replay .insight{padding:13px}.replay .insight>div:first-child{grid-column:1/-1}.replay .task{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.replay .task>div:first-child{grid-column:1/-1}.replay .form{gap:10px}.replay .sheet :is(th,td){padding:10px 9px;font-size:13px}}
+</style>
+{% macro delta(a,b) %}{{ '+' if a>b else '' }}{{ a-b }}{% endmacro %}
+{% macro outcome(t,key,label) %}
+{% set c=t.choices[key] %}
+<div class="{{ 'on' if c.order else 'off' }}">{{ label }} · {{ '第 '~c.order~' 项' if c.order else '未入选' }}
+<small>{{ c.reason }}{% if c.bonus %} · 补偿 +{{ c.bonus }}{% endif %}</small></div>
+{% endmacro %}
+<section class="ns ka ledger cplan replay">
+<div class="ns-line"><div class="ns-links"><a href="/wiki/research-budget">← 联合预算</a><a href="/wiki/country-plan">国别规划</a></div>
+{% if r and r.daily %}<div class="ns-links"><a href="/api{{ base }}?{{ query }}&format=csv">下载逐日 CSV ↓</a><a href="/api{{ base }}?{{ query }}">报告及当日明细 JSON ↓</a></div>{% endif %}</div>
+<div class="head"><h1>调度回放</h1>
+<small>用各日保存时的候选，对比三种调度安排。只读回放，不修改已存清单。{% if demo %}<span class="demo">演示库 · 七天虚构数据</span>{% endif %}</small></div>
+{% if error %}<p class="warn" role="alert">{{ error }}</p><a href="{{ base }}">返回最近七天</a>
+{% else %}
+<form method="get" class="form ns-panel" id="replay-settings" action="{{ base }}">
+<input type="hidden" name="mode" value="{{ mode }}">
+<label>起始日期<input name="start" type="date" max="{{ today }}" value="{{ r.params.start }}" required></label>
+<label>结束日期<input name="end" type="date" max="{{ today }}" value="{{ r.params.end }}" required></label>
+<label>纵深对象<select name="subject"><option value="">按首日优先级选取</option>{% for s in r.subjects %}<option value="{{ s }}" {% if s==options.subject %}selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+<label>每日预算 · 点<input name="budget" type="number" min="1" max="10000" placeholder="沿用各日预算" value="{{ r.params.budget or '' }}"></label>
+<button class="primary" type="submit">重新回放</button>
+</form>
+<div class="ns-line report"><strong>可回放 {{ r.daily|length }} / {{ r.total }} 天</strong><small>上海日期 · 单次最多 31 天{% if r.daily %}　|　纵深对象 {{ r.params.subject }}　|　共 {{ r.available }} 个可排单元{% endif %}</small></div>
+{% if r.excluded %}<details class="paper" {% if not r.daily %}open{% endif %}><summary>未纳入的 {{ r.excluded|length }} 天 · 查看原因</summary>
+{% for d in r.excluded %}<div>{{ d.day }}　{{ skips[d.reason] }}{% if d.reason!='missing' %}　<a href="/api/wiki/research-budget/saved?day={{ d.day }}">下载原计划 ↓</a>{% endif %}</div>{% endfor %}
+<p>缺失日期不计零分，也不以当前 Wiki 补齐。v1.6 保存的清单缺少落选题，仍可下载。</p></details>{% endif %}
+{% if not r.daily %}
+<div class="ns-panel"><h2>这段时间还没有可用的完整候选</h2><p>从 v1.7 起，每次保存或替换今日联合计划，会同时保存一份可供比较的候选。撤下计划后，该日也会从回放中移除。</p><a href="/wiki/research-budget">前往联合预算 →</a></div>
+{% else %}
+{% set a=mode~'_fixed' %}{% set b=mode~'_dynamic' %}
+{% set x=r.summary[a] %}{% set y=r.summary[b] %}
+<div class="section" id="results"><div class="ns-line"><h2>六组结果</h2><small>覆盖按研究对象 × 领域计算，入选不代表研究完成</small></div>
+<div class="insight"><div><span class="name">{{ modes[mode] }} · 动态借用相对固定配额</span><small>各组使用同一批候选，分别累计等待</small></div>
+<div><small>入选题次</small><b>{{ delta(y.selected,x.selected) }}</b></div>
+<div><small>重复题次</small><b>{{ delta(y.repeats,x.repeats) }}</b></div>
+<div><small>覆盖单元</small><b>{{ delta(y.coverage,x.coverage) }}</b></div>
+<div><small>估算点数</small><b>{{ delta(y.cost,x.cost) }}</b></div></div>
+<div class="sheet"><table class="comparison"><thead><tr><th>调度安排</th><th>额度规则</th><th>入选题次</th><th>覆盖单元</th><th>最长积压</th><th>期末积压</th><th>重复率</th><th>需复核</th><th>估算点数 / 预算</th></tr></thead>
+<tbody>{% for k,p in r.plans.items() %}{% set t=r.summary[k] %}
+<tr class="{{ 'tint' if p.mode==mode else '' }}"><td><a href="{{ link(mode=p.mode) }}">{{ modes[p.mode] }}</a></td><td class="{{ 'dyn' if p.policy=='dynamic' else '' }}">{{ policies[p.policy] }}</td><td>{{ t.selected }}</td>
+<td>{{ t.coverage }} / {{ t.available }}</td><td>{{ t.oldest }} 天</td><td>{{ t.backlog }} 题</td><td>{{ t.repeat_pct~'%' if t.repeat_pct!=none else '—' }}</td><td>{{ t.reviews }} 次</td>
+<td><div class="measure"><span class="meter"><span style="width:{{ t.research*100/t.budget }}%"></span><span style="width:{{ t.event*100/t.budget }}%"></span></span>{{ t.cost }} / {{ t.budget }}</div></td></tr>
+{% endfor %}</tbody></table></div>
+<details class="paper"><summary>指标口径与复现信息</summary>
+<p>绿色代表主动研究，蓝色代表事件复核。固定配额禁止余量借用，动态借用遵循当日保障和上限。两者都按整题计点。纵深只选一个对象，横向在每类题内轮转，联合调度按 v1.6 优先级与补偿排序。</p>
+<p>首轮从历史等待记录起算，之后各组独立推演。入选后清除等待，不推测已完成。重复率指本区间内题目、核对状态和触发依据均未变化的再次入选占比。需复核按事件、主张分歧、到期等复核理由合并计题次，供估算人工工作量。</p>
+<p>积压按所有可排题统计，包含纵深对象范围外的题。最长积压指同一内容连续在有效快照中落选，从首次落选至最后一次落选相隔的自然日数。缺失日期不推算状态。累计覆盖是至少一次有题入选的对象与领域组合。</p>
+<p>规则 {{ r.version }}　·　报告校验值 {{ r.fingerprint }}</p></details></div>
+<div class="section" id="days"><h2>逐日对照</h2>
+<div class="tabs">{% for k,label in modes.items() %}<a href="{{ link('days',mode=k) }}" {% if k==mode %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</div>
+<div class="sheet"><table class="days"><thead><tr><th>日期</th><th>可排 / 候选</th><th>固定用点</th><th>动态用点</th><th>动态借用</th><th>入选题次</th><th>新增覆盖</th><th>累计覆盖</th><th>积压题数</th></tr></thead><tbody>
+{% for d in r.daily %}{% set left=d.plans[a] %}{% set right=d.plans[b] %}
+<tr class="{{ 'lit' if d.day==r.day else '' }}"><td><a href="{{ link('detail',day=d.day) }}">{{ d.day }}</a></td><td>{{ d.eligible }} / {{ d.count }}</td>
+<td>{{ left.cost }}</td><td>{{ right.cost }}</td><td class="dyn">{{ right.borrowed }}</td>
+{% for field in ['selected','added','coverage','backlog'] %}<td>{{ left[field] }} → {{ right[field] }}</td>{% endfor %}</tr>{% endfor %}
+</tbody></table></div>
+<small>箭头由固定配额指向动态借用。点击日期，查看当时每道题的入选和暂缓理由。</small></div>
+<div class="section ns-panel" id="detail">
+<div class="ns-line"><h2>{{ r.day }} · {{ modes[mode] }}</h2>
+<a href="{{ link('detail',changed=0 if changed else 1) }}">{{ '显示全部候选' if changed else '只看入选或顺序变化' }}</a></div>
+<small>保存于 {{ focus.captured|local_ts('Asia/Shanghai',true) }}　·　第 {{ focus.revision }} 版　·　原计划 {{ focus.saved }} 题　·　本次预算 {{ focus.params.budget }} 点　·　主动保障 {{ focus.params.reserve }}%　·　事件常规 {{ focus.params.share }}%　·　上限 {{ focus.params.cap }}%</small>
+<div class="paper">共 {{ count }} 题　·　<a href="/api/wiki/research-budget/saved?day={{ r.day }}">下载原计划 ↓</a></div>
+{% for t in page %}<article class="task">
+<div><small>{{ t.subject }} · {{ t.domain }}　{{ t.cost }} 点　{% if t.change!='same' %}<span class="warn">{{ {'gain':'借用后入选','loss':'借用后让位','move':'顺序变化'}[t.change] }}</span>{% endif %}</small>
+<strong>{{ t.title }}</strong><small>{{ t.reasons|join(' · ') }}</small>
+{% if t.event %}<details><summary>{{ t.event.label }} · 查看当时依据</summary>{{ t.event.title }}<small>{{ t.event.rule }} · {{ t.event.observed|local_ts('Asia/Shanghai',true) }}</small></details>{% endif %}</div>
+{{ outcome(t,a,'固定') }}{{ outcome(t,b,'动态') }}</article>
+{% else %}<p>两种配额下的入选和顺序相同。</p>{% endfor %}
+{% if count>size %}<div class="ns-line"><small>{{ offset+1 }}–{{ offset+page|length }} / {{ count }}</small><div class="ns-links">
+{% if offset %}<a href="{{ link('detail',offset=[0,offset-size]|max,changed=changed) }}">上一页</a>{% endif %}
+{% if offset+size<count %}<a href="{{ link('detail',offset=offset+size,changed=changed) }}">下一页</a>{% endif %}</div></div>{% endif %}
+</div>
+{% endif %}{% endif %}
+</section>
+{% endblock %}

@@ -1,4 +1,22 @@
-# News2Douyin 1.5.0 · 事件复核
+# News2Douyin 1.7.0 · 调度回放
+
+打开「知识库 → 调度回放」，把同一批历史候选分别按单国纵深、跨国横向和联合调度重排，再对比固定配额与动态借用。点击日期查看哪些题目被选中或让出名额。页面可导出逐日 CSV 和包含所选日期全部候选的 JSON。
+
+v1.7 起保存联合计划时同步保存候选快照。旧版只有入选清单的日期仍能下载，不能还原当日落选题，回放时会排除。回放不改动 Wiki，不派发研究任务。
+
+在已安装依赖的源码根目录运行 `python tools/wiki_inbox_preview.py --replay-demo`，打开 [七天模拟回放](http://127.0.0.1:18087/wiki/research-replay)。演示只用临时数据，退出后自动清理。
+
+[升级与使用指南](docs/WIKI-REPLAY-1.7.md) · [分版任务表](docs/News2Douyin-版本任务表.md) · [验证记录](docs/validation/1.7.0/README.md) · [Wiki MCP](docs/WIKI-MCP.md)
+
+## News2Douyin 1.6.0 · 联合预算
+
+打开「知识库 → 联合预算」，给全部已规划的国家和领域分配一份预算。可以给长期研究留出最低额度，限制事件复核用量，允许借用余量，并给连续暂缓的题加分。筛选某个国家只改变展示。保存一份联合计划不会派发任务，也不改动原有分领域清单。
+
+运行 `python tools/wiki_inbox_preview.py --budget-demo`，打开 [20 点预算的演示](http://127.0.0.1:18087/wiki/research-budget)。用 `--budget-demo quiet` 或 `--budget-demo sparse` 分别观察安静日和长期研究可排题目较少的情况。三个场景都使用临时数据。
+
+[升级与使用指南](docs/WIKI-BUDGET-1.6.md) · [分版任务表](docs/News2Douyin-版本任务表.md) · [验证记录](docs/validation/1.6.0/README.md) · [Wiki MCP](docs/WIKI-MCP.md)
+
+## News2Douyin 1.5.0 · 事件复核
 
 在「知识库 → 任务试排」查看哪些问题因新报道、官方公告或 TradeView 关税变化需要提前复核。点「对照原计划」比较同样范围和预算下的两个顺序。「事件影响」展示依据，「顺序变化」也列出让出名额的问题。有效期结束后，下一次试排恢复原有规则。原规划和保存过的清单保持不变。
 

@@ -84,7 +84,7 @@ def register_http(app, *, path, name, label, instructions, credentials, invoke,
     try:
         server_version=version('news2douyin')
     except PackageNotFoundError:
-        server_version='1.5.0'
+        server_version='1.7.0'
     info={'name':'news2douyin-'+name,'version':server_version}
     roles=[]
     for token,catalog in credentials:
