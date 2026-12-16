@@ -6,14 +6,15 @@
 {% set base='/wiki/atlas/question/' ~ q.id %}
 <section class="ns ka">
  <div class="ns-line"><a href="{{ url('/wiki/atlas/cell',subject=q.subject,domain=q.domain) }}#q{{ q.id }}">← {{ q.subject }} · {{ q.domain }}</a>
- <div class="ns-links"><a href="{{ url('/wiki/reader',question=q.id) }}">阅读器</a><a href="/wiki/schedule?locate={{ q.id }}#q{{ q.id }}">查看试排</a></div></div>
+ <div class="ns-links"><a href="/wiki/claims?q={{ q.id }}">主张归并与过账</a><a href="{{ url('/wiki/reader',question=q.id) }}">阅读器</a><a href="/wiki/schedule?locate={{ q.id }}#q{{ q.id }}">查看试排</a></div></div>
  <h1>{{ q.title }}</h1>
  <p><span class="pill {{ info.coverage }}">{{ status_labels[info.coverage] }}</span>　登记 L{{ q.level }}　·　确认 L{{ info.confirmed }}　·　目标 L{{ q.target }} {{ levels[q.target] }}</p>
  {% if saved %}<p role="status" class="notice">已保存核对记录。研究任务仍由你在调度页决定是否完成。 <a href="/wiki/atlas">回到覆盖矩阵 →</a></p>{% endif %}
- {% if info.coverage=='stale' %}<p class="ns-alert">问题、登记深度或依据版本已变化。旧结论保留在历史中，重新核对前本题确认进度为零。</p>{% endif %}
+ {% if info.coverage=='stale' %}<p class="ns-alert">问题、依据版本或所引裁决已变化。旧结论保留在历史中，重新核对前本题确认进度为零。</p>{% endif %}
  <div class="aside">
   <div class="ns-panel ns-pad">
    <h2>选择依据</h2>
+   {% if info.refs and info.refs[0].claims %}<p class="ns-alert">上次确认关联了主张裁决。要延续裁决追踪，请使用<a href="/wiki/claims?q={{ q.id }}#post">合并过账</a>。下方手工保存将改为仅按页面版本确认。</p>{% endif %}
    <small>默认匹配词　{{ q.keywords }}。可以搜索其他页面，勾选后再填写判断。</small>
    <form action="{{ base }}" class="ns-search">
     {% if pick %}<input type="hidden" name="pick" value="{{ pick }}">{% endif %}
@@ -46,7 +47,7 @@
     <details class="history" {{ 'open' if loop.first }}>
      <summary>L{{ h.level }}　{{ h.created|local_ts('Asia/Shanghai',true) }}</summary>
      <small>{{ h.title }}</small><p class="answer">{{ h.note }}</p>
-     {% for ref in h.refs %}<p><a href="/wiki/version/{{ ref.version }}">#{{ ref.version }}　{{ ref.path }}</a>
+     {% for ref in h.refs %}<p><a href="/wiki/version/{{ ref.version }}">#{{ ref.version }}　{{ ref.path }}</a>{% for l in ref.claims %}<br><a href="/wiki/claims/group/{{ l.group }}#d{{ l.decision }}">裁决 #{{ l.decision }}</a>　<a href="/wiki/claims/group/{{ l.group }}#e{{ l.claim }}">引文 #{{ l.claim }}</a>{% endfor %}
      </p>{% endfor %}
     </details>
    {% else %}<small>尚未确认。已有的登记深度仍保留在研究调度。</small>{% endfor %}

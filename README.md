@@ -1,4 +1,12 @@
-# News2Douyin 0.98.0 · 知识体系与 Markdown 阅读器
+# News2Douyin 0.99.0 · 主张归并与合并过账
+
+从「知识库 → 主张归并」对照不同批次的说法。可在阅读器摘录原文，也可让 Agent 通过 MCP 提交待审主张。人工裁决后，为同一个问题选取多项已采纳主张，写下综合判断再确认深度。发生新的分歧时可沿裁决追溯原文。
+
+运行 `python tools/wiki_inbox_preview.py --claims-demo`，打开 [主张归并](http://127.0.0.1:18087/wiki/claims)。案例使用临时目录中的虚构数据。升级时请成套备份配置、数据库和完整数据目录。
+
+[升级与使用指南](docs/WIKI-CLAIMS-0.99.md) · [Wiki MCP](docs/WIKI-MCP.md) · [版本任务表](docs/News2Douyin-版本任务表.md) · [验证记录](docs/validation/0.99.0/README.md)
+
+## 0.98.0 · 知识体系与 Markdown 阅读器
 
 在「知识库 → 知识体系」选择国家和问题。点覆盖矩阵中的单元格，沿 Wiki 双向链接阅读资料，把依据带回问题，确认研究深度。引用版本变化后，相关问题进入复核范围。沿用研究调度、收件箱和现有数据目录。
 

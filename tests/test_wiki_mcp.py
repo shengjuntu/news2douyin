@@ -70,11 +70,11 @@ def test_roles_transports_and_disabled(client,monkeypatch,tmp_path):
     assert rpc(c,'tools/list',headers={'mcp-protocol-version':'unknown'}).status_code==400
     assert c.post(PATH,headers={'authorization':'Bearer '+WRITE,'content-type':'application/json'},
         content=b'x'*(4194304+1)).status_code==413
-    for token,count in [(READ,11),(WRITE,12)]:
+    for token,count in [(READ,13),(WRITE,15)]:
         tools=rpc(c,'tools/list',token=token).json()['result']['tools']
         assert len(tools)==count
         assert all(t['inputSchema']['additionalProperties'] is False for t in tools)
-        assert [t['name'] for t in tools if not t['annotations']['readOnlyHint']]==(['wiki_propose'] if token==WRITE else [])
+        assert [t['name'] for t in tools if not t['annotations']['readOnlyHint']]==(['wiki_propose','wiki_propose_claims'] if token==WRITE else [])
         assert rpc(c,'tools/call',{'name':'wiki_approve'},token=token).json()['error']['code']==-32602
     assert rpc(c,'tools/call',dict(name='wiki_propose',arguments=proposal())).json()['error']['code']==-32602
     assert not c.app.state.wiki_core.pending()

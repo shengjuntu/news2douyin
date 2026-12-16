@@ -73,6 +73,7 @@ main:has(.reader){max-width:1550px}
  {% if info.skipped or info.waiting %}<p class="ns-alert">{{ info.waiting }} 页尚未同步，{{ info.skipped }} 项不可读，已排除。<a href="/wiki">检查同步</a></p>{% endif %}
  {% if notice %}<p class="ns-alert">{{ notice }}</p>{% endif %}
  {% if current %}<div class="prompt"><div><small>{{ current.subject }} / {{ current.domain }}　·　目标 L{{ current.target }}</small><br>{{ current.title }}</div>
+  {% if doc %}<a class="ns-btn" href="/wiki/claims/new/{{ current.id }}?version={{ doc.version }}">摘录主张</a>{% endif %}
   <a class="ns-btn" href="{{ url('/wiki/atlas/question/' ~ current.id,pick=doc.page.path if doc else '') }}">{{ '带此页去核对' if doc else '返回核对' }} →</a></div>{% endif %}
  <div class="columns">
   <aside class="rail library {{ 'shown' if not doc }}" id="library">

@@ -4,6 +4,7 @@
 {% block content %}
 <section class="ns">
  <div class="ns-line"><a href="/wiki/inbox">← Wiki 收件箱</a><a href="/wiki/review?job={{ job }}&amp;past=true">合并记录 · {{ job[:12] }}</a></div>
+ <p class="quiet"><a href="/wiki/claims?job={{ job }}">查看引用本批的主张 →</a>　撤回后，直接引用失效版本的已采纳主张与过账需要复核。</p>
  <div class="ns-line ns-bar"><h1>{{ '本批已撤回' if receipt else '预览撤回' }}</h1><span class="ns-tag">{{ rows|length }} 项</span></div>
  {% if receipt %}<p>撤回于 {{ receipt.created|local_ts('Asia/Shanghai',true) }}　{{ receipt.note }}</p>
  <p class="quiet">原始资料和版本记录已保留。最近一批资料可在收件箱重新导入。</p>

@@ -179,7 +179,7 @@ def preview(core,budget=20,stamp=None):
         questions=conn.execute(select(Q).order_by(Q.c.id)).mappings().all()
     snap=core.research_index.read()
     from . import wiki_framework as fw
-    reviews=fw.review_rows(core)
+    reviews=fw.review_rows(core,snap)
     rows=[]
     cache={}
     for q in questions:

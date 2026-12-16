@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}对照与裁决 · 主张归并{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_claim_style.html' %}
+<section class="ns ka ledger">
+ <div class="ns-line"><a href="/wiki/claims?q={{ g.question_id }}">← 本题主张</a>
+ <div class="ns-links">{% if g.identity_ok %}<a href="{{ url('/wiki/claims/new/' ~ g.question_id,like=g.key) }}">＋ 沿用口径补证</a>{% endif %}<a href="/wiki/atlas/question/{{ g.question_id }}">核对历史</a></div></div>
+ <p class="kicker">{{ g.subject }}　/　{{ g.domain }}　·　{{ g.title }}</p>
+ <div class="rowlink"><h1>{{ g.entity }} · {{ g.predicate }}</h1><span class="pill {{ g.state }}">{{ statuses[g.state] }}</span></div>
+ <p class="quiet">{{ g.qualifier }}　·　{{ g.scope }}　·　{{ g.pages }} 个有效页面　·　{{ g.jobs }} 个导入批次</p>
+ {% if g.state=='conflict' %}<p class="ns-alert">相同口径下有 {{ g.alternatives }} 种有效说法。请比较适用条件与出处。证据不足时可以保留分歧，稍后再处理。</p>
+ {% elif g.state=='stale' %}<p class="ns-alert">{{ '原问题已改变，不能把旧主张转给新问题。' if not g.identity_ok else '原依据已失效。可补充当前版本的引文，或根据剩余材料重新裁决。' }}</p>
+ {% elif g.accepted %}<div class="notice rowlink"><span>已采纳「{{ g.accepted.value }}」。采纳与确认深度分别记录。</span><a href="/wiki/claims?q={{ g.question_id }}#post">前往合并过账 →</a></div>{% endif %}
+ <form method="post" action="/wiki/claims/group/{{ g.key }}" data-checked>
+  <input type="hidden" name="token" value="{{ g.token }}">
+  <div class="cards">
+  {% for opt in g.options %}
+   <article><div class="rowlink"><small>{{ kinds[opt.kind] }}　·　{{ opt.live }} 条有效引文</small>
+    {% if opt.picked %}<span class="pill {{ 'accepted' if g.accepted else 'stale' }}">{{ '当前采纳' if g.accepted else '上次选择' }}</span>{% endif %}</div>
+    <h2 style="margin-top:8px">{{ opt.value }}</h2>
+    {% for e in opt.evidence %}<div class="evidence {{ 'archived' if not e.live }}" id="e{{ e.id }}">
+     <label>{% if e.live %}<input type="checkbox" name="selected" value="{{ e.id }}" data-option="{{ e.option }}">{% endif %}引文 #{{ e.id }}　·　{{ e.actor }}{{ '　·　已选依据' if e.chosen and g.accepted }}{{ '　·　已失效' if not e.live }}</label>
+     <blockquote>{{ e.quote }}</blockquote>
+     <a href="{{ e.href }}" target="_blank" rel="noopener">{{ e.path }}　#{{ e.version }} · 第 {{ e.line }} 行 ↗</a>
+     <small class="meta">{% if e.job %}<a href="/wiki/review?job={{ e.job }}">批次 {{ e.job[:10] }} ↗</a>{% else %}无导入批次{% endif %}　{{ e.created|local_ts('Asia/Shanghai',true) }}</small>
+     <small>{{ e.reason }}</small>
+    </div>{% endfor %}
+   </article>
+  {% endfor %}
+  </div>
+  <div class="ns-panel ns-pad">
+   <h2>{{ '重新裁决' if history else '人工裁决' }}</h2>
+   <p class="quiet">勾选同一说法下的引文，最多 20 条。选择不采纳时请清空勾选。新裁决将保留旧记录，并使引用旧裁决的过账需要复核。</p>
+   <label>裁决理由<textarea name="note" required maxlength="1500" placeholder="请说明采用哪份材料，其他说法为何暂未采用。"></textarea></label>
+   <p role="alert" class="ns-alert" hidden></p>
+   <div class="ns-links">{% if g.evidence_count %}<button class="primary" name="choice" value="accept">采纳勾选依据</button>{% endif %}
+   <button name="choice" value="dismiss">本组不采纳</button><a href="/wiki/claims?q={{ g.question_id }}">暂不处理</a></div>
+  </div>
+ </form>
+ <div class="ns-panel ns-pad"><h2>裁决历史 · {{ history|length }}</h2>
+ {% for d in history %}<div class="history" id="d{{ d.id }}"><small>#{{ d.id }}　{{ d.created|local_ts('Asia/Shanghai',true) }}</small>
+ <p>{{ variants[d.option].value if d.option else '本组不采纳' }}　{% for i in d.selected %}<a href="#e{{ i }}">引文 #{{ i }}</a> {% endfor %}</p>
+ <p class="answer">{{ d.note }}</p></div>{% else %}<small>尚未裁决</small>{% endfor %}</div>
+</section>
+{% endblock %}

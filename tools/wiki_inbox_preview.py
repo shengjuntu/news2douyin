@@ -202,6 +202,51 @@ def atlas_demo(root):
     return app
 
 
+def claims_demo(root):
+    """Three separate, fictitious batches. No model or user's data is involved."""
+    from news2douyin.server import wiki_claims as claims, wiki_planning as planning
+    app=build(root)
+    core=app.state.wiki_core
+    box=app.state.wiki_inbox
+    box.agent_root=''
+    box.scan()
+    q=planning.save(core,dict(subject='甲国',domain='贸易政策',title='乙国鲜樱桃的进口税率如何调整？',
+                    keywords='鲜樱桃 进口税率,关税 通告',target=2))
+    records=[
+        ('行业快讯','早报称，4 月 1 日起，甲国对乙国鲜樱桃的进口税率降至 3%。','快讯引述的是尚未签署的草案。'),
+        ('关税通告','甲国关税委员会通告。4 月 1 日起，乙国鲜樱桃的进口税率由 8% 降至 5%。','通告附表已生效，适用乙国原产鲜果。'),
+        ('海关执行表','甲国海关按申报日计征。4 月 1 日起，乙国鲜樱桃的进口税率为 5%。','执行表注明适用日期与原产地。')]
+    heads=[]
+    for title,text,reason in records:
+        name=title+'.txt'
+        (box.source/name).write_text(text,encoding='utf-8')
+        box.scan()
+        box.scan()
+        item=next(i for i in box.listing()['rows'] if i['name']==name)
+        job=box.jobs/box.submit(item['key'],item['revision'],item['last'])[0]
+        path='甲国/'+title+'.md'
+        draft=job/'drafts'/path
+        draft.parent.mkdir(parents=True,exist_ok=True)
+        draft.write_text('# '+title+'\n\n> 虚构案例，仅供演示。\n\n'+text+'\n\n'+reason,encoding='utf-8')
+        changes=[dict(path=path,base='',sources=[dict(name=name,position='第 1 行 · 模拟资料')])]
+        (job/'proposals.json').write_text(json.dumps(dict(job_id=job.name,changes=changes)),encoding='utf-8')
+        (job/'report.md').write_text('演示导入，非真实资讯。',encoding='utf-8')
+        box.scan()
+        heads.append(core.head(path))
+    common=dict(entity='鲜樱桃',qualifier='乙国原产 · 鲜果',predicate='进口税率',scope='甲国 · 4 月 1 日起 · 从价税',kind='fact')
+    candidates=[dict(common,version=h.id,quote=text,value='3%' if i==0 else '5%',reason=reason)
+                for i,(h,(_,text,reason)) in enumerate(zip(heads,records))]
+    candidates.append(dict(common,scope='甲国 · 4 月 1 日前 · 从价税',version=heads[1].id,
+                           quote=records[1][1],value='8%',reason='通告标出调整前的税率。'))
+    candidates.append(dict(common,version=heads[2].id,predicate='计征日期',value='申报日',
+                           quote='甲国海关按申报日计征。',reason='执行表写明计征日期。'))
+    claims.submit(core,q,1,candidates,actor='模拟提案')
+    with core.engine.connect() as conn:
+        date=next(g for g in claims.groups(conn,core.research_index.read()) if g['predicate']=='计征日期')
+    claims.decide(core,date['key'],date['token'],[date['options'][0]['evidence'][0]['id']],'执行表明确了计征日期。')
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -210,8 +255,14 @@ if __name__ == '__main__':
     parser.add_argument('--agent-demo',action='store_true',help='临时目录实跑 Agent，示例数据均为模拟')
     parser.add_argument('--research-demo',action='store_true',help='临时目录试用关联研究和引用导出，全部数据为模拟')
     parser.add_argument('--schedule-demo',action='store_true',help='临时目录试排研究问题，所有数据为虚构示例')
+    parser.add_argument('--claims-demo',action='store_true',help='使用三批虚构材料试用主张归并和裁决')
     parser.add_argument('--atlas-demo',action='store_true',help='临时目录试用阅读器与知识体系，示例为虚构案例')
     args = parser.parse_args()
+    if args.claims_demo:
+        with TemporaryDirectory(prefix='n2d-claims-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/claims' % args.port)
+            uvicorn.run(claims_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.atlas_demo:
         with TemporaryDirectory(prefix='n2d-atlas-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/atlas' % args.port)

@@ -23,6 +23,7 @@ SECTIONS = {
         ('Wiki 页面', '/wiki', 'wiki_home wiki_read wiki_edit wiki_version'),
         ('阅读器', '/wiki/reader', 'wiki_reader'),
         ('知识体系', '/wiki/atlas', 'wiki_atlas wiki_templates wiki_cell wiki_assess'),
+        ('主张归并', '/wiki/claims', 'wiki_claims wiki_comparison wiki_statement wiki_promote'),
         ('关联研究', '/wiki/explore', 'wiki_explore'),
         ('研究调度', '/wiki/schedule', 'wiki_schedule'),
         ('Wiki 收件箱', '/wiki/inbox', 'wiki_inbox'),

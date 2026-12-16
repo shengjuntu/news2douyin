@@ -97,3 +97,62 @@ question_review = Table(
     Column('created', String(40), nullable=False),
     Index('ix_wiki_qreview_qid_id', 'question_id','id'),
 )
+
+# One row per exact source span. Agreement across jobs preserves provenance.
+claim = Table(
+    'wiki_claim', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('fingerprint', String(64), nullable=False, unique=True),
+    Column('group_key', String(64), nullable=False),
+    Column('option', String(64), nullable=False),
+    Column('question_id', Integer, nullable=False),
+    Column('question_identity', String(64), nullable=False),
+    Column('question_title', String(300), nullable=False),
+    Column('entity', String(140), nullable=False),
+    Column('qualifier', String(140), nullable=False),
+    Column('predicate', String(140), nullable=False),
+    Column('scope', String(180), nullable=False),
+    Column('value', Text, nullable=False),
+    Column('kind', String(16), nullable=False),
+    Column('reason', Text, nullable=False),
+    Column('version', Integer, nullable=False, index=True),
+    Column('path', String(640), nullable=False),
+    Column('job', String(32), nullable=False),
+    Column('start', Integer, nullable=False),
+    Column('quote', Text, nullable=False),
+    Column('line', Integer, nullable=False),
+    Column('actor', String(20), nullable=False),
+    Column('created', String(40), nullable=False),
+    Index('ix_claim_job_group','job','group_key'),
+    Index('ix_claim_group_id','group_key','id'),
+    Index('ix_claim_question_id','question_id','id'),
+)
+
+claim_decision = Table(
+    'wiki_claim_decision', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('group_key', String(64), nullable=False),
+    Column('option', String(64), nullable=False),
+    Column('selected', Text, nullable=False),
+    Column('considered', Text, nullable=False),
+    Column('note', Text, nullable=False),
+    Column('created', String(40), nullable=False),
+    Index('ix_claim_decision_group_id','group_key','id'),
+)
+
+template_proposal = Table(
+    'wiki_template_proposal', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('question_id', Integer, nullable=False),
+    Column('original', String(300), nullable=False),
+    Column('domain', String(80), nullable=False),
+    Column('title', String(300), nullable=False),
+    Column('terms', String(120), nullable=False),
+    Column('target', Integer, nullable=False),
+    Column('reason', Text, nullable=False),
+    Column('created', String(40), nullable=False),
+    Column('state', String(16), nullable=False, index=True),
+    Column('note', Text, nullable=False, default=''),
+    Column('decided', String(40), nullable=False, default=''),
+    Column('active_key', String(64), unique=True, nullable=True),
+)

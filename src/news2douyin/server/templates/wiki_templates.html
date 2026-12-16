@@ -4,7 +4,7 @@
 {% block content %}
 {% include 'wiki_atlas_style.html' %}
 <section class="ns ka">
- <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/schedule?create=1#editor">自定义问题 →</a></div>
+ <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/claims/templates">模板提议</a><a href="/wiki/schedule?create=1#editor">自定义问题 →</a></div>
  <h1>选择研究模板</h1>
  <p class="quiet">只登记你选中的问题。重复使用会跳过已有条目，保留本地编辑、裁决和调度状态。</p>
  {% if error %}<p role="alert" class="ns-alert">{{ error }}</p>{% endif %}
@@ -24,7 +24,7 @@
    <div class="ns-line"><h2>{{ d }}</h2><button type="button" class="toggle">切换选择</button></div>
    <div class="choices">{% for code,n,title,terms in items %}
     <label class="choice"><input name="slots" type="checkbox" value="{{ code }}" data-depth="{{ n }}" {{ 'checked' if code in chosen }}>
-    <span>{{ title }}<small>L{{ n }} {{ levels[n] }}　·　{{ terms }}</small></span></label>
+    <span>{{ title }}<small>{{ '人工采纳 · ' if code.startswith('local-') }}L{{ n }} {{ levels[n] }}　·　{{ terms }}</small></span></label>
    {% endfor %}</div>
   </div>
  {% endfor %}

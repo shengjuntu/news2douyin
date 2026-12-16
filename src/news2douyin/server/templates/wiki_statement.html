@@ -1,0 +1,54 @@
+{% extends 'base.html' %}
+{% block title %}添加主张 · 主张归并{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_claim_style.html' %}
+{% set base='/wiki/claims/new/' ~ q.id %}
+<section class="ns ka ledger">
+ <div class="ns-line"><a href="/wiki/claims?q={{ q.id }}">← 本题主张</a><a href="/wiki/reader?question={{ q.id }}">阅读器</a></div>
+ <h1>添加主张</h1><p class="quiet">{{ q.subject }}　/　{{ q.domain }}　·　{{ q.title }}</p>
+ {% if not doc %}
+ <div class="ns-panel ns-pad"><h2>选择依据</h2><p class="quiet">默认显示匹配本题关键词的页面。可用搜索词查找其他已同步的 Wiki 页面。</p>
+ <form class="ns-search" action="{{ base }}"><input type="hidden" name="like" value="{{ like }}">
+ <input name="find" type="search" maxlength="200" value="{{ find }}" placeholder="在全库搜索" aria-label="在全库搜索"><button>查找</button></form>
+ {% for p in items %}<a class="ns-item" href="{{ url(base,version=p.version,like=like) }}"><div><b>{{ p.title }}</b><small>{{ p.path }}　·　#{{ p.version }}</small></div><span>选择 →</span></a>
+ {% else %}<p class="ns-empty">没有匹配页。可调整搜索词，或到<a href="/wiki/inbox">收件箱</a>导入资料。</p>{% endfor %}
+ <div class="ns-links">{% if start %}<a href="{{ url(base,like=like,find=find,start=start-20) }}">上一页</a>{% endif %}{% if start+20<total %}<a href="{{ url(base,like=like,find=find,start=start+20) }}">下一页</a>{% endif %}</div></div>
+ {% else %}
+ <div class="ns-panel ns-pad">
+ <div class="rowlink"><h2>{{ doc.page.path }} · #{{ doc.version }}</h2><a href="{{ url(base,like=like) }}">换一页</a></div>
+ <p class="quiet">在下面的 Markdown 中选择连续文字，点「引用所选原文」。也可直接粘贴原文。</p>
+ <textarea readonly id="original" class="readout" rows="10" aria-label="原始 Markdown">
+{{ doc.page.body }}</textarea>
+ <button id="take" type="button">引用所选原文</button>　<small id="selection" role="status"></small>
+ </div>
+ <form class="ns-panel ns-pad" method="post" action="{{ base }}" data-checked>
+ <input type="hidden" name="question_version" value="{{ q.version }}"><input type="hidden" name="version" value="{{ doc.version }}">
+ <input type="hidden" name="start" id="start" disabled>
+ <label>引用原文<textarea name="quote" required maxlength="2000" rows="3" placeholder="摘录原文，最多 2,000 字。"></textarea></label>
+ <h2>统一比较口径</h2><small>同题中以下四项一致才会归为一组。身份标识用来区分同名对象，同一对象请复用已有写法。</small>
+ <div class="fields">
+ {% for field,label,placeholder,n in [('entity','对象','如，鲜樱桃',140),('qualifier','身份标识','如，乙国原产 · 鲜果',140),('predicate','指标或关系','如，进口税率',140),('scope','适用范围、期间与单位','如，甲国 4 月 1 日起，按货值计',180)] %}
+ <label>{{ label }}<input required type="text" name="{{ field }}" value="{{ seed.get(field,'') }}" placeholder="{{ placeholder }}" maxlength="{{ n }}"></label>
+ {% endfor %}
+ <label>说法类型<br><select name="kind">{% for k,t in kinds.items() %}<option value="{{ k }}">{{ t }}</option>{% endfor %}</select></label>
+ <label>结论或数值<input name="value" type="text" required maxlength="500" placeholder="例如，5%"></label>
+ </div>
+ <label>原文怎样支持这条主张<textarea name="reason" required maxlength="1500" placeholder="请写明依据。若有推断，请注明假设和不确定性。"></textarea></label>
+ <p role="alert" class="ns-alert" hidden></p><button class="primary">提交待裁决主张</button>
+ </form>
+ <script>
+ (()=>{
+ const source=document.querySelector('#original'),field=document.querySelector('[name=quote]'),start=document.querySelector('#start'),msg=document.querySelector('#selection');
+ field.oninput=()=>{start.disabled=true;msg.textContent=''};
+ document.querySelector('#take').onclick=()=>{
+  const text=source.value.slice(source.selectionStart,source.selectionEnd);
+  if(!text.trim()||[...text].length>2000){msg.textContent='请选择 1 到 2,000 字原文。';return}
+  field.value=text;start.disabled=false;start.value=[...source.value.slice(0,source.selectionStart)].length;
+  msg.textContent='已引用 '+[...text].length+' 字。';
+ };
+ })();
+ </script>
+ {% endif %}
+</section>
+{% endblock %}

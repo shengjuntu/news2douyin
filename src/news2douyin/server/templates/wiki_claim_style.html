@@ -1,0 +1,53 @@
+{% include 'wiki_atlas_style.html' %}
+<style>
+.ledger .tabs{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 16px}
+.ledger .tabs a{border:1px solid #354354;border-radius:20px;padding:7px 14px;color:#c5cfdf}
+.ledger .tabs a[aria-current]{background:#21453f;border-color:#51b59d;color:#b1fae8}
+.ledger .conflict{background:#482a2e;color:#ffb6ae}.ledger .pending{background:#213656;color:#b4d7ff}
+.ledger .accepted{background:#183c36;color:#90e6ca}.ledger .dismissed{background:#233043;color:#afbdd1}
+.ledger .results{display:flex;gap:12px;flex-wrap:wrap;margin:15px 0}
+.ledger .result{border-left:2px solid #4e6588;padding:5px 16px;background:#1a2535;min-width:145px;max-width:100%}
+.ledger .result.picked{border-color:var(--teal);background:#173632}
+.ledger .result strong{display:block;color:#f5f8ff;font-size:18px;font-weight:600;line-height:1.55}
+.ledger .result small,.ledger .meta{display:block;margin:4px 0}
+.ledger .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(420px,100%),1fr));gap:16px;margin:18px 0}
+.ledger .cards article{border:1px solid var(--border);background:#161f2b;border-radius:11px;padding:19px;min-width:0}
+.ledger .cards h2{font-size:22px;line-height:1.45;overflow-wrap:anywhere}.ledger .cards article:has(input:checked){border-color:#65cbb7}
+.ledger .evidence{margin:16px 0;border-top:1px solid #324056;padding-top:14px}
+.ledger blockquote{margin:11px 0;padding:13px 15px;border-left:3px solid #64baa9;background:#101a25;line-height:1.85;white-space:pre-wrap;max-height:300px;overflow:auto;overflow-wrap:anywhere}
+.ledger .archived blockquote{border-color:#727e91;color:var(--sub)}
+.ledger .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:15px 0}
+.ledger .fields label{min-width:0}.ledger .fields input{width:100%;margin-top:5px}
+.ledger .fields .full{grid-column:1/-1}
+.ledger label{display:block;color:#cedaed}
+.ledger textarea{display:block;margin:9px 0 14px;min-height:84px;resize:vertical;max-width:100%}
+.ledger .evidence small{display:block;margin-bottom:9px;white-space:pre-wrap}
+.ledger .readout{white-space:pre-wrap;overflow-wrap:anywhere;background:#0f1723;color:#dfebf7;padding:15px;max-height:425px;overflow:auto;font-size:15px;line-height:1.85;font-family:inherit}
+.ledger .stamp{margin:5px 0 11px}.ledger .rowlink{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+.ledger .history:target,.ledger .evidence:target{outline:2px solid var(--teal);outline-offset:3px}
+.ledger .choice a{margin-left:auto}
+.ledger article,.ledger details,.ledger .evidence{scroll-margin-top:100px}
+.ledger .ns-pad h2{margin-top:0}
+.ledger .readout::selection{background:#25685f}
+@media(max-width:670px){.ledger .fields{grid-template-columns:1fr}.ledger .ns-pad{padding:14px}.ledger .cards article{padding:14px}.ledger .tabs a{padding:6px 10px}.ledger .result{flex:1;min-width:105px}}
+</style>
+<script>
+document.addEventListener('submit',async e=>{
+ const form=e.target;
+ if(!form.matches('form[data-checked]')||!window.fetch)return;
+ e.preventDefault();
+ if(form.dataset.busy)return;
+ const msg=form.querySelector('[role=alert]');
+ form.dataset.busy='1';msg.hidden=true;
+ try{
+  const data=new FormData(form);
+  if(e.submitter?.name)data.append(e.submitter.name,e.submitter.value);
+  const r=await fetch(form.action,{method:'POST',body:data});
+  if(r.redirected&&r.ok){location.assign(r.url);return}
+  let reason;
+  try{reason=(await r.json()).detail}catch{}
+  msg.textContent=typeof reason==='string'?reason:'未能保存，请核对输入并刷新后再试。';
+ }catch{msg.textContent='请求中断，请刷新检查结果后再试。'}
+ delete form.dataset.busy;msg.hidden=false;msg.scrollIntoView({block:'center'});
+});
+</script>

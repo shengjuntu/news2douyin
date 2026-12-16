@@ -23,6 +23,8 @@
    <div class="ns-links"><small>匹配 {{ r.matched }} 页</small>
    {% for e in r.examples %}<a href="{{ url('/wiki/reader',path=e.path,question=r.id) }}">{{ e.title }}</a>{% endfor %}</div>
    <div class="ns-links" style="margin-top:12px">
+    <a class="ns-btn" href="/wiki/claims?q={{ r.id }}">主张归并</a>
+    {% if not r.code %}<a href="/wiki/claims/templates?q={{ r.id }}">提议为模板</a>{% endif %}
     <a class="ns-btn" href="/wiki/atlas/question/{{ r.id }}">{{ '重新核对' if r.coverage=='stale' else '核对依据与深度' }}</a>
     <a href="/wiki/schedule?locate={{ r.id }}#q{{ r.id }}">查看试排</a>
     <a href="/wiki/schedule?edit={{ r.id }}#editor">编辑问题</a>

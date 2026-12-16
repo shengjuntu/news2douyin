@@ -8,13 +8,14 @@ import json
 import re
 from urllib.parse import urlencode
 
-from sqlalchemy import func, insert, select
+from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from ..storage.wiki_schema import framework_slot as S, question_review as V, question as Q
+from ..storage.wiki_schema import template_proposal as P
 from . import wiki_planning as planning
 from .countries import directory_context
-from .wiki_core import R, clean, encode, now, tip
+from .wiki_core import clean, encode, now
 from .wiki_index import norm
 from .wiki_pages import LOCK, load
 
@@ -68,12 +69,13 @@ def subject_names(text):
 def apply_templates(core,subjects,slots,depth,priority):
     """Apply selected slots as one SQL transaction. Replays preserve local edits."""
     names=subject_names(subjects)
-    valid={s[0] for template in TEMPLATES.values() for s in template}
+    catalog=templates_for(core)
+    valid={s[0] for template in catalog.values() for s in template}
     if not slots or not set(slots)<=valid or not 1<=depth<=4 or not 1<=priority<=5:
         raise ValueError('请核对问题、目标深度与优先级。')
     requests=[]
     for subject in names:
-        for domain,template in TEMPLATES.items():
+        for domain,template in catalog.items():
             for code,target,title,terms in template:
                 if target>depth or code not in slots:
                     continue
@@ -111,12 +113,23 @@ def apply_templates(core,subjects,slots,depth,priority):
     return dict(added=added,kept=len(requests)-added,subjects=names)
 
 
-def review_rows(core,keys=None):
+def review_rows(core,snap,keys=None):
     latest=select(func.max(V.c.id)).group_by(V.c.question_id)
     if keys is not None:
         latest=latest.where(V.c.question_id.in_(keys))
     with core.engine.connect() as conn:
-        return {r.question_id:r for r in conn.execute(select(V).where(V.c.id.in_(latest))).mappings()}
+        rows={r.question_id:r for r in conn.execute(select(V).where(V.c.id.in_(latest))).mappings()}
+        links={}
+        for qid,r in rows.items():
+            decisions={link['decision'] for ref in json.loads(r.refs) for link in ref.get('claims',[])}
+            if decisions:
+                links[qid]=decisions
+        if links:
+            from .wiki_claims import valid_decisions
+            valid=valid_decisions(conn,snap,set().union(*links.values()))
+            for qid,ids in links.items():
+                rows[qid]=dict(rows[qid],decisions_ok=ids<=valid)
+        return rows
 
 
 def status(q,review,snap):
@@ -124,29 +137,29 @@ def status(q,review,snap):
     refs=[]
     level=0
     if review:
-        if not review.level:
+        if not review['level']:
             state='missing' if not q.level else 'declared'
         else:
-            refs=json.loads(review.refs)
+            refs=json.loads(review['refs'])
             for ref in refs:
                 doc=snap.docs.get(ref['path'])
                 ref['current']=doc.version if doc else None
                 ref['valid']=ref['current']==ref['version']
-            if (review.question_identity!=q.identity or review.level!=q.level
-                    or not refs or not all(r['valid'] for r in refs)):
+            if (review['question_identity']!=q.identity or review['level']!=q.level
+                    or not review.get('decisions_ok',True) or not refs or not all(r['valid'] for r in refs)):
                 state='stale'
             else:
-                level=review.level
+                level=review['level']
                 state='met' if level>=q.target else 'partial'
     return dict(coverage=state,confirmed=level,gap=q.target-level,refs=refs,
-                conclusion=review.note if review else '',assessed=review.created if review else '')
+                conclusion=review['note'] if review else '',assessed=review['created'] if review else '')
 
 
 def questions(core,snap):
     with core.engine.connect() as conn:
         rows=conn.execute(select(Q,S.c.code).outerjoin(S,S.c.question_id==Q.c.id)
                           .order_by(Q.c.subject,Q.c.domain,Q.c.id)).mappings().all()
-    reviews=review_rows(core)
+    reviews=review_rows(core,snap)
     return [dict(row,**status(row,reviews.get(row.id),snap)) for row in rows]
 
 
@@ -162,7 +175,7 @@ def summarize(rows):
 
 def matrix(core,snap,search='',domain='',only_gap=False):
     items=questions(core,snap)
-    domains=list(dict.fromkeys([*TEMPLATES,*(q['domain'] for q in items)]))
+    domains=list(dict.fromkeys([*templates_for(core),*(q['domain'] for q in items)]))
     subjects=sorted({q['subject'] for q in items})
     columns=[domain] if domain else domains
     if domain and domain not in domains:
@@ -186,30 +199,74 @@ def matrix(core,snap,search='',domain='',only_gap=False):
 
 def record(core,key,version,level,note,versions):
     """Pin only committed, visible versions. Re-check files and DB after the form was opened."""
+    from .wiki_claims import locked_question
+    with LOCK, core.engine.begin() as conn:
+        return write_review(core,conn,locked_question(conn,key,version),level,note,versions)
+
+
+def write_review(core,conn,row,level,note,versions,links=None):
+    """Use one transaction for checked decisions, immutable references and level."""
+    from .wiki_claims import verify
     note=note.strip()
     if not note or len(note)>3000 or '\x00' in note:
         raise ValueError('请写明依据或调整原因，最多 3000 字。')
     if not 0<=level<=4 or (level and not versions) or len(versions)>20:
         raise ValueError('确认 L1 至 L4 需要选择 1 至 20 个当前版本。')
+    if level>row.target:
+        raise ValueError('确认深度不能超过目标，请先调整目标。')
     refs=[]
-    with LOCK, core.engine.begin() as conn:
-        row=conn.execute(select(Q).where(Q.c.id==key).with_for_update()).mappings().first()
-        if not row or row.version!=version:
-            raise FileExistsError()
-        if level>row.target:
-            raise ValueError('确认深度不能超过目标，请先调整目标。')
-        if level:
-            for number in dict.fromkeys(versions):
-                old=conn.execute(select(R.c.path,R.c.digest).where(R.c.id==number)).mappings().first()
-                if not old or not old.digest or tip(conn,old.path).id!=number:
-                    raise FileExistsError()
-                try:
-                    page=load(core.root,old.path)
-                except (ValueError,OSError) as exc:
-                    raise FileExistsError() from exc
-                if page.rev!=old.digest:
-                    raise FileExistsError()
-                refs.append(dict(version=number,path=old.path,title=page.title[:220]))
-        planning.change(conn,key,version,level=level)
-        return conn.execute(insert(V).values(question_id=key,question_identity=row.identity,title=row.title,
-                  level=level,note=note,refs=encode(refs),created=now())).inserted_primary_key[0]
+    if level:
+        for number in dict.fromkeys(versions):
+            src=verify(core,conn,number)
+            ref=dict(version=number,path=src.path,title=load(core.root,src.path).title[:220])
+            if links:
+                ref['claims']=links[number]
+            refs.append(ref)
+    planning.change(conn,row.id,row.version,level=level)
+    return conn.execute(insert(V).values(question_id=row.id,question_identity=row.identity,title=row.title,
+              level=level,note=note,refs=encode(refs),created=now())).inserted_primary_key[0]
+
+
+def templates_for(core):
+    catalog=dict(TEMPLATES)
+    with core.engine.connect() as conn:
+        for p in conn.execute(select(P).where(P.c.state=='accepted').order_by(P.c.id)).mappings():
+            catalog[p.domain]=catalog.get(p.domain,())+((f'local-{p.id}',p.target,p.title,p.terms),)
+    return catalog
+
+
+def suggest(core,key,version,title,terms,reason):
+    from .wiki_claims import locked_question, explanation, digest
+    title=clean(title,300)
+    terms=clean(terms,120)
+    words=terms.split()
+    if not 1<=len(words)<=4 or any(sep in terms for sep in ('、',',','，')):
+        raise ValueError('填写一到四个通用关键词，仅用空格分隔。')
+    try:
+        with LOCK, core.engine.begin() as conn:
+            q=locked_question(conn,key,version)
+            if conn.scalar(select(S.c.code).where(S.c.question_id==key)):
+                raise ValueError('请从自定义问题提出模板。')
+            if norm(q.subject) in norm(title+' '+terms):
+                raise ValueError('请去掉本地对象名称，改用可复用的通用问题和关键词。')
+            fields=planning.validate('示例对象',q.domain,title,','.join('示例对象 '+w for w in words))
+            if any(norm(t[2])==norm(title) for t in TEMPLATES.get(q.domain,())):
+                raise ValueError('已经存在同名内置问题。')
+            return conn.execute(insert(P).values(question_id=q.id,original=q.title,
+                    domain=q.domain,title=title,terms=terms,target=q.target,reason=explanation(reason),
+                    state='pending',created=now(),active_key=fields['identity'])).inserted_primary_key[0]
+    except IntegrityError as exc:
+        raise ValueError('同领域已有同名提议或通用问题。') from exc
+
+
+def rule_template(core,key,choice,note):
+    from .wiki_claims import explanation
+    if choice not in ('accepted','dismissed'):
+        raise ValueError('请选择采纳或退回。')
+    values=dict(state=choice,decided=now(),note=explanation(note))
+    if choice=='dismissed':
+        values['active_key']=None
+    with core.engine.begin() as conn:
+        res=conn.execute(update(P).where(P.c.id==key,P.c.state=='pending').values(**values))
+        if not res.rowcount:
+            raise FileExistsError('模板提议已经处理。')

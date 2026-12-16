@@ -33,7 +33,7 @@
  <div class="wk-pair">
  {% for enabled,role,variable,desc in [
    (config.read,'只读访问','NEWS2DOUYIN_WIKI_MCP_TOKEN','检索资料、核对出处、读取历史版本和裁决记录。'),
-   (config.propose,'读取与提案','NEWS2DOUYIN_WIKI_MCP_PROPOSE_TOKEN','包含只读权限，可提交草稿。发布、裁决和恢复由人在网页操作。')] %}
+   (config.propose,'读取与提案','NEWS2DOUYIN_WIKI_MCP_PROPOSE_TOKEN','包含只读权限，可提交页面草稿及带原文的主张。发布、裁决和恢复由人在网页操作。')] %}
   <div class="ns-panel ns-pad">
    <div class="ns-line"><h2>{{ role }}</h2>{% if enabled %}<span class="ns-tag">已启用</span>{% else %}<small>未启用</small>{% endif %}</div>
    <p class="wm-text">{{ desc }}</p><small><code>{{ variable }}</code></small>
@@ -44,7 +44,7 @@
  <div class="ns-panel ns-pad">
   <div class="ns-line"><h2>工具清单</h2><small>{{ config.tools|length-1 }} 个读取工具 · 1 个提案工具</small></div>
   <div class="wm-table">
-   {% for key,title in config.tools.items() %}<div><code>{{ key }}</code><span {% if key=='wiki_propose' %}class="ns-tag"{% endif %}>{{ title }}</span></div>{% endfor %}
+   {% for key,title in config.tools.items() %}<div><code>{{ key }}</code><span {% if key in ('wiki_propose','wiki_propose_claims') %}class="ns-tag"{% endif %}>{{ title }}</span></div>{% endfor %}
   </div>
   <details style="margin-top:16px"><summary>查看只读连接示例</summary>
    <pre class="wm-config" id="wm-sample"></pre>

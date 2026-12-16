@@ -1,0 +1,38 @@
+{% extends 'base.html' %}
+{% block title %}模板提议 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_claim_style.html' %}
+<section class="ns ka ledger">
+ <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/atlas/templates">使用已采纳模板 →</a></div>
+ <h1>模板提议</h1>
+ <p class="quiet">把个案中可重复使用的问题提炼出来。采纳后可用于其他对象，无需复制原问题的结论和资料。</p>
+ {% if q %}
+ <form class="ns-panel ns-pad" action="/wiki/claims/templates/new/{{ q.id }}" method="post" data-checked>
+ <h2>{{ q.subject }} · {{ q.domain }} · L{{ q.target }}</h2><p>{{ q.title }}</p>
+ <input type="hidden" name="version" value="{{ q.version }}">
+ <div class="fields">
+ <label>通用问题<input type="text" name="title" maxlength="300" required placeholder="例如，哪个部门可以签发原产地证明？"></label>
+ <label>通用关键词，用空格分隔<input type="text" name="terms" maxlength="120" required placeholder="例如，签发 原产地 证明"></label>
+ </div>
+ <label>为什么值得其他对象复用<textarea name="reason" maxlength="1500" required></textarea></label>
+ <p role="alert" class="ns-alert" hidden></p><button class="primary">提交模板提议</button>
+ </form>{% endif %}
+ <div class="ns-panel">
+ {% for item in proposals %}
+ <article class="record" id="t{{ item.id }}">
+  <div class="rowlink"><small>{{ item.domain }} · L{{ item.target }}　·　{{ item.created|local_ts('Asia/Shanghai',true) }}</small><span class="pill {{ item.state }}">{{ statuses[item.state] }}</span></div>
+  <h2>{{ item.title }}</h2><p>关键词　{{ item.terms }}</p>
+  <small>原问题　<a href="/wiki/atlas/question/{{ item.question_id }}">{{ item.original }}</a></small><p class="answer">{{ item.reason }}</p>
+  {% if item.state=='pending' %}
+  <form method="post" data-checked action="/wiki/claims/templates/rule/{{ item.id }}">
+   <label>审核意见<textarea name="note" required maxlength="1500"></textarea></label>
+   <p role="alert" class="ns-alert" hidden></p>
+   <div class="ns-links"><button class="primary" name="choice" value="accepted">采纳为通用问题</button><button name="choice" value="dismissed">退回</button></div>
+  </form>
+  {% else %}<p class="answer note">{{ item.note }}</p>{% endif %}
+ </article>
+ {% else %}<p class="ns-empty">还没有提议。从知识体系的自定义问题下点「提议为模板」即可开始。</p>{% endfor %}
+ </div>
+</section>
+{% endblock %}

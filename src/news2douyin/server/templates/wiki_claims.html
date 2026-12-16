@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+{% block title %}主张归并 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_claim_style.html' %}
+{% set here='/wiki/claims' %}{% set key=q.id if q else 0 %}
+<section class="ns ka ledger">
+ <div class="ns-line ns-bar">
+  <div><h1>主张归并</h1><small>比较相同对象、身份标识、指标和口径下的说法，按引文裁决。</small></div>
+  <div class="ns-links"><a href="/wiki/atlas">知识体系</a><a href="/wiki/claims/templates">模板提议</a>
+  {% if q %}<a class="ns-btn primary" href="/wiki/claims/new/{{ key }}">＋ 添加主张</a>{% else %}<a class="ns-btn" href="/wiki/atlas">选择研究问题 →</a>{% endif %}</div>
+ </div>
+ {% if info.skipped or info.waiting %}<p class="ns-alert">{{ info.waiting }} 页待同步，{{ info.skipped }} 项不可读，关联主张可能暂时失效。</p>{% endif %}
+ {% if q %}<div class="ns-panel ns-pad">
+  <div class="ns-line"><small>{{ q.subject }}　/　{{ q.domain }}　·　目标 L{{ q.target }}</small><a href="/wiki/claims">全部问题</a></div>
+  <h2>{{ q.title }}</h2>
+  <div class="ns-links"><a href="/wiki/atlas/question/{{ q.id }}">核对与历史</a><a href="/wiki/reader?question={{ q.id }}">浏览资料</a>
+   {% if ready %}<a class="ns-btn primary" href="#post">合并过账 · {{ ready|length }} 项可选</a>{% endif %}</div>
+ </div>{% endif %}
+ {% if job %}<p class="notice">批次 {{ job[:12] }}　·　显示引用过本批次的完整对照组，包括其他批次的材料。<a href="/wiki/withdraw/{{ job }}">撤回与记录</a>　<a href="/wiki/claims">清除批次</a></p>{% endif %}
+ <form class="tools" action="{{ here }}"><input type="hidden" name="job" value="{{ job }}">{% if q %}<input type="hidden" name="q" value="{{ key }}">{% endif %}<input type="hidden" name="state" value="{{ state }}">
+  <input type="search" name="search" value="{{ search }}" maxlength="140" placeholder="查找对象、问题、指标或时期" aria-label="搜索主张"><button>查找</button>
+  {% if search %}<a href="{{ url(here,job=job,q=key,state=state) }}">重置</a>{% endif %}</form>
+ <nav class="tabs" aria-label="裁决状态"><a href="{{ url(here,job=job,q=key,search=search) }}" {{ 'aria-current=page' if not state }}>全部 {{ counts.values()|sum }}</a>
+ {% for s,label in statuses.items() %}<a href="{{ url(here,job=job,q=key,search=search,state=s) }}" {{ 'aria-current=page' if state==s }}>{{ label }} {{ counts[s] }}</a>{% endfor %}</nav>
+ <div class="ns-panel">
+ {% for g in groups %}
+  <article class="record">
+   <div class="rowlink"><small>{{ g.subject }}　/　{{ g.domain }}　·　{{ g.qualifier }}</small>
+    <span class="pill {{ g.state }}">{{ statuses[g.state] }}</span></div>
+   <h2><a class="qtitle" href="/wiki/claims/group/{{ g.key }}">{{ g.entity }} · {{ g.predicate }}</a></h2>
+   <small class="meta">{{ g.scope }}</small>
+   <div class="results">
+   {% for opt in g.options[:4] %}<div class="result {{ 'picked' if opt.picked and g.accepted }}">
+    <strong>{{ opt.value|truncate(90,true) }}</strong>
+    <small>{{ kinds[opt.kind] }} · {{ opt.live }} 条有效引文{{ ' · 已采纳' if opt.picked and g.accepted }}</small></div>
+   {% endfor %}{% if g.options|length>4 %}<small>另有 {{ g.options|length-4 }} 种说法</small>{% endif %}</div>
+   <div class="rowlink"><small>{{ g.evidence_count }} 条有效引文　·　{{ g.pages }} 页　·　{{ g.jobs }} 个导入批次</small>
+    <div class="ns-links">{% if not q %}<a href="/wiki/claims?q={{ g.question_id }}">所属问题</a>{% endif %}
+    <a class="ns-btn" href="/wiki/claims/group/{{ g.key }}">对照与裁决 →</a></div></div>
+  </article>
+ {% else %}<div class="ns-empty">
+  {% if job and not search and not state %}还没有主张引用这个批次的页面版本。{% elif search or state %}没有符合筛选条件的主张。<a href="{{ url(here,job=job,q=key) }}">查看全部</a>
+  {% elif q %}从一段原始资料开始。<a href="/wiki/claims/new/{{ key }}">选择页面并填写主张</a>
+  {% else %}<h2>从一道研究问题开始</h2>在<a href="/wiki/atlas">知识体系</a>中打开单元格，点击问题下的「主张归并」，也可以让 Agent 提交带引文的提案。{% endif %}
+ </div>{% endfor %}</div>
+ <div class="rowlink"><small>共 {{ total }} 组。批次和页数用于追溯，无法证明来源彼此独立。</small>
+ <div class="ns-links">{% if start %}<a href="{{ url(here,job=job,q=key,state=state,search=search,start=start-30) }}">上一页</a>{% endif %}
+ {% if start+30<total %}<a href="{{ url(here,job=job,q=key,state=state,search=search,start=start+30) }}">下一页</a>{% endif %}</div></div>
+ {% if q and ready %}
+ <form method="post" class="ns-panel ns-pad" id="post" data-checked action="/wiki/claims/post/{{ q.id }}" style="margin-top:22px;scroll-margin-top:100px">
+  <input type="hidden" name="version" value="{{ q.version }}">
+  <h2>合并过账</h2><p class="quiet">以下列出本题所有已采纳主张。选择本次要引用的裁决，写下综合判断。保存将替换当前确认，保留历次记录，不改写 Wiki 正文。</p>
+  {% for g in ready %}<label class="choice"><input type="checkbox" name="decisions" value="{{ g.decision_id }}"><span>{{ g.entity }} · {{ g.predicate }}　<strong>{{ g.accepted.value }}</strong>
+   <small>{{ kinds[g.accepted.kind] }}　·　{{ g.qualifier }}　·　{{ g.scope }}　·　裁决 #{{ g.decision_id }}</small></span></label>{% endfor %}
+  <label>本次确认深度　<select name="level" required><option value="">请选择</option>{% for n in range(1,q.target+1) %}<option value="{{ n }}">L{{ n }} · {{ levels[n] }}</option>{% endfor %}</select></label>
+  <label style="margin-top:14px">综合判断与保留意见<textarea name="note" rows="4" required maxlength="3000" placeholder="引用哪些事实，得出了什么结论，哪些问题仍需补证？"></textarea></label>
+  <p role="alert" class="ns-alert" hidden></p><button class="primary" type="submit">确认过账</button>
+ </form>{% endif %}
+</section>
+{% endblock %}

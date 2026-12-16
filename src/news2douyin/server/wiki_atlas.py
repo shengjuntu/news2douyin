@@ -17,7 +17,7 @@ STATUS={'missing':'待研究','declared':'待核对','stale':'需复核','partia
 
 def register(app,core,render):
     def show(name,**ctx):
-        result=render(name+'.html',active='wiki',templates=fw.TEMPLATES,levels=fw.LEVELS,
+        result=render(name+'.html',active='wiki',templates=fw.templates_for(core),levels=fw.LEVELS,
                       status_labels=STATUS,url=fw.url,states=planning.STATES,**ctx)
         result.headers['Cache-Control']='no-store'
         return result
@@ -49,7 +49,8 @@ def register(app,core,render):
             subjects=conn.execute(select(fw.Q.c.subject).distinct()).scalars().all()
         choices=list(dict.fromkeys(sorted(subjects)+[r['zh'] for r in directory_context()['countries']]))
         if chosen is None:
-            chosen={s[0] for d,rows in fw.TEMPLATES.items() if not domain or d==domain for s in rows}
+            chosen={s[0] for d,rows in fw.templates_for(core).items() if not domain or d==domain for s in rows
+                    if domain or not s[0].startswith('local-')}
         return show('wiki_templates',subjects=subject,domain=domain,choices=choices,depth=depth,
                     priority=priority,chosen=chosen,error=error,compound_names=fw.compound_names())
 
@@ -91,7 +92,7 @@ def register(app,core,render):
         if not row:
             raise HTTPException(404,'找不到研究问题。')
         latest=history[0] if history else None
-        info=fw.status(row,latest,snap)
+        info=fw.status(row,fw.review_rows(core,snap,[key]).get(key),snap)
         current={r['path']:r['version'] for r in info['refs'] if r['valid']}
         selected=[r['path'] for r in info['refs'] if r['path'] in snap.docs]
         if pick and pick not in snap.docs:
