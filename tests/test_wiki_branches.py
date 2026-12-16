@@ -68,7 +68,7 @@ def test_same_gap_across_documents_once_and_local_only(client):
     q=next(r for r in fw.questions(core,core.research_index.read()) if r['id']==3)
     assert (q['subject'],q['domain'],q['priority'],q['target'],q['level'])==('甲国','贸易政策',4,2,0)
     assert q['lane']=='gap' and q['code'] is None and q['coverage']=='missing'
-    assert len(fw.templates_for(core))==2
+    assert fw.templates_for(core)==fw.TEMPLATES  # Local branches never change the catalogue.
     assert rows(core,2)==[] and rows(core)[0]['child_id']==3
     assert '建题依据' in c.get('/wiki/atlas/question/3').text
     assert '上一级' in c.get(BASE+'?q=3').text

@@ -5,7 +5,7 @@
 {% include 'wiki_atlas_style.html' %}
 <section class="ns ka">
  <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a>
- <div class="ns-links"><a href="{{ url('/wiki/reader',subject=subject,domain=domain) }}">阅读相关资料</a>
+ <div class="ns-links"><a href="{{ url('/wiki/country-plan/cell',subject=subject,domain=domain) }}">国别规划</a><a href="{{ url('/wiki/reader',subject=subject,domain=domain) }}">阅读相关资料</a>
  <a href="{{ url('/wiki/schedule',subject=subject,domain=domain) }}">查看调度</a></div></div>
  <div class="ns-line ns-bar">
   <div><h1>{{ subject }} · {{ domain }}</h1><small>已达标 {{ stats.met }} / {{ stats.count }}　·　需复核 {{ stats.stale }}　·　确认进度 {{ stats.pct }}%</small></div>

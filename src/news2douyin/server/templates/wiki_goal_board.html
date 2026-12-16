@@ -1,0 +1,58 @@
+{% extends 'base.html' %}
+{% block title %}国别研究规划 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+{% macro filtered(state) %}{{ url(base,search=filters.search,domain=filters.domain,show_all=filters.show_all,state=state) }}{% endmacro %}
+<section class="ns ka ledger cplan">
+ <div class="ns-line"><div class="ns-links"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/schedule">研究调度</a></div>
+  <div class="ns-links"><a href="#rules">规划记录 · {{ rules|length }}</a><a href="/api/wiki/country-plan">导出 JSON ↓</a></div></div>
+ <div class="ns-line head">
+  <div><h1>国别研究规划</h1><small>确定研究重点和复核节奏。按上海日期 {{ date }} 核对进度。</small></div>
+  <div class="ns-links"><a class="ns-btn" href="{{ base }}/edit?scope=group">设置共同目标</a><a class="ns-btn primary" href="{{ base }}/edit?scope=focus">＋ 单国重点</a></div>
+ </div>
+ {% if saved %}<p role="status" class="notice">规划已保存。现有问题和核对记录保持原样，没有自动生成任务。</p>{% endif %}
+ {% if info.skipped or info.waiting %}<p class="ns-alert">有 {{ info.waiting }} 页待同步、{{ info.skipped }} 项不可读，引用状态可能受影响。<a href="/wiki">检查同步</a></p>{% endif %}
+ <div class="ns-panel stat">
+  <div><a href="{{ filtered('') }}"><strong>{{ view.planned }}</strong><small>已规划 · 国家与领域组合</small></a></div>
+  <div><a href="{{ filtered('empty') }}"><strong>{{ view.counts['empty'] }}</strong><small>未研究</small></a></div>
+  <div><a href="{{ filtered('review') }}"><strong class="amber">{{ view.counts['review'] }}</strong><small>需复核</small></a></div>
+  <div><a href="{{ filtered('met') }}"><strong style="color:var(--green)">{{ view.counts['met'] }}</strong><small>已达标</small></a></div>
+ </div>
+ <form class="tools" method="get" action="{{ base }}">
+  <input type="search" name="search" value="{{ filters.search }}" placeholder="搜索国家或地区" maxlength="80" aria-label="搜索国家或地区">
+  <select name="domain" aria-label="领域"><option value="">全部领域</option>{% for d in domains %}<option {{ 'selected' if d==filters.domain }}>{{ d }}</option>{% endfor %}</select>
+  <select name="state" aria-label="进度"><option value="">全部进度</option>{% for s,l in labels.items() %}<option value="{{ s }}" {{ 'selected' if filters.state==s }}>{{ l }} · {{ view.counts[s] }}</option>{% endfor %}</select>
+  <label><input type="checkbox" name="show_all" value="1" {{ 'checked' if filters.show_all }}>显示完整目录</label>
+  <button>筛选</button>{% if filters.search or filters.domain or filters.show_all or filters.state %}<a href="{{ base }}">重置</a>{% endif %}
+ </form>
+ {% if view.rows %}
+ <div class="ns-line offset"><strong>国家与领域 · {{ total }} 个对象</strong><small>未达标项优先。P5 最高，同级先看需复核项。点击格子查看依据。</small></div>
+ <div class="ns-panel sheet listing">
+  <table><thead><tr><th>国家 / 对象</th>{% for d in view.columns %}<th>{{ d }}</th>{% endfor %}</tr></thead>
+  <tbody>{% for r in view.rows %}<tr>
+   <td><a href="{{ url(base,search=r.subject) }}">{{ r.subject }}</a> {% if r.best.priority %}<small>{{ '已达标' if r.best.state=='met' else '先看' ~ r.best.domain }}</small>{% endif %}</td>
+   {% for c in r.cells %}<td><a class="goal {{ c.state }} {{ 'dim' if filters.state and filters.state!=c.state }}" href="{{ url(base+'/cell',subject=c.subject,domain=c.domain) }}" aria-label="{{ c.subject }} {{ c.domain }} {{ labels[c.state] }}">
+    {% if c.priority %}<div><b>{{ labels[c.state] }}</b><i class="{{ 'high' if c.priority>=4 }}">P{{ c.priority }}</i></div>
+    <small>L{{ c.target }} · {{ c.covered }}/{{ c.total }} 达标 · {{ c.days }} 天</small>
+    {% else %}<div>＋ 未规划</div>{% if c.registered %}<small>已有 {{ c.registered }} 道题</small>{% endif %}{% endif %}
+   </a></td>{% endfor %}
+  </tr>{% endfor %}</tbody></table>
+ </div>
+ <div class="ns-line"><small>第 {{ start+1 }}–{{ start+view.rows|length }} 项，共 {{ total }} 个对象</small>
+  <div class="ns-links">{% if start %}<a href="{{ url(base,start=[start-30,0]|max,**filters) }}">上一页</a>{% endif %}{% if start+30<total %}<a href="{{ url(base,start=start+30,**filters) }}">下一页</a>{% endif %}</div></div>
+ {% else %}
+ <div class="ns-empty ns-panel"><h2>{{ '暂无符合条件的对象' if rules or filters.search or filters.domain or filters.state else '从一组国家开始' }}</h2>
+  <p>先设共同目标，再为重点国家加深研究。可以只做规划，之后再决定建哪些题。</p>
+  <div class="ns-links offset"><a class="ns-btn" href="{{ base }}/edit?scope=group">设置共同目标</a><a href="{{ base }}?show_all=1">查看目录中的 {{ directory_count }} 个国家和地区 →</a></div></div>
+ {% endif %}
+ <p class="hint">未规划表示未设目标。未研究表示还没有登记对应的基础问题。资料变更或到达复核日时，相关依据暂不计入规划达标数。</p>
+ <div class="ns-line offset" id="rules"><h2>规划记录</h2><a href="{{ base }}/edit?scope=directory">给目录中全部 {{ directory_count }} 个国家和地区设目标 →</a></div>
+ <div class="ns-panel">{% for r in rules %}
+  <div class="rule {{ 'inactive' if not r.active }}"><div><strong>{{ r.label }}</strong><small>{{ scopes[r.scope] }} · {{ '第 ' ~ r.version ~ ' 版' if r.active else '已撤销' }}</small></div>
+  <div>{{ r.domain }}<small>{{ r.members[:4]|join('、') }}{% if r.members|length>4 %} 等 {{ r.members|length }} 个对象{% endif %}</small></div>
+  <div>P{{ r.priority }}　L{{ r.target }}　每 {{ r.days }} 天</div>
+  <a href="{{ url(base+'/edit',series=r.series) }}">{{ '编辑与历史' if r.active else '查看与恢复' }} →</a></div>
+ {% else %}<div class="ns-empty">目前没有规划记录。</div>{% endfor %}</div>
+</section>
+{% endblock %}

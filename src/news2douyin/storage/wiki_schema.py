@@ -208,3 +208,23 @@ template_binding = Table(
     Column('proposal_id', Integer, nullable=False, index=True),
     Column('number', Integer, nullable=False),
 )
+
+# Country-level policy is independent of task state and assessed evidence.
+# A unique per-rule sequence makes even concurrent first writes conditional.
+country_goal = Table(
+    'wiki_country_goal', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('series', String(64), nullable=False),
+    Column('version', Integer, nullable=False),
+    Column('scope', String(12), nullable=False),
+    Column('domain', String(80), nullable=False),
+    Column('label', String(80), nullable=False),
+    Column('members', Text, nullable=False),
+    Column('priority', Integer, nullable=False),
+    Column('target', Integer, nullable=False),
+    Column('days', Integer, nullable=False),
+    Column('note', Text, nullable=False),
+    Column('active', Integer, nullable=False),
+    Column('created', String(40), nullable=False),
+    Index('uq_wiki_country_goal_version','series','version',unique=True),
+)

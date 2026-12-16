@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}设置研究目标 · 国别规划{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+<section class="ns ka ledger cplan"><div class="goalEdit">
+ <a href="{{ base }}">← 国别研究规划</a>
+ <div class="head"><h1>{{ '编辑研究目标' if history else '设置研究目标' }}</h1><small>共同目标是最低要求。重叠时取更高的优先级、更深的目标和更短的复核周期。</small></div>
+ {% if error %}<p role="alert" class="ns-alert">{{ error }}　<a href="{{ base }}#rules">查看规划记录</a></p>{% endif %}
+ <form id="goal-edit" class="ns-panel ns-pad" method="post" action="{{ base }}/change">
+  <input type="hidden" name="series" value="{{ form.series }}"><input type="hidden" name="version" value="{{ form.version }}">
+  {% set inactive=history and not history[0].active %}
+  {% if inactive %}<p class="notice">这项目标已撤销。恢复会沿用上次的国家、领域和要求。</p>{% endif %}
+  <div class="fields">
+    <label>适用范围
+    <select name="scope">{% for k,v in scopes.items() %}{% if not history or k==form.scope %}<option value="{{ k }}" {{ 'selected' if k==form.scope }}>{{ v }}</option>{% endif %}{% endfor %}</select></label>
+    <label>研究领域或部门<input name="domain" type="text" list="goal-domains" required maxlength="80" value="{{ form.domain }}" {{ 'readonly' if history }} placeholder="例如，工业体系或财政部"></label>
+    {% if not history %}<div class="full line" id="presets"><small>常用领域</small>{% for d in domains[:5] %}<button type="button" data-domain="{{ d }}">{{ d }}</button>{% endfor %}<small>也可直接输入部门名称</small></div>{% endif %}
+    <datalist id="goal-domains">{% for name in domains %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+    <label id="group-label" class="full">组名<input type="text" name="label" maxlength="80" value="{{ form.label }}" placeholder="例如，南美主要贸易伙伴" {{ 'readonly' if history }}></label>
+    <label class="full" id="members">国家、地区或自定义对象 <small id="member-tip">　按目录中文名输入，多个对象用逗号分隔</small>
+     <input type="text" list="goal-subjects" name="subjects" maxlength="20250" value="{{ form.subjects }}" autocomplete="off" {{ 'readonly' if inactive or (history and form.scope=='focus') }} placeholder="例如，智利、巴西、阿根廷"></label>
+    <datalist id="goal-subjects">{% for name in subjects %}<option value="{{ name }}"></option>{% endfor %}</datalist>
+    <div class="full hint" id="directory-info">覆盖内置目录中全部 {{ directory_count }} 个国家和地区。不会把虚构案例、企业等自定义对象计入目录。</div>
+  </div>
+  <div class="triple">
+   <label>优先级<select name="priority">{% for i in [5,4,3,2,1] %}{% if not inactive or i==form.priority %}<option value="{{ i }}" {{ 'selected' if i==form.priority }}>P{{ i }} · {{ ['','最低','较低','常规','较高','最高'][i] }}</option>{% endif %}{% endfor %}</select></label>
+   <label>目标深度<select name="target">{% for i in range(1,5) %}{% if not inactive or i==form.target %}<option value="{{ i }}" {{ 'selected' if i==form.target }}>L{{ i }} · {{ levels[i] }}</option>{% endif %}{% endfor %}</select></label>
+   <label>复核周期（天）<input type="number" min="1" max="3650" required name="days" value="{{ form.days }}" {{ 'readonly' if inactive }}></label>
+  </div>
+  <p class="hint">内置领域逐题核对，目标包含此前各级的基础问题。自定义部门至少需要一道达到目标深度的题。复核周期从每道题最近的有效核对日计算。</p>
+  <label class="offset">本次说明（选填）<textarea name="note" maxlength="1200" placeholder="记录选择这个国家或领域的理由">{{ form.note }}</textarea></label>
+  <div class="ns-line confirm">{% if inactive %}<button class="primary" name="action" value="restore">预览恢复</button>{% else %}
+   <button class="primary" name="action" value="save">预览影响</button>
+   {% if history %}<button name="action" value="retire" formnovalidate>预览撤销</button>{% endif %}{% endif %}</div>
+ </form>
+ {% if history %}<section class="ns-panel ns-pad"><h2>规划历史</h2>{% for r in history %}
+  <article class="history"><div class="ns-line"><b>第 {{ r.version }} 版 · {{ r.label }} · {{ '生效' if r.active else '撤销' }}</b><small>{{ r.created|local_ts('Asia/Shanghai',true) }}</small></div>
+   <p>{{ r.domain }}　P{{ r.priority }}　L{{ r.target }}　每 {{ r.days }} 天</p>
+   <small>{{ r.members|join('、') }}</small>{% if r.note %}<p class="pre">{{ r.note }}</p>{% endif %}
+  </article>{% endfor %}</section>{% endif %}
+</div></section>
+<script>
+(()=>{
+ const f=document.getElementById('goal-edit');
+ function sync(){
+  const s=f.elements.scope.value,g=s==='group',all=s==='directory';
+  document.getElementById('group-label').hidden=!g;f.elements.label.required=g;
+  document.getElementById('members').hidden=all;f.elements.subjects.required=!all;
+  document.getElementById('member-tip').textContent=g?'　2 至 250 个对象，用逗号分隔':'　只选一个对象';
+  document.getElementById('directory-info').hidden=!all;
+ }
+ f.querySelectorAll('button[data-domain]').forEach(b=>b.onclick=()=>{f.elements.domain.value=b.dataset.domain;f.elements.domain.focus()});
+ f.elements.scope.addEventListener('change',sync);sync();
+})();
+</script>
+{% endblock %}

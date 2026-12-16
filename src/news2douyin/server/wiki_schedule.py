@@ -7,7 +7,7 @@ from .wiki_review import local
 
 
 def register(app,core,render):
-    def board(budget,tab='all',start=0,edit=0,seed='',warning='',form=None,subject='',domain='',locate=0,create=False):
+    def board(budget,tab='all',start=0,edit=0,seed='',warning='',form=None,subject='',domain='',locate=0,create=False,priority=3,target=2):
         data = planning.preview(core,budget)
         rows = data.pop('rows')
         item = next((r for r in rows if r['id']==edit),None)
@@ -28,7 +28,7 @@ def register(app,core,render):
         if start>=len(rows):
             start=0
         defaults = dict(id=0,version=0,subject=subject,domain=domain,title='',keywords=seed,lane='base',
-                        priority=3,level=0,target=2,cost=2,reuse=2,urgency=0)
+                        priority=priority,level=0,target=target,cost=2,reuse=2,urgency=0)
         response=render('wiki_schedule.html',active='wiki',plan=data,records=rows[start:start+25],
                         lanes=planning.LANES,labels=planning.LABELS,tab=tab,start=start,total=len(rows),
                         form=form or item or defaults,opened=bool(create or form or item or seed),
@@ -41,10 +41,11 @@ def register(app,core,render):
     def schedule(budget:int=Query(20,ge=1,le=10000),tab:str=Query('all',max_length=16),
                  start:int=Query(0,ge=0),edit:int=Query(0,ge=0),seed:str=Query('',max_length=240),
                  subject:str=Query('',max_length=80),domain:str=Query('',max_length=80),
-                 locate:int=Query(0,ge=0),create:bool=False):
+                 locate:int=Query(0,ge=0),create:bool=False,priority:int=Query(3,ge=1,le=5),
+                 target:int=Query(2,ge=1,le=4)):
         if tab not in ('all','woken',*planning.LABELS):
             raise HTTPException(422,'未知筛选项。')
-        return board(budget,tab,start,edit,seed,subject=subject,domain=domain,locate=locate,create=create)
+        return board(budget,tab,start,edit,seed,subject=subject,domain=domain,locate=locate,create=create,priority=priority,target=target)
 
     @app.get('/api/wiki/schedule')
     def export(budget:int=Query(20,ge=1,le=10000)):

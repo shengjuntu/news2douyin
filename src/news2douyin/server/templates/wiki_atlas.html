@@ -7,7 +7,7 @@
 <section class="ns ka">
  <div class="ns-line ns-bar">
   <div><h1>知识体系</h1><small>按研究对象和领域查看已确认的深度与尚待回答的问题。</small></div>
-  <div class="ns-links"><a class="ns-btn" href="/wiki/branches">研究分支</a><a class="ns-btn" href="/wiki/claims/templates">模板提议与版本</a><a href="/wiki/claims">主张归并</a><a href="/wiki/reader">阅读器</a><a href="/wiki/schedule">研究调度</a>
+  <div class="ns-links"><a class="ns-btn" href="/wiki/country-plan">国别规划</a><a class="ns-btn" href="/wiki/branches">研究分支</a><a class="ns-btn" href="/wiki/claims/templates">模板提议与版本</a><a href="/wiki/claims">主张归并</a><a href="/wiki/reader">阅读器</a><a href="/wiki/schedule">研究调度</a>
    <a class="ns-btn primary" href="/wiki/atlas/templates">＋ 从模板建问题</a></div>
  </div>
  {% if added or kept %}<div class="notice" role="status">新建 {{ added }} 个问题，保留 {{ kept }} 个已有问题。<a href="/wiki/schedule">查看试排 →</a></div>{% endif %}
@@ -44,9 +44,9 @@
  <div class="ns-links">{% if start %}<a href="{{ url('/wiki/atlas',search=search,domain=domain,gaps=gaps,start=[start-40,0]|max) }}">上一页</a>{% endif %}{% if start+40<total %}<a href="{{ url('/wiki/atlas',search=search,domain=domain,gaps=gaps,start=start+40) }}">下一页</a>{% endif %}</div></div>
  {% else %}
  <div class="ns-panel ns-empty">{% if model.subjects %}当前条件下没有研究对象。<a href="/wiki/atlas">查看全部</a>{% else %}
- <h2>从一个国家开始</h2><p>先选政府机构或贸易政策模板，也可以直接登记自定义问题。核对具体 Wiki 版本并确认深度后，这里会显示覆盖进度。</p>
+ <h2>从一个国家开始</h2><p>先选政要关系、政府机构、工业体系、媒体关系或贸易政策模板，也可以直接登记自定义问题。核对具体 Wiki 版本并确认深度后，这里会显示覆盖进度。</p>
  <div class="ns-links" style="margin-top:14px"><a class="ns-btn" href="/wiki/atlas/templates">选择问题模板</a><a href="/wiki/schedule?create=1#editor">自定义问题</a></div>{% endif %}</div>
  {% endif %}
- <p class="quiet">只统计已登记的问题。空格表示未设目标。未核对的自报深度、待审稿和过期依据都不计入确认进度。</p>
+ <p class="quiet">只统计已登记的问题。空格表示尚未登记问题。国家与领域目标请查看<a href="/wiki/country-plan">国别规划</a>。未核对的自报深度、待审稿和过期依据都不计入确认进度。</p>
 </section>
 {% endblock %}

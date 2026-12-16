@@ -42,7 +42,7 @@ document.addEventListener('submit',async e=>{
  try{
   const data=new FormData(form);
   if(e.submitter?.name)data.append(e.submitter.name,e.submitter.value);
-  const r=await fetch(form.action,{method:'POST',body:data});
+  const r=await fetch(form.getAttribute('action'),{method:'POST',body:data});
   if(r.redirected&&r.ok){location.assign(r.url);return}
   let reason;
   try{reason=(await r.json()).detail}catch{}

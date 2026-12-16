@@ -53,12 +53,19 @@ def register(app,core,render):
         choices=list(dict.fromkeys(sorted(subjects)+[r['zh'] for r in directory_context()['countries']]))
         if chosen is None:
             chosen={s[0] for d,rows in catalog.items() if not domain or d==domain for s in rows
-                    if domain or not s[0].startswith('local-')}
+                    if domain or (d in ('政府机构','贸易政策') and not s[0].startswith('local-'))}
         return show('wiki_templates',templates=catalog,numbers=numbers,subjects=subject,domain=domain,choices=choices,depth=depth,
                     priority=priority,chosen=chosen,error=error,compound_names=fw.compound_names())
 
     @app.get('/wiki/atlas/templates',include_in_schema=False)
-    def templates(subject:str=Query('',max_length=80),domain:str=Query('',max_length=80)):
+    def templates(subject:str=Query('',max_length=80),domain:str=Query('',max_length=80),planned:bool=False):
+        if planned:
+            from . import wiki_goals as goals
+            goal=goals.board(core)['cells'].get((goals.norm(subject),domain))
+            if not goal or not goal['target'] or domain not in fw.TEMPLATES:
+                raise HTTPException(409,'规划已变化，请回到国别规划。')
+            missing={item['code'] for item in goal['checks'] if not item['id']}
+            return template_form(subject,domain,goal['target'],goal['priority'],missing)
         return template_form(subject,domain,3,3)
 
     @app.post('/wiki/atlas/templates',include_in_schema=False)

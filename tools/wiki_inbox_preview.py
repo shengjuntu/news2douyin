@@ -294,6 +294,52 @@ def templates_demo(root):
     return app
 
 
+def country_plan_demo(root):
+    """Fictitious targets, one changed source, one due review and one custom department."""
+    from datetime import timedelta
+    from sqlalchemy import update
+    from news2douyin.server import wiki_framework as fw, wiki_goals as goals
+    app=build(root)
+    core=app.state.wiki_core
+    app.state.wiki_inbox.scan()
+
+    def goal(scope,subjects,domain,priority,target,days,label=''):
+        params=dict(scope=scope,subjects=subjects,domain=domain,priority=priority,
+                    target=target,days=days,label=label,note='仅用于演示国别规划。')
+        goals.commit(core,goals.preview(core,**params)['token'],**params)
+    group='甲国、乙国、丙国'
+    goal('group',group,'工业体系',2,1,90,'贸易伙伴')
+    goal('group',group,'政府机构',3,1,120,'贸易伙伴')
+    goal('focus','甲国','工业体系',5,3,30)
+    goal('focus','乙国','媒体关系',4,2,60)
+    goal('focus','丙国','政要关系',4,1,30)
+    goal('focus','甲国','贸易政策',4,2,45)
+    goal('focus','乙国','财政部',3,2,60)
+    title='工业概况'
+    for name in ['甲国','乙国']:
+        path=name+'/'+title+'.md'
+        core.manual(path,'# '+title+'\n\n'+name+'制造企业主要生产制冷设备，装配工厂集中在北部。虚构材料。','')
+        fw.apply_templates(core,name,['industry-products'],1,3)
+        question=next(q for q in fw.questions(core,core.research_index.read()) if q['subject']==name)
+        fw.record(core,question['id'],1,1,'主产制冷设备。',[core.head(path).id])
+    fw.apply_templates(core,'甲国',['gov-agencies','gov-leaders'],1,3)
+    fw.apply_templates(core,'乙国',['media-outlets'],1,4)
+    fw.apply_templates(core,'丙国',['leaders-roles'],1,4)
+    for code,path,text in [('media-outlets','乙国/媒体.md','乙国有三家主要媒体。'),
+                          ('leaders-roles','丙国/人事.md','丙国发布了内阁任命公报。')]:
+        core.manual(path,'# 演示资料\n\n'+text+'（虚构）','')
+        q=next(r for r in fw.questions(core,core.research_index.read()) if r['code']==code)
+        h=core.head(path)
+        key=fw.record(core,q['id'],1,1,text,[h.id])
+        if code=='media-outlets':
+            core.manual(path,'# 演示资料\n\n乙国公布了新的媒体名录。（虚构）',h.digest)
+        else:
+            stamp=(goals.datetime.now(goals.ZONE)-timedelta(days=35)).isoformat()
+            with core.engine.begin() as conn:
+                conn.execute(update(fw.V).where(fw.V.c.id==key).values(created=stamp))
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -306,7 +352,13 @@ if __name__ == '__main__':
     parser.add_argument('--claims-demo',action='store_true',help='使用三批虚构材料试用主张归并和裁决')
     parser.add_argument('--atlas-demo',action='store_true',help='临时目录试用阅读器与知识体系，示例为虚构案例')
     parser.add_argument('--templates-demo',action='store_true',help='使用三个虚构国家试填模板、发布与回退')
+    parser.add_argument('--country-plan-demo',action='store_true',help='在临时目录试用国别目标、部门优先级和复核周期')
     args = parser.parse_args()
+    if args.country_plan_demo:
+        with TemporaryDirectory(prefix='n2d-country-goals-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/country-plan' % args.port)
+            uvicorn.run(country_plan_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.templates_demo:
         with TemporaryDirectory(prefix='n2d-templates-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/claims/templates' % args.port)

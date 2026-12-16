@@ -1,0 +1,46 @@
+{% extends 'base.html' %}
+{% block title %}{{ cell.subject }} · {{ cell.domain }} · 国别规划{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+{% set c=cell %}
+<section class="ns ka ledger cplan">
+ <div class="ns-line"><a href="{{ base }}">← 国别研究规划</a><a href="{{ url('/wiki/atlas/cell',subject=c.subject,domain=c.domain) }}">知识体系中的全部问题 · {{ c.registered }} →</a></div>
+ <div class="ns-line head">
+  <div><h1>{{ c.subject }} · {{ c.domain }}</h1><small>上海日期 {{ date }}　·　{{ labels[c.state] }}</small></div>
+  <a class="ns-btn" href="{{ url(base+'/edit',series=focus.series) if focus else url(base+'/edit',scope='focus',subject=c.subject,domain=c.domain) }}">{{ '编辑单国重点' if focus and focus.active else '查看已撤销的重点' if focus else '设置单国重点' }}</a>
+ </div>
+ {% if c.priority %}
+ <div class="ns-panel stat">
+  <div><strong>P{{ c.priority }}</strong><small>优先级</small></div>
+  <div><strong>L{{ c.target }}</strong><small>{{ levels[c.target] }}</small></div>
+  <div><strong>{{ c.days }} 天</strong><small>复核周期</small></div>
+  <div><strong>{{ c.covered }} / {{ c.total }}</strong><small>有效达标</small></div>
+ </div>
+ <div class="ns-panel ns-pad"><h2>要求来自哪里</h2>
+  {% for r in rules %}<div class="ns-line box"><a href="{{ url(base+'/edit',series=r.series) }}">{{ r.label }} · {{ scopes[r.scope] }} →</a>
+   <div class="line"><span>P{{ r.priority }}</span><span>L{{ r.target }}</span><span>{{ r.days }} 天</span></div></div>{% endfor %}
+  {% if rules|length>1 %}<p class="hint">每项取最高优先级、最深目标和最短周期。撤销单国重点后仍保留共同要求。</p>{% endif %}
+ </div>
+ <div class="ns-line offset"><h2>{{ '基础问题' if built_in else '自定义领域的核对依据' }}</h2>
+ {% if c.unregistered and built_in %}<a class="ns-btn primary" href="{{ url('/wiki/atlas/templates',subject=c.subject,domain=c.domain,planned=1) }}">选择待建问题 · {{ c.unregistered }}</a>{% endif %}</div>
+ <div class="ns-panel">{% for q in c.checks %}
+ <article class="record">
+  <div class="ns-line"><strong>L{{ q.target }}　{{ q.title }}</strong>
+   {% if q.id %}<a href="/wiki/atlas/question/{{ q.id }}">{{ '复核依据' if q.reason else '查看核对' if q.met else '核对深度' }} →</a>{% endif %}
+  </div><div class="line sep">
+  {% if q.reason %}<span class="amber">{{ q.reason }}</span>{% elif q.met %}<span style="color:var(--green)">已达标</span>{% elif not q.id %}<span>未登记</span>{% else %}<span>待核对或补充</span>{% endif %}
+  {% if q.id %}<small>本轮有效深度 L{{ q.level }}{% if q.due %}　·　复核日 {{ q.due }}{% endif %}</small>{% endif %}
+  {% if q.id and q.local_target < q.target %}<a href="/wiki/schedule?edit={{ q.id }}#editor">当前问题目标仅 L{{ q.local_target }}，调整目标 →</a>{% endif %}
+  </div>
+ </article>{% endfor %}</div>
+ <p class="hint">{{ '内置领域只按目标深度以内的基础问题计算。其他本地问题及推广模板可在知识体系查看。' if built_in else '自定义领域至少有一道题达到目标深度即达标。这里展示当前最充分的核对记录。' }}复核到期只影响规划统计，原有结论仍可回查。</p>
+ {% else %}
+ <div class="ns-panel ns-pad"><h2>还没有设置目标</h2><p>已有 {{ c.registered }} 道题。可以先设单国重点，也可以在共同目标中加入这个对象。</p><a href="{{ url(base+'/edit',scope='group',domain=c.domain,subject=c.subject) }}">设置共同目标 →</a></div>
+ {% endif %}
+ <div class="ns-links offset">
+  <a class="ns-btn" href="{{ url('/wiki/schedule',subject=c.subject,domain=c.domain,create=1,priority=c.priority or 3,target=c.target or 2) }}#editor">手动登记问题</a>
+  <a href="{{ url('/wiki/reader',subject=c.subject,domain=c.domain) }}">阅读相关资料</a>
+ </div>
+</section>
+{% endblock %}

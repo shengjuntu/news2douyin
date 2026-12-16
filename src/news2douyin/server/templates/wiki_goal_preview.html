@@ -1,0 +1,27 @@
+{% extends 'base.html' %}
+{% block title %}规划影响预览 · 国别规划{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+{% set r=trial.row %}{% set verb={'save':'保存','retire':'撤销','restore':'恢复'}[trial.action] %}
+{% macro goal(v) %}{% if v %}P{{ v.priority }}　L{{ v.target }}　{{ v.days }} 天{% else %}<span class="muted">未规划</span>{% endif %}{% endmacro %}
+<section class="ns ka ledger cplan"><div class="goalEdit">
+ <a href="{{ base }}">← 国别研究规划</a>
+ <div class="head"><h1>{{ verb }}前预览</h1><small>{{ scopes[r.scope] }}　·　{{ r.label }}　/　{{ r.domain }}</small></div>
+ <div class="ns-panel ns-pad"><div class="ns-line"><h2>{{ '原目标' if trial.action=='retire' else '本次目标' }}　{{ goal(r) }}</h2><small>第 {{ r.version }} 版</small></div>
+  <p class="pre">{{ r.note }}</p><p class="hint">涉及 {{ trial.changes|length }} 个对象，{{ trial.changed }} 个对象的实际要求会变化。若已有更高的共同要求，则保留该要求。</p>
+ </div>
+ <div class="ns-panel sheet tray"><table>
+  <thead><tr><th>国家 / 对象</th><th>当前要求</th><th>{{ verb }}后</th></tr></thead>
+  <tbody>{% for c in trial.changes %}<tr><td>{{ c.subject }}</td><td>{{ goal(c.before) }}</td>
+   <td>{{ goal(c.after) }} {% if not c.changed %}<small>不变</small>{% endif %}</td></tr>{% endfor %}</tbody></table></div>
+ <p class="hint">确认只更新规划和复核提示，问题、已确认深度、原始证据及任务队列保持原样。</p>
+ <form method="post" action="{{ base }}/change" data-checked id="commit-goal">
+  {% for k,v in params.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+  <input type="hidden" name="token" value="{{ trial.token }}">
+  <p role="alert" hidden class="ns-alert"></p>
+  <div class="ns-links confirm"><button class="primary" type="submit">确认{{ verb }}</button>
+   <button type="button" onclick="history.back()">返回编辑</button><a href="{{ base }}">取消</a></div>
+ </form>
+</div></section>
+{% endblock %}

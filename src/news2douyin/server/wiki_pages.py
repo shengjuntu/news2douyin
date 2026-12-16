@@ -281,10 +281,11 @@ def register(app,storage_root,render):
     from . import wiki_core as wk, wiki_review
     core=app.state.wiki_core=wk.Core(storage,getattr(app.state,'engine',None))
     wiki_review.register(app,core,render)
-    from . import wiki_mcp, wiki_explore, wiki_withdraw, wiki_schedule, wiki_atlas, wiki_reader, wiki_claim_routes, wiki_branch_routes, wiki_edition_routes
+    from . import wiki_mcp, wiki_explore, wiki_withdraw, wiki_schedule, wiki_atlas, wiki_reader, wiki_claim_routes, wiki_branch_routes, wiki_edition_routes, wiki_goal_routes
     wiki_explore.register(app,core,render)
     wiki_schedule.register(app,core,render)
     wiki_atlas.register(app,core,render)
+    wiki_goal_routes.register(app,core,render)
     wiki_claim_routes.register(app,core,render)
     wiki_branch_routes.register(app,core,render)
     wiki_edition_routes.register(app,core,render)

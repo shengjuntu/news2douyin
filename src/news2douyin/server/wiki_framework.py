@@ -36,6 +36,24 @@ TEMPLATES = {
         ('trade-process',3,'从公告到通关执行，企业要经过哪些环节？','通关 豁免 申报'),
         ('trade-impact',4,'哪些证据能区分政策、需求与运费对价格的影响？','价格 运费 需求'),
     ),
+    '政要关系': (
+        ('leaders-roles',1,'哪些政要担任关键公职，任期起止时间如何？','任期 就任 职务'),
+        ('leaders-links',2,'哪些任命、共事或公开结盟关系有原始记录？','任命 共事 联盟'),
+        ('leaders-process',3,'政要通过哪些正式程序协调政策分歧？','协商 表决 内阁'),
+        ('leaders-test',4,'哪些公开证据能检验人事变化与政策转向之间的联系？','人事 政策 调整'),
+    ),
+    '工业体系': (
+        ('industry-products',1,'主要工业产品、产区和代表性企业有哪些？','工业 工厂 产量'),
+        ('industry-links',2,'关键原材料、零部件和下游用户怎样连接？','原材料 零部件 供应商'),
+        ('industry-process',3,'上游供应变化怎样传到产能和交付周期？','产能 交付 库存'),
+        ('industry-test',4,'哪些数据能检验进口替代是否缓解了供应瓶颈？','进口 替代 瓶颈'),
+    ),
+    '媒体关系': (
+        ('media-outlets',1,'主要媒体、运营主体和受众分别是谁？','媒体 报社 电视台'),
+        ('media-ownership',2,'有哪些可核实的股权、出资或隶属关系？','股权 出资 隶属'),
+        ('media-process',3,'同一条报道从首发到转载经历了哪些编辑环节？','首发 转载 编辑'),
+        ('media-test',4,'怎样区分独立采写、引用同一来源和直接转载？','引用 消息源 原创'),
+    ),
 }
 
 
@@ -48,8 +66,8 @@ def compound_names():
     return [r['zh'] for r in directory_context()['countries'] if '、' in r['zh']]
 
 
-def subject_names(text):
-    if len(text)>2000:
+def subject_names(text,limit=20):
+    if len(text)>max(2000,81*limit):
         raise ValueError('对象列表过长。')
     # A full name from the country directory can itself contain a list separator.
     if '\x00' in text:
@@ -61,8 +79,8 @@ def subject_names(text):
         name=clean(part.replace('\x00','、'),80)
         if name:
             names.setdefault(norm(name),name)
-    if not 1<=len(names)<=20:
-        raise ValueError('每次可选择 1 至 20 个研究对象。')
+    if not 1<=len(names)<=limit:
+        raise ValueError(f'每次可选择 1 至 {limit} 个研究对象。')
     return list(names.values())
 
 

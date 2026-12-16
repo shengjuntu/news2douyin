@@ -25,6 +25,7 @@ SECTIONS = {
         ('知识体系', '/wiki/atlas', 'wiki_atlas wiki_templates wiki_cell wiki_assess wiki_branches wiki_branch wiki_trial wiki_promote'),
         ('主张归并', '/wiki/claims', 'wiki_claims wiki_comparison wiki_statement'),
         ('关联研究', '/wiki/explore', 'wiki_explore'),
+        ('国别规划', '/wiki/country-plan', 'wiki_goal_board wiki_goal_cell wiki_goal_editor wiki_goal_preview'),
         ('研究调度', '/wiki/schedule', 'wiki_schedule'),
         ('Wiki 收件箱', '/wiki/inbox', 'wiki_inbox'),
         ('合并与裁决', '/wiki/review', 'wiki_queue wiki_decision wiki_withdraw'),
