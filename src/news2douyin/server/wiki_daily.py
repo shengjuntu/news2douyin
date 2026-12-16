@@ -19,6 +19,7 @@ from sqlalchemy.exc import IntegrityError
 from ..storage.wiki_schema import daily_batch as B, daily_item as I, daily_job as J, daily_review as V, daily_suggestion as T
 from . import wiki_framework as fw, wiki_goals as goals, wiki_daily_sources as sources
 from .wiki_daily_rules import Matcher, Spool
+from . import wiki_event_index
 from .wiki_core import encode, now
 from .wiki_pages import LOCK
 from .wiki_claims import verify
@@ -124,6 +125,7 @@ def publish(core,day,owner,spool,signature,stats):
             stats.update(_write(conn,day,spool,batch))
             conn.execute(update(B).where(B.c.id==batch).values(stats=encode(stats)))
             stage='整理完成'
+        wiki_event_index.publish(conn,day,batch)
         conn.execute(update(J).where(*guard).values(state='done',stage=stage,count=stats['total'],
                                                     batch=batch,touched=now()))
         return batch
@@ -244,7 +246,7 @@ def decide(core,batch,item,proposal,choice):
         raise FileExistsError(STALE) from exc
 
 
-def read(core,day='',batch=0,route='',start=0,limit=20):
+def read(core,day='',batch=0,route='',start=0,limit=20,locate=0):
     if not valid_route(route):
         raise ValueError('未知分组。')
     with core.engine.connect() as conn:
@@ -267,6 +269,15 @@ def read(core,day='',batch=0,route='',start=0,limit=20):
         if specific and b:
             group=conn.execute(_groups(day,b.id).where(T.c.proposal==specific)).first()
             total=group.size if group else 0
+        if locate:
+            if not b or route!='matched':
+                raise ValueError('请指定匹配批次。')
+            cond=(*_live(day,b.id),I.c.route=='matched')
+            key=conn.scalar(select(I.c.key).where(*cond,I.c.id==locate))
+            if not key:
+                raise LookupError('未在该批次中找到匹配资料。')
+            offset=conn.scalar(select(func.count()).select_from(I).where(*cond,I.c.key<key))
+            start=offset//limit*limit
         if start>=total:
             start=0
         records=[]

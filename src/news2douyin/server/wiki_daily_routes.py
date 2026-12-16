@@ -20,8 +20,8 @@ def register(app,core,render):
 
     @app.get(ROOT,include_in_schema=False)
     def board(day:str=Query('',max_length=10),batch:int=Query(0,ge=0),route:str='',
-              start:int=Query(0,ge=0),notice:str=''):
-        data=get(day=day,batch=batch,route=route,start=start)
+              start:int=Query(0,ge=0),notice:str='',locate:int=Query(0,ge=0,le=2147483647)):
+        data=get(day=day,batch=batch,route=route,start=start,locate=locate)
         response=render('wiki_daily.html',active='wiki',base=ROOT,url=fw.url,data=data,
                         labels=LABELS,routes=daily.ROUTES,states=planning.STATES,notice=notice,
                         today=goals.local_day().isoformat(),clock=worker.at if worker.valid else '',

@@ -294,3 +294,24 @@ daily_suggestion = Table(
     Column('proposal', String(64), primary_key=True),
     Index('ix_daily_suggestion_proposal','proposal','item'),
 )
+
+# A compact, transactional projection of change cues in published daily items.
+# Closed items keep their original first observation for duplicate suppression.
+event_hit = Table(
+    'wiki_event_hit', SQLModel.metadata,
+    Column('item', Integer, primary_key=True, autoincrement=False),
+    Column('question', Integer, primary_key=True, autoincrement=False),
+    Column('version', Integer, nullable=False),
+    Column('domain', String(80), nullable=False),
+    Column('day', String(10), nullable=False),
+    Column('event', String(64), nullable=False),
+    Column('evidence', Text, nullable=False),
+    Index('ix_wiki_event_period','domain','day','question'),
+    Index('ix_wiki_event_first','event','question','day','item'),
+)
+
+event_index = Table(
+    'wiki_event_index', SQLModel.metadata,
+    Column('day', String(10), primary_key=True),
+    Column('batch', Integer, nullable=False),
+)

@@ -408,6 +408,53 @@ def daily_demo(root):
     return app
 
 
+def event_demo(root):
+    """Fictional, isolated news and TradeView-shaped records, with no external calls."""
+    from sqlalchemy import insert
+    from news2douyin.server import wiki_daily as daily, wiki_goals as goals, wiki_framework as fw, wiki_planning as pl
+    from news2douyin.server.wiki_core import encode,now
+    from news2douyin.digest.models import DailyDigestIssue
+    from news2douyin.tariff_watch.models import TariffWatch, TariffIdea
+    from news2douyin.tariff_watch.detect import compare, fingerprint, slot
+    from news2douyin.policy_sources.models import PolicySignal
+    app=build(root)
+    app.state.wiki_event_demo=True
+    core=app.state.wiki_core
+    app.state.wiki_inbox.scan()
+    tables=(DailyDigestIssue,TariffWatch,TariffIdea,PolicySignal)
+    TariffWatch.metadata.create_all(core.engine,tables=[t.__table__ for t in tables])
+    for scope,domain,subjects,priority in [
+        ('group','贸易政策','中国、智利、新西兰',3),('focus','贸易政策','新西兰',5),
+        ('focus','海关总署','中国',3)]:
+        params=dict(scope=scope,domain=domain,subjects=subjects,priority=priority,target=2,days=90,
+                    label='水果贸易' if scope=='group' else '')
+        goals.commit(core,goals.preview(core,**params)['token'],**params)
+    fw.apply_templates(core,'中国、智利、新西兰',['trade-doc','trade-scope','trade-roles'],2,3)
+    pl.save(core,dict(subject='中国',domain='海关总署',title='进口鲜果申报需要哪些材料？',keywords='中国 鲜果 申报'))
+    today=goals.local_day()
+    day=today.isoformat()
+    title='演示｜中国发布鲜果进口关税调整公告'
+    snap=dict(annual=[],wits_error='',actions=[
+        dict(effective=day,before=3,after=5,delta=2,line=12,edition='H6',measure='虚构记录',reference='')],
+        wto=dict(batch=8,sha='a'*64,release=day))
+    _,changes,_=compare({'actions':{}},snap,today,0)
+    ev=changes[0]
+    watch='156-152-080929'
+    with core.engine.begin() as conn:
+        def add(model,**kw):
+            conn.execute(insert(model.__table__).values(**kw))
+        add(DailyDigestIssue,day=day,status='ready',items_json=encode([
+            dict(key=str(i),title=title,source_url=f'https://example.org/demo?utm_source={i}') for i in range(5)]))
+        add(TariffWatch,key=watch,reporter='156',partner='152',hs='080929',product='车厘子')
+        add(TariffIdea,key=fingerprint(watch,ev),watch=watch,found=now(),status='new',kind='action',
+            product='车厘子（模拟）',day=day,story=title,evidence=encode(ev),slot=slot(watch,ev))
+        add(PolicySignal,key='notice-demo',source='gacc',action='notice',topic='access',
+            title='模拟｜海关总署发布鲜果进口申报材料变更公告',observed_at=now(),
+            url='https://example.org/demo/gacc',current_ref='demo-1')
+    daily.run(core,day,daily.reserve(core,day),propagate=True)
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -423,7 +470,13 @@ if __name__ == '__main__':
     parser.add_argument('--country-plan-demo',action='store_true',help='在临时目录试用国别目标、部门优先级和复核周期')
     parser.add_argument('--research-tasks-demo',action='store_true',help='比较单国纵深与跨国横向研究清单')
     parser.add_argument('--daily-demo',action='store_true',help='在临时目录试用每日增量整理、去重与提议审核')
+    parser.add_argument('--event-demo',action='store_true',help='临时库演示事件对研究试排的影响，所有资料均为模拟')
     args = parser.parse_args()
+    if args.event_demo:
+        with TemporaryDirectory(prefix='n2d-event-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/research-tasks?budget=4' % args.port)
+            uvicorn.run(event_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.daily_demo:
         with TemporaryDirectory(prefix='n2d-daily-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/daily' % args.port)

@@ -27,6 +27,11 @@
 .rt .saved ol{max-height:300px;overflow:auto;line-height:1.8}
 .rt [id]{scroll-margin-top:94px}.rt .ns-pad{padding:18px 20px}
 .rt .fine{font-size:13px;color:var(--sub);margin:9px 0}
+.rt .events{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:#132632;border:1px solid #2d4756;border-radius:10px;padding:12px 16px;margin:12px 0}
+.rt .events .ns-links{margin-left:auto;gap:16px}.rt .events .fine{margin:0;line-height:1.55}.rt .events strong,.rt .priority{color:#74dfc9}
+.rt .cue{margin:10px 0 6px;padding:9px 12px;border-left:2px solid #58beac;background:#162631;font-size:13px;overflow-wrap:anywhere}
+.rt .cue summary{cursor:pointer;line-height:1.65;color:#99dece}.rt .cue p{margin:5px 0}
+.rt .cue small{display:block;color:#a8b7c8}.rt .change{display:block;margin:4px 0;color:#a8cfff}
 .rt .ns-alert[hidden]{display:none}
 @media(max-width:800px){
 .rt .choose{grid-template-columns:1fr 1fr}.rt .choose label{min-width:0}
@@ -48,15 +53,17 @@
  <div class="ns-line"><div class="ns-links"><a href="/wiki/country-plan">← 国别规划</a><a href="/wiki/schedule">已登记问题调度</a><a href="/wiki/daily">每日增量</a></div>
  {% if p.domain %}<a href="{{ url('/api'+base,**p) }}">导出两份试排 JSON ↓</a>{% endif %}</div>
  <div class="head"><h1>研究任务试排</h1><small>两种方案分别使用同一份预算。按上海日期 {{ data.date }} 核对，不会派发任务。</small></div>
+ {% if demo %}<p class="notice">演示库 · 以下新闻、官方公告和 TradeView 数据均为虚构示例。试试把预算改为 4 点，切换「对照原计划」。</p>{% endif %}
  {% if not data.domains %}
  <div class="ns-panel ns-pad"><h2>先确定要了解哪些国家和领域</h2><p>设置研究目标后，即使没有新闻或已登记的问题，也能从缺口开始试排。</p>
  <a class="ns-btn primary" href="/wiki/country-plan/edit?scope=group">设置共同目标</a> <a href="/wiki/country-plan/edit">设置单国重点 →</a></div>
  {% else %}
- <div class="pref">{% for domain in data.domains %}<a href="{{ url(base,domain=domain,budget=p.budget) }}"{% if domain==p.domain %} aria-current="page"{% endif %}>{{ domain }}</a>{% endfor %}</div>
+ <div class="pref">{% for domain in data.domains %}<a href="{{ url(base,domain=domain,budget=p.budget,signals=p.get('signals')) }}"{% if domain==p.domain %} aria-current="page"{% endif %}>{{ domain }}</a>{% endfor %}</div>
  {% if data.info.waiting or data.info.skipped %}<p class="ns-alert">有 {{ data.info.waiting }} 页待同步、{{ data.info.skipped }} 项不可读，引用状态可能受影响。<a href="/wiki">检查同步</a></p>{% endif %}
  {% if data.subjects %}
  <form class="choose ns-panel ns-pad" method="get" action="{{ base }}">
-  <input type="hidden" name="domain" value="{{ p.domain }}">
+  {% if not data.impact.enabled %}<input type="hidden" name="signals" value="0">{% endif %}
+  <input type="hidden" name="domain"  value="{{ p.domain }}">
   <label>比较范围<select name="group" id="task-group"><option value="">全部已规划对象</option>{% for key,label in data.groups.items() %}<option value="{{ key }}"{% if p.group==key %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <label>纵深对象<select name="subject" id="task-country"><option value="">按规划自动选择</option>{% for name in data.subjects %}<option{% if name==p.subject %} selected{% endif %}>{{ name }}</option>{% endfor %}</select></label>
   <label>预算点数<input type="number" min="1" max="10000" name="budget" value="{{ p.budget }}" required></label>
@@ -72,12 +79,31 @@
  });
  </script>
  {% endif %}
+ {% set impact=data.impact %}
+ {% if data.subjects %}
+ <div class="events">
+  <div>{% if impact.enabled %}<strong>事件复核 · {{ impact.active }} 道题</strong>
+    {% if impact.active %}<div class="fine"><a href="{{ link('changed') }}">顺序或入选结果有变化　纵深 {{ impact.changes.depth }} 项　横向 {{ impact.changes.breadth }} 项 ↓</a></div>
+    {% else %}<div class="fine">本范围暂无有效提醒，沿用原顺序。</div>{% endif %}
+    {% else %}<strong>仅按原规划试排</strong><div class="fine">本次未计入事件影响，已保存的清单不变。</div>{% endif %}</div>
+  <div class="ns-links">{% if impact.active %}<a href="{{ link('event') }}">查看影响依据 ↓</a>{% endif %}
+  <a class="ns-btn" href="{{ toggle }}">{{ '对照原计划' if impact.enabled else '计入事件影响' }}</a></div>
+ </div>
+ {% if impact.enabled %}
+ {% if impact.pending %}<p class="notice">以下旧批次还没有事件索引。打开日期后点「重新整理」即可补齐。
+ {% for day in impact.pending %}<a href="{{ url('/wiki/daily',day=day) }}">{{ day }}</a>　{% endfor %}</p>{% endif %}
+ <details class="hint"><summary>来源与有效期 · 近 {{ impact.news_days }} 天已整理 {{ impact.days|length }} 天</summary>
+ <p>每日增量以资料归入日为起点，保留 {{ impact.news_days }} 个上海自然日。{% if impact.days %}已整理 {{ impact.days|join('、') }}。{% endif %}只使用已登记问题的有效匹配。新问题仍需你采纳。</p>
+ <p>官方公告和 TradeView 关税变动按发现日保留 {{ impact.policy_days }} 天。到期后重新试排即恢复。每道题只显示最强的一条依据，重复记录不增加权重。公告发布方与贸易伙伴分开处理。</p>
+ <p>本地来源　{% if main and impact.policy %}<a href="/radar/trade-policy">官方公告</a>{% else %}官方公告{{ '可读取' if impact.policy else '未接入' }}{% endif %}　{% if main and impact.tradeview %}<a href="/radar/trade-policy/tariffs">TradeView 关税监测</a>{% else %}TradeView 监测表{{ '可读取' if impact.tradeview else '未接入' }}{% endif %}。只读已有记录，未检查上游连接。</p>
+ </details>
+ {% endif %}{% endif %}
  {% set d=data.draft %}
  {% if d %}
  <details class="saved">
   <summary>已保存 · {{ modes[d.mode] }} · {{ d['items']|length }} 项 · {{ d.used }} 点　<span class="{{ 'quiet' if data.draft_matches else 'amber' }}">{{ '与本次一致' if data.draft_matches else '与本次不同，请重新核对' }}</span></summary>
   <p class="fine">{{ d.date }}　·　{{ d.params.domain }}　·　纵深对象 {{ d.params.subject }}　·　{{ data.groups.get(d.params.group,'原国家组已停用') if d.params.group else '全部已规划对象' }}　·　预算 {{ d.params.budget }} 点</p>
-  <ol>{% for t in d['items'] %}<li>{{ t.subject }} · L{{ t.target }}　{{ t.title }}　{{ t.cost }} 点　{{ t.why }}</li>{% endfor %}</ol>
+  <ol>{% for t in d['items'] %}<li>{{ t.subject }} · L{{ t.target }}　{{ t.title }}　{{ t.cost }} 点　{{ t.why }}{% if t.event %}<div class="fine">当时依据 · {{ t.event.label }}　{{ t.event.title }}　至 {{ t.event.through }}</div>{% endif %}</li>{% endfor %}</ol>
   <div class="ns-line"><small>保存时的清单，仅供对照。清空不会改动问题和资料。</small>{{ save('clear','清空这份清单') }}</div>
  </details>
  {% endif %}
@@ -91,7 +117,7 @@
  <section class="ns-panel ns-pad trial {{ mode }}">
   <div class="ns-line"><h2>{{ plan.label }}</h2><span class="amount">{{ plan.used }} / {{ p.budget }} 点</span></div>
   <p class="fine">{{ plan.selected }} 项入选　·　覆盖 {{ plan.countries }} 个对象　·　余 {{ plan.remaining }} 点</p>
-  <ol>{% for t in chosen[mode][:4] %}<li><b>{{ t.subject }} · L{{ t.target }}</b><span>{{ t.title }}</span><small>{{ t.cost }} 点</small></li>{% else %}<li>没有任务入选，见下方原因。</li>{% endfor %}</ol>
+  <ol>{% for t in chosen[mode][:4] %}<li><b>{{ t.subject }} · L{{ t.target }}</b><span>{% if t.event %}<span class="priority">复核 · </span>{% endif %}{{ t.title }}</span><small>{{ t.cost }} 点</small></li>{% else %}<li>没有任务入选，见下方原因。</li>{% endfor %}</ol>
   <div class="ns-line"><a href="{{ link(mode) }}">查看入选 {{ plan.selected }} 项 →</a>
   {% if data.draft_matches and d.mode==mode %}<span class="pill accepted">已保存</span>
   {% elif plan.selected %}{{ save(mode,('替换为' if d else '保存')+plan.label) }}{% endif %}</div>
@@ -99,23 +125,33 @@
  {% endfor %}
  </div>
  <details class="hint offset"><summary>如何计算顺序和成本</summary>
-  <p>纵深只查 {{ p.subject }}，先处理主张分歧，再复核变动或到期的结论，接着按深度补缺。横向让每个对象每轮先有一次机会，同轮先看分歧与复核，再按深度、模板顺序、国别规划优先级和成本排序。</p>
+  <p>纵深只查 {{ p.subject }}，先处理主张分歧，再依次考虑政策记录、新闻变化、到期或失效的核对与普通缺口。横向让每个对象每轮先有一次机会，同轮按上述次序，再按深度、模板顺序、国别规划优先级和成本排序。对照原计划时跳过事件。</p>
   <p>已登记的问题沿用其成本，未登记的按目标深度加 1 点估算。遇到超出余额的任务会继续尝试后面的任务。点数只用于相对比较。暂停、已完成和没有新资料的等待项都会暂缓。{% if not builtin %}自定义领域按最佳核对记录补缺，各地题目可能不同。{% endif %}</p>
  </details>
  <div class="ns-line" id="why"><h2>入选与暂缓原因</h2><small>同一问题只计一次成本</small></div>
  <div class="tabs">{% for key,name in tabs.items() %}<a href="{{ link(key) }}"{% if tab==key %} aria-current="page"{% endif %}>{{ name }} · {{ counts[key] }}</a>{% endfor %}</div>
+ {% if tab=='changed' %}<p class="fine">此处也列出让出名额的任务。两种试排沿用相同的范围、纵深对象和预算。</p>{% endif %}
  <div class="ns-panel">
  {% for t in rows %}
  <article class="record reason">
   <div><small><a href="{{ t.cell }}">{{ t.subject }} · P{{ t.priority }}</a>　L{{ t.level }} → L{{ t.target }}　·　{{ t.cost }} 点{% if t.supplementary %}　·　补充题{% endif %}</small>
    <strong>{{ t.title }}</strong><div class="why">{{ t.reasons|join(' · ') }}</div>
+   {% if t.event %}{% set e=t.event %}
+   <details class="cue"{% if tab in ('event','changed') %} open{% endif %}>
+    <summary>{{ e.label }}　·　{{ e.first }} 至 {{ e.through }}</summary>
+    <p>{{ e.title }}</p><small>{{ t.subject }} → {{ t.domain }}　·　{{ e.rule }}</small>
+    {% if e.channel=='tariff' %}<small>HS {{ e.hs }}　·　批次 {{ e.batch }}{% if e.line %}　第 {{ e.line }} 行{% endif %}　·　SHA256 {{ e.sha[:12] }}…</small>{% endif %}
+    {% if e.effective %}<small>来源标注生效日 {{ e.effective }}</small>{% endif %}
+    <div class="ns-links">{% if main or e.channel=='daily' %}<a href="{{ e.href }}">{{ '整理批次 #'~e.batch if e.channel=='daily' else '查看监测记录' }} ↗</a>{% endif %}
+    {% if e.url %}<a href="{{ e.url }}" target="_blank" rel="noopener noreferrer">查看原文 ↗</a>{% endif %}</div>
+   </details>{% endif %}
    <div class="ns-links"><a href="{{ t.href }}">{{ t.action }} →</a>
     {% if t.question_id and t.disputes %}<a href="/wiki/atlas/question/{{ t.question_id }}">查看原题</a>{% endif %}
     {% for g in t.disputes if g.href!=t.href %}<a href="{{ g.href }}">{{ g.predicate }} · {{ g.alternatives }} 种说法</a>{% endfor %}
    </div>
   </div>
   {% for mode,label in modes.items() %}{% set r=lines[mode][t.key] %}
-  <div class="decision{{ ' yes' if r.order else '' }}"><b>{{ '纵深' if mode=='depth' else '横向' }} · {{ '第 '+r.order|string+' 项' if r.order else '暂缓' }}</b>{{ r.why }}{% if r.order %}<br>排入后余 {{ r.remaining }} 点{% endif %}</div>
+  <div class="decision{{ ' yes' if r.order else '' }}"><b>{{ '纵深' if mode=='depth' else '横向' }} · {{ '第 '+r.order|string+' 项' if r.order else '暂缓' }}</b>{% if r.original_order is defined and (r.original_order!=r.order or t.event) %}<span class="change">{{ '原计划无此项' if r.original_order==none else '原第 '~r.original_order~' 项' if r.original_order else '原计划暂缓' }}</span>{% endif %}{{ r.why }}{% if r.order %}<br>排入后余 {{ r.remaining }} 点{% endif %}</div>
   {% endfor %}
  </article>
  {% else %}<p class="ns-pad">没有符合这个筛选条件的任务。</p>{% endfor %}

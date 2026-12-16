@@ -8,6 +8,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 from ..storage.db import is_lock_error
 from ..storage.wiki_schema import research_draft as D
 from . import wiki_claims as claims, wiki_framework as fw, wiki_goals as goals, wiki_planning as pl
+from .wiki_events import Signals
 from .wiki_core import encode, now
 from .wiki_index import norm
 from .wiki_pages import LOCK
@@ -95,12 +96,14 @@ def _candidate(cell,check,q,disputes,snap,cache,slot_order,extra=False):
                 cell=fw.url('/wiki/country-plan/cell',**args),sources=cell['sources'])
 
 
-def candidates(core,conn,domain,cells,today,snap):
+def candidates(core,conn,domain,cells,today,snap,signals):
     grouped=defaultdict(list)
     disputes=defaultdict(list)
     cache={}
     slots={r[0]:i for i,r in enumerate(fw.TEMPLATES.get(domain,()))}
-    for q in fw.questions(core,snap,domain=domain,connection=conn):
+    questions=fw.questions(core,snap,domain=domain,connection=conn)
+    events=Signals(conn,domain,today,snap,cells,questions) if signals else None
+    for q in questions:
         grouped[norm(q['subject'])].append(q)
     for group in claims.groups(conn,snap,domain=domain):
         if group['state']=='conflict':
@@ -108,6 +111,22 @@ def candidates(core,conn,domain,cells,today,snap):
                 alternatives=group['alternatives'],predicate=group['predicate'],
                 href='/wiki/claims/group/'+group['key']))
     tasks=[]
+    baseline=[]
+    def add(cell,item,q,extra=False):
+        qid=item['id']
+        event=events.get(cell,item,q) if events else None
+        needed=bool(disputes.get(qid)) or (not extra and not item['met'])
+        if not needed and not event:
+            return
+        t=_candidate(cell,item,q,disputes.get(qid,[]),snap,cache,slots,extra=extra)
+        if needed:
+            baseline.append(t)
+        if event:
+            t=dict(t,event=event,triggers=t['triggers']+['event'],
+                   reasons=t['reasons']+['事件复核至 '+event['through']])
+            if not needed and not t['blocked']:
+                t['action']='复核依据'
+        tasks.append(t)
     for cell in cells:
         qs=grouped[norm(cell['subject'])]
         by_id={q['id']:q for q in qs}
@@ -124,21 +143,28 @@ def candidates(core,conn,domain,cells,today,snap):
                     item=dict(item,id=local['id'],unbound=True)
             qid=item['id']
             seen.add(qid)
-            if not item['met'] or qid in disputes:
-                tasks.append(_candidate(cell,item,by_id.get(qid),disputes.get(qid,[]),snap,cache,slots))
+            add(cell,item,by_id.get(qid))
         # A local research question can disagree even when the core goal is met.
         for q in qs:
-            if q['id'] in seen or q['id'] not in disputes:
+            if q['id'] in seen:
+                continue
+            # Explicitly registered local questions can receive a cue. Built-in
+            # questions above this country's planning depth stay out of scope.
+            if q['id'] not in disputes and (q['code'] in slots or not events or q['id'] not in events.by_id):
                 continue
             level,due,reason=goals._evidence(q,cell['days'],today)
             item=dict(id=q['id'],title=q['title'],code=q['code'] or '',target=q['target'],
                       assessed=q['assessed'],level=level,due=due,reason=reason)
-            tasks.append(_candidate(cell,item,q,disputes[q['id']],snap,cache,slots,extra=True))
-    return tasks
+            add(cell,item,q,extra=True)
+    return tasks,baseline,events.status() if events else {}
 
 
 def _need(t):
-    return 0 if t['disputes'] else 1 if 'review' in t['triggers'] else 2
+    if t['disputes']:
+        return 0
+    if t.get('event'):
+        return 3-t['event']['rank']
+    return 3 if 'review' in t['triggers'] else 4
 
 
 def _order(t):
@@ -178,7 +204,7 @@ def _allocate(tasks,mode,focus,budget):
             nations.add(t['subject'])
             selected+=1
             order=selected
-            basis=('分歧待裁决','复核优先',f"补到 L{t['target']}")[_need(t)]
+            basis=('分歧待裁决','政策复核','事件复核','复核优先',f"补到 L{t['target']}")[_need(t)]
             why=(f"第 {turn} 轮 · P{t['priority']}" if mode=='breadth' else focus+'纵深')+' · '+basis
         rows.append(dict(key=t['key'],order=order,why=why,remaining=budget-used,
                          status='selected' if order else 'blocked' if blocked else 'budget'))
@@ -187,7 +213,7 @@ def _allocate(tasks,mode,focus,budget):
                 deferred=len(rows)-selected,countries=len(nations),rows=rows)
 
 
-def _read(core,conn,*,domain='',subject='',group='',budget=9,today=None):
+def _read(core,conn,*,domain='',subject='',group='',budget=9,today=None,signals=True):
     if not 1<=budget<=10000:
         raise ValueError('预算范围为 1 至 10000 点。')
     today=today or goals.local_day()
@@ -218,17 +244,33 @@ def _read(core,conn,*,domain='',subject='',group='',budget=9,today=None):
     row=conn.execute(select(D).where(D.c.domain==domain)).mappings().first()
     draft=json.loads(row.payload) if row and row.payload else None
     snap=core.research_index.read(connection=conn)
-    tasks=candidates(core,conn,domain,cells,today,snap) if cells else []
+    tasks,baseline,status=candidates(core,conn,domain,cells,today,snap,signals) if cells else ([],[],{})
     tasks.sort(key=lambda t:(-t['priority'],_order(t),t['subject']))
     focus=names.get(norm(subject)) or next((t['subject'] for t in tasks if not t['blocked']),
                                           next(iter(names.values()),''))
     params=dict(domain=domain,subject=focus,budget=budget,group=group)
     plans={mode:_allocate(tasks,mode,focus,budget) for mode in MODES}
+    if not signals:
+        params['signals']=0
+    active=sum('event' in t for t in tasks)
+    impact=dict(enabled=bool(signals),active=active,changes={},**status)
+    if active:
+        # Keep the same country, scope and budget in the comparison.
+        for mode,plan in plans.items():
+            previous=_allocate(baseline,mode,focus,budget)
+            before={r['key']:r['order'] for r in previous['rows']}
+            changed=0
+            for r in plan['rows']:
+                old=before.get(r['key'])
+                if r['order']!=(old or 0):
+                    changed+=1
+                r['original_order']=old
+            impact['changes'][mode]=changed
     fingerprint=claims.digest([params,[(r['series'],r['version']) for r in rules],tasks,plans])
     return dict(params=params,date=today.isoformat(),domains=domains,subjects=list(names.values()),groups=groups,members=members,
                 tasks=tasks,plans=plans,token=fingerprint,revision=row.revision if row else 0,draft=draft,
                 draft_matches=bool(draft and draft['token']==fingerprint),updated=row.updated if draft else '',
-                info=snap.info)
+                info=snap.info,impact=impact)
 
 
 def _snapshot(conn,write=False):
