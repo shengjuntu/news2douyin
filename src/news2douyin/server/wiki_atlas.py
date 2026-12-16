@@ -17,7 +17,9 @@ STATUS={'missing':'待研究','declared':'待核对','stale':'需复核','partia
 
 def register(app,core,render):
     def show(name,**ctx):
-        result=render(name+'.html',active='wiki',templates=fw.templates_for(core),levels=fw.LEVELS,
+        if 'templates' not in ctx:
+            ctx['templates']=fw.templates_for(core)
+        result=render(name+'.html',active='wiki',levels=fw.LEVELS,
                       status_labels=STATUS,url=fw.url,states=planning.STATES,**ctx)
         result.headers['Cache-Control']='no-store'
         return result
@@ -46,12 +48,13 @@ def register(app,core,render):
 
     def template_form(subject,domain,depth,priority,chosen=None,error=''):
         with core.engine.connect() as conn:
+            catalog,numbers=fw.catalogue(conn)
             subjects=conn.execute(select(fw.Q.c.subject).distinct()).scalars().all()
         choices=list(dict.fromkeys(sorted(subjects)+[r['zh'] for r in directory_context()['countries']]))
         if chosen is None:
-            chosen={s[0] for d,rows in fw.templates_for(core).items() if not domain or d==domain for s in rows
+            chosen={s[0] for d,rows in catalog.items() if not domain or d==domain for s in rows
                     if domain or not s[0].startswith('local-')}
-        return show('wiki_templates',subjects=subject,domain=domain,choices=choices,depth=depth,
+        return show('wiki_templates',templates=catalog,numbers=numbers,subjects=subject,domain=domain,choices=choices,depth=depth,
                     priority=priority,chosen=chosen,error=error,compound_names=fw.compound_names())
 
     @app.get('/wiki/atlas/templates',include_in_schema=False)
@@ -60,10 +63,13 @@ def register(app,core,render):
 
     @app.post('/wiki/atlas/templates',include_in_schema=False)
     def apply(request:Request,subjects:str=Form(''),slots:list[str]=Form([]),
-              depth:int=Form(3),priority:int=Form(3)):
+              depth:int=Form(3),priority:int=Form(3),editions:str=Form('')):
         local(request)
         try:
-            result=fw.apply_templates(core,subjects,slots,depth,priority)
+            versions=json.loads(editions) if editions else None
+            if editions and not isinstance(versions,dict):
+                raise ValueError('模板版本格式不正确。')
+            result=fw.apply_templates(core,subjects,slots,depth,priority,versions)
         except (ValueError,FileExistsError) as exc:
             resp=template_form(subjects,'',depth,priority,set(slots),str(exc))
             resp.status_code=409 if isinstance(exc,FileExistsError) else 422
@@ -76,10 +82,14 @@ def register(app,core,render):
         snap=core.research_index.read()
         rows=[q for q in fw.questions(core,snap) if q['subject']==subject and q['domain']==domain]
         with core.engine.connect() as conn:
+            bindings=dict(conn.execute(select(fw.B.c.question_id,fw.B.c.number)
+                      .join(fw.Q,fw.B.c.question_id==fw.Q.c.id)
+                      .where(fw.Q.c.subject==subject,fw.Q.c.domain==domain)).all())
             origins={r.child_id:r for r in conn.execute(select(br.B.c.id,br.B.c.child_id,br.B.c.parent_id,
                      br.B.c.parent_title).join(fw.Q,br.B.c.child_id==fw.Q.c.id)
                      .where(fw.Q.c.subject==subject,fw.Q.c.domain==domain)).mappings()}
         for q in rows:
+            q['edition']=bindings.get(q['id'],1)
             q['origin']=origins.get(q['id'])
             hits=planning.matches(snap,q['keywords'])
             q.update(matched=len(hits),examples=[d.brief() for d in hits[:3]])

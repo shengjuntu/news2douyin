@@ -183,3 +183,28 @@ branch_proposal = Table(
     Column('adopted_title', String(300), nullable=False, default=''),
     Index('ix_wiki_branch_parent_state','parent_id','state'),
 )
+
+# The proposal is also the current catalogue entry. Frozen editions survive
+# changes and rollbacks. Missing rows on pre-1.1 installations imply edition 1.
+template_edition = Table(
+    'wiki_template_edition', SQLModel.metadata,
+    Column('proposal_id', Integer, primary_key=True, autoincrement=False),
+    Column('number', Integer, primary_key=True, autoincrement=False),
+    Column('action', String(16), nullable=False),
+    Column('origin', Integer, nullable=False),
+    Column('title', String(300), nullable=False),
+    Column('terms', String(120), nullable=False),
+    Column('target', Integer, nullable=False),
+    Column('note', Text, nullable=False),
+    Column('trial', Text, nullable=False),
+    Column('created', String(40), nullable=False),
+)
+
+# A local question keeps the edition from which it was created even if the
+# wording or level is later customized. Legacy slots implicitly use v1.
+template_binding = Table(
+    'wiki_template_binding', SQLModel.metadata,
+    Column('question_id', Integer, primary_key=True, autoincrement=False),
+    Column('proposal_id', Integer, nullable=False, index=True),
+    Column('number', Integer, nullable=False),
+)

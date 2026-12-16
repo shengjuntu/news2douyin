@@ -5,8 +5,8 @@
 {% include 'wiki_claim_style.html' %}
 <section class="ns ka ledger">
  <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/atlas/templates">使用已采纳模板 →</a></div>
- <h1>模板提议</h1>
- <p class="quiet">把个案中可重复使用的问题提炼出来。采纳后可用于其他对象，无需复制原问题的结论和资料。</p>
+ <h1>模板提议与版本</h1>
+ <p class="quiet">先用其他国家的 Wiki 资料试填，再决定是否推广。发布和建题分开进行，每个国家独立核对结论。</p>
  {% if q %}
  <form class="ns-panel ns-pad" action="/wiki/claims/templates/new/{{ q.id }}" method="post" data-checked>
  <h2>{{ q.subject }} · {{ q.domain }} · L{{ q.target }}</h2><p>{{ q.title }}</p>
@@ -21,16 +21,11 @@
  <div class="ns-panel">
  {% for item in proposals %}
  <article class="record" id="t{{ item.id }}">
-  <div class="rowlink"><small>{{ item.domain }} · L{{ item.target }}　·　{{ item.created|local_ts('Asia/Shanghai',true) }}</small><span class="pill {{ item.state }}">{{ statuses[item.state] }}</span></div>
+  <div class="rowlink"><small>{{ item.domain }} · L{{ item.target }}　·　{{ item.created|local_ts('Asia/Shanghai',true) }}</small><span class="pill {{ item.state }}">{{ '已停用' if item.state=='paused' else '仅本地' if item.state=='dismissed' else '待试填' if item.state=='pending' else '已发布' }}{% if item.number %} · 第 {{ item.number }} 版{% endif %}</span></div>
   <h2>{{ item.title }}</h2><p>关键词　{{ item.terms }}</p>
   <small>原问题　<a href="/wiki/atlas/question/{{ item.question_id }}">{{ item.original }}</a></small><p class="answer">{{ item.reason }}</p>
-  {% if item.state=='pending' %}
-  <form method="post" data-checked action="/wiki/claims/templates/rule/{{ item.id }}">
-   <label>审核意见<textarea name="note" required maxlength="1500"></textarea></label>
-   <p role="alert" class="ns-alert" hidden></p>
-   <div class="ns-links"><button class="primary" name="choice" value="accepted">采纳为通用问题</button><button name="choice" value="dismissed">退回</button></div>
-  </form>
-  {% else %}<p class="answer note">{{ item.note }}</p>{% endif %}
+  {% if item.note %}<p class="answer note">{{ item.note }}</p>{% endif %}
+  <a class="ns-btn {{ 'primary' if item.state=='pending' }}" href="/wiki/claims/templates/{{ item.id }}/trial">{{ '跨国试填与审核' if item.state=='pending' else '试填与版本管理' if item.state=='accepted' else '查看历史与恢复' if item.state=='paused' else '查看处理记录' }} →</a>
  </article>
  {% else %}<p class="ns-empty">还没有提议。从知识体系的自定义问题下点「提议为模板」即可开始。</p>{% endfor %}
  </div>

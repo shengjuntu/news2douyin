@@ -1,0 +1,148 @@
+{% extends 'base.html' %}
+{% block title %}跨国试填 · {{ proposal.title }}{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_claim_style.html' %}
+{% set p=proposal %}
+{% set change=mode in ['revise','rollback','restore'] %}
+{% set live=mode=='use' %}
+{% set buttons={'publish':'审核并发布第 1 版','revise':'确认发布修订','pause':'确认停用','restore':'确认恢复','rollback':'确认回退','use':'为选中对象建题'} %}
+{% macro receipt(trial) -%}
+<details><summary>审核时试填了 {{ trial.rows|length }} 个对象，保留 {{ trial.protected }} 个已建问题</summary>
+{% if trial.shared %}<small>去重后 {{ trial.pages }} 页，其中 {{ trial.shared }} 页同时匹配多个对象。</small>{% endif %}
+{% for r in trial.rows %}<small class="block">{{ r.name }} · {{ r.count }} 页 · {{ r.effect }}　{% for ref in r.examples %}<a href="/wiki/version/{{ ref }}">版本 {{ ref }}</a> {% endfor %}</small>{% endfor %}</details>
+{%- endmacro %}
+{% macro spec_fields() -%}
+<input type="hidden" name="mode" value="{{ mode }}">
+<input type="hidden" name="origin" value="{{ origin }}">
+{% if mode=='revise' %}{% for k,v in candidate.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}{% endif %}
+{%- endmacro %}
+<style>
+.trial .scope{display:flex;align-items:end;flex-wrap:wrap;gap:12px}
+.trial .scope label{flex:1;min-width:min(100%,240px)}
+.trial .scope input{display:block;width:100%;margin-top:7px}
+.trial .scope button{flex-shrink:0}
+.trial .intro{padding:10px 0 16px}.trial .intro h1{font-size:clamp(21px,2.1vw,28px);line-height:1.45;margin:8px 0}
+.trial .scopeRow{display:grid;grid-template-columns:minmax(135px,1fr) minmax(0,3fr) minmax(148px,1fr);align-items:start;gap:18px}
+.trial .scopeRow strong{font-size:17px}
+.trial .scopeRow small,.trial .lineage small{display:block;margin:4px 0}
+.trial .scopeRow .sample{line-height:1.7;color:#c5d3e2;font-size:13px;margin:3px 0 8px;white-space:pre-wrap}
+.trial .scopeRow a{display:inline-block}.trial details>summary{line-height:1.7}
+.trial .accent{color:var(--teal)}.trial .lost{color:#ffbf88}.trial .sep{margin:8px 0}
+.trial .bind{display:flex;flex-wrap:wrap;gap:12px;line-height:1.75}
+.trial .ns-panel,.trial #edit,.trial #history{scroll-margin-top:100px}
+.trial .review{border-left:3px solid #49b7a4}
+.trial .lineage .history:last-child{border:0}.trial .lineage p{margin:6px 0}
+@media(max-width:750px){.trial .scopeRow{grid-template-columns:1fr;gap:8px}.trial .scopeRow strong{margin-right:12px}.trial .scopeRow small{display:inline-block}.trial .scope button{width:100%}}
+</style>
+<section class="ns ka ledger trial">
+ <div class="ns-line"><a href="/wiki/claims/templates#t{{ p.id }}">← 模板提议与版本</a>
+ <div class="ns-links">{% if history %}<a href="#history">版本历史 · {{ history|length }}</a>{% endif %}<a href="/wiki/atlas">知识体系 →</a></div></div>
+ {% if error %}<p role="alert" class="ns-alert">{{ error }}　<a href="{{ route }}">重新打开</a></p>
+ {% elif saved and saved==number %}<p class="notice" role="status">第 {{ number }} 版已保存。已建问题和结论保持原样。{% if live %}勾选下方对象后可单独建题。{% endif %}</p>
+ {% elif added %}<p class="notice" role="status">新增 {{ added }} 个问题，初始确认深度为 L0。<a href="/wiki/atlas">查看知识体系 →</a></p>{% endif %}
+ <div class="intro">
+  <span class="kicker">{{ p.domain }}　/　跨国试填</span>　
+  <span class="pill {{ 'accepted' if live else 'pending' }}">{{ '待审核' if mode=='publish' else '当前第 ' ~ number ~ ' 版' if live else '已停用' if mode=='paused' else '仅保留本地问题' if mode=='dismiss' else labels[mode] ~ '预览' }}</span>
+  <h1>{{ candidate.title }}</h1>
+  <div class="ns-line"><div>目标 L{{ candidate.target }} · {{ levels[candidate.target] }}　<small>关键词　{{ candidate.terms }}</small></div>
+   {% if mode not in ['publish','use','dismiss','paused'] %}<a href="{{ url(route,subjects=subjects) }}">取消预览</a>{% endif %}</div>
+  <small class="block sep">来自 {{ source.subject }} 的本地问题　<a href="/wiki/atlas/question/{{ source.id }}">{{ p.original }}</a></small>
+  {% if mode=='publish' %}<div class="answer note">{{ p.reason }}</div>{% endif %}
+  {% if change %}<div class="note">原第 {{ number }} 版　{{ p.title }} · L{{ p.target }} · {{ p.terms }}<br>
+   {% if origin %}采用第 {{ origin }} 版的内容，{% endif %}确认后生成第 {{ number+1 }} 版，已有问题不随之改写。</div>{% endif %}
+ </div>
+ {% if mode in ['paused','dismiss'] %}
+  <div class="ns-panel ns-pad"><h2>{{ '模板已停用，可从历史恢复' if mode=='paused' else '已决定仅保留本地问题' }}</h2>
+  <p class="answer">{{ p.note }}</p>{% if rejection %}{{ receipt(rejection.trial) }}{% endif %}<a href="/wiki/atlas/question/{{ p.question_id }}">回到本地问题 →</a></div>
+ {% else %}
+ <form class="ns-panel ns-pad scope" method="get" action="{{ route }}" id="trial-scope">
+  {{ spec_fields() }}
+  <label>试填对象 <small>　最多 20 个，用逗号分隔</small><input type="text" name="subjects" maxlength="2000" value="{{ input_subjects }}" required></label>
+  <button type="submit">重新试填</button>
+ </form>
+ {% if not error %}
+ <div class="ns-line"><h2>试填结果</h2><small>{{ rows|length }} 个对象中，{{ impact.matched }} 个有匹配资料　·　{{ impact.available }} 个可新建　·　全库已有 {{ impact.protected }} 个问题使用此模板</small></div>
+ {% if impact.shared %}<p class="ns-alert">去重后共 {{ impact.pages }} 页，其中 {{ impact.shared }} 页同时匹配多个对象。请核对是否来自同一份材料，避免当作多份独立依据。</p>{% endif %}
+ {% if info.skipped or info.waiting %}<p class="ns-alert">{{ info.waiting }} 页待同步，{{ info.skipped }} 项不可读。这里只比较已同步的 Wiki 页面。</p>{% endif %}
+ {% if mode=='pause' %}<p class="ns-alert">停用后，模板会从建题列表移除。已有问题照常保留，也可以从历史恢复模板。</p>{% endif %}
+ <form data-checked method="post" action="{{ route }}" id="decision">
+  {{ spec_fields() }}<input type="hidden" name="subjects" value="{{ subjects }}"><input type="hidden" name="token" value="{{ token }}">
+  <div class="ns-panel">
+   {% for r in rows %}
+   <article class="record scopeRow">
+    <div><strong>{{ r.name }}</strong><small class="{{ 'accent' if r.count else 'muted' }}">{{ r.count }} 页匹配</small>
+     {% if change %}<small>原 {{ r.old }} 页　<span class="accent">+{{ r.added }}</span>　<span class="lost">−{{ r.lost }}</span></small>{% endif %}</div>
+    <div>{% for s in r.samples %}
+     <a target="_blank" rel="noopener" href="{{ s.version_href }}">{{ s.title }} ↗</a> <small style="display:inline">版本 {{ s.version }}</small>{% if s.shared %} <span class="pill stale">同时匹配多个对象</span>{% endif %}
+     <div class="sample">{{ s.excerpt or '关键词可能来自标题、路径、关系或来源信息，请点开核对。' }}</div>
+    {% else %}<span class="muted">暂无匹配资料，仍可保留为研究缺口。</span>{% endfor %}
+    {% if r.lost_pages %}<details><summary>不再匹配的页面</summary>{% for s in r.lost_pages %}<a target="_blank" rel="noopener" href="{{ s.version_href }}">{{ s.title }} ↗</a> {% endfor %}</details>{% endif %}
+    <details><summary>查看实际检索词</summary><small>{{ r.fields.keywords }}</small></details></div>
+    <div>{% if live and r.can_add %}<label><input type="checkbox" name="selected" value="{{ r.name }}">为{{ r.name }}建题</label>{% else %}<span class="pill {{ 'pending' if r.can_add else 'missing' }}">{{ r.effect }}</span>{% endif %}
+     {% if r.question %}<small><a href="/wiki/atlas/question/{{ r.question.id }}">{{ r.question.title }}</a></small>{% endif %}</div>
+   </article>
+   {% endfor %}
+  </div>
+  <p class="quiet">对象名和任一关键词在同一页出现就算匹配。每个对象最多展示 3 页。请核对原文，命中数量不能证明各国制度相同。</p>
+  {% if not live or impact.available %}
+  <div class="ns-panel ns-pad review">
+   {% if live %}
+    <h2>只为勾选的对象建题</h2>
+    <p>新问题使用第 {{ number }} 版，初始为 L0。不会复制其他国家的结论，也不会启动研究。</p>
+    <label>优先级　<select name="priority">{% for i in range(1,6) %}<option {{ 'selected' if i==3 }}>{{ i }}</option>{% endfor %}</select></label>
+   {% else %}
+    <h2>{{ '是否推广到其他对象？' if mode=='publish' else '确认' ~ labels[mode] }}</h2>
+    {% if mode=='publish' %}<p>发布后只加入模板列表，需另行选择建题对象。{% if impact.matched<2 %}目前匹配资料的对象少于两个，建议先核对其他依据，或保留为本地问题。{% endif %}</p>{% endif %}
+    <label>审核意见<textarea name="note" required maxlength="1500" placeholder="记录适用范围、例外或本次调整的理由"></textarea></label>
+   {% endif %}
+   <p role="alert" class="ns-alert" hidden></p>
+   <div class="ns-links sep"><button type="submit" class="primary" name="choice" value="{{ 'apply' if live else mode }}">{{ buttons[mode] }}</button>
+    {% if mode=='publish' %}<button type="submit" name="choice" value="dismiss">仅保留本地问题</button>{% endif %}
+   </div>
+  </div>
+  {% endif %}
+ </form>
+ {% endif %}
+ {% endif %}
+ {% if bound %}<details class="ns-panel ns-pad"><summary>保留的已建问题 · {{ bound|length }} 个</summary>
+  {% for r in bound %}<div class="bind"><small>{{ r.subject }} · 第 {{ r.number or 1 }} 版</small><a href="/wiki/atlas/question/{{ r.id }}">{{ r.title }}</a></div>{% endfor %}</details>{% endif %}
+ {% if live %}
+ <details class="ns-panel ns-pad" id="edit" {{ 'open' if error }}><summary>修订问题、关键词或目标深度</summary>
+  <form method="get" action="{{ route }}"><input type="hidden" name="mode" value="revise"><div class="fields">
+   <label class="full">通用问题<input name="title" type="text" value="{{ edit.title }}" required maxlength="300"></label>
+   <label>关键词，空格分隔<input name="terms" type="text" value="{{ edit.terms }}" required maxlength="120"></label>
+   <label>目标深度　<select name="target">{% for i in range(1,5) %}<option value="{{ i }}" {{ 'selected' if i==edit.target }}>L{{ i }} · {{ levels[i] }}</option>{% endfor %}</select></label>
+   <label class="full">试填对象<input name="subjects" type="text" required maxlength="2000" value="{{ input_subjects }}"></label></div>
+   <button type="submit">预览修订影响</button></form>
+ </details>
+ {% endif %}
+ {% if history %}
+ <div class="ns-panel ns-pad lineage" id="history">
+  <div class="ns-line"><h2>版本历史</h2>{% if live %}<a href="{{ url(route,mode='pause',subjects=subjects) }}">预览停用影响</a>{% endif %}</div>
+  {% for v in history %}
+  <article class="history">
+   <div class="ns-line"><strong>第 {{ v.number }} 版　{{ labels[v.action] }}{% if v.origin %}至第 {{ v.origin }} 版内容{% endif %}</strong><small>{{ v.created|local_ts('Asia/Shanghai',true) }}</small></div>
+   <p>{{ v.title }}　·　L{{ v.target }}　·　{{ v.terms }}</p>
+   <div class="answer quiet">{{ v.note }}</div>
+   {% if v.trial %}{{ receipt(v.trial) }}{% endif %}
+   {% if v.action!='pause' and (mode=='paused' or (live and (v.title,v.target,v.terms)!=(p.title,p.target,p.terms))) %}
+   <a href="{{ url(route,subjects=subjects,mode='restore' if mode=='paused' else 'rollback',origin=v.number) }}">预览{{ '恢复' if mode=='paused' else '回退' }}到第 {{ v.number }} 版 →</a>{% endif %}
+  </article>
+  {% endfor %}
+ </div>
+ {% endif %}
+</section>
+<script>
+(()=>{
+ const input=document.querySelector('#trial-scope input[name=subjects]'),form=document.getElementById('decision');
+ if(!input||!form)return;
+ input.addEventListener('input',()=>{
+  const changed=input.value!==input.defaultValue;
+  form.querySelectorAll('button[type=submit]').forEach(x=>x.disabled=changed);
+  const alert=form.querySelector('[role=alert]');
+  if(alert){alert.hidden=!changed;alert.textContent='试填对象已修改，请先点「重新试填」。'}
+ });
+})();
+</script>
+{% endblock %}

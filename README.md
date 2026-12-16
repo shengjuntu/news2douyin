@@ -1,4 +1,12 @@
-# News2Douyin 1.0.0 · 研究分支
+# News2Douyin 1.1.0 · 跨国试填与模板版本
+
+进入「知识库 → 知识体系 → 模板提议与版本」。用各国现有 Wiki 页面试填同一道题。逐页核对后，选择仅留本地，或发布通用模板并勾选需要建题的国家。修订、回退或停用都保留已建问题和结论。
+
+运行 `python tools/wiki_inbox_preview.py --templates-demo`，打开 [模板提议与版本](http://127.0.0.1:18087/wiki/claims/templates)。演示只用虚构材料和临时数据库。升级前请成套备份数据库、配置和数据目录。
+
+[升级与使用指南](docs/WIKI-TEMPLATES-1.1.md) · [分版任务表](docs/News2Douyin-版本任务表.md) · [验证记录](docs/validation/1.1.0/README.md) · [Wiki MCP](docs/WIKI-MCP.md)
+
+## 1.0.0 · 研究分支
 
 这一版只交付本地研究分支。新版本安排见 [分版任务表](docs/News2Douyin-版本任务表.md)。知识生长、国别研究调度、日常采集与主动研究的平衡各有独立版本和验收案例。
 

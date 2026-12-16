@@ -120,7 +120,7 @@ def register(app,core,render):
     @app.get('/wiki/claims/templates',include_in_schema=False)
     def proposals(q:int=Query(0,ge=0)):
         with core.engine.connect() as conn:
-            data=conn.execute(select(fw.P).order_by(fw.P.c.id.desc())).mappings().all()
+            data=fw.proposal_rows(conn)[::-1]
         return show('promote',q=question(q) if q else None,proposals=data)
 
     @app.post('/wiki/claims/templates/new/{q}',include_in_schema=False)

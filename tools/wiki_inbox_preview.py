@@ -271,6 +271,29 @@ def branches_demo(root):
     return app
 
 
+def templates_demo(root):
+    """Three fictitious jurisdictions. A shared procedure and a local exception."""
+    from news2douyin.server import wiki_framework as fw, wiki_planning as planning
+    app=build(root)
+    core=app.state.wiki_core
+    app.state.wiki_inbox.scan()
+    for path,text in [('甲国/签发办法.md','甲国海关签发原产地证明。北河试验区另设双章复核。'),
+                      ('乙国/商会指引.md','乙国授权商会签发原产地证明，海关负责查验。'),
+                      ('乙国/核验办法.md','乙国海关查验电子证书时可向商会核验。'),
+                      ('丙国/港口公告.md','丙国南港从六月起调整集装箱堆存费。')]:
+        core.manual(path,'# '+path[3:-3]+'\n\n'+text+'\n\n> 虚构材料，仅供试填演示。','')
+    title='由谁签发原产地证明？'
+    key=planning.save(core,dict(subject='甲国',domain='贸易政策',title=title,keywords='甲国 签发',target=2))
+    fw.record(core,key,1,2,'甲国海关签发，北河试验区另有规定。',[core.head('甲国/签发办法.md').id])
+    for name in ['乙国','丙国']:
+        planning.save(core,dict(subject=name,domain='贸易政策',title='通关有哪些要求？',keywords=name+' 通关'))
+    fw.suggest(core,key,2,title,'签发 原产地','比较不同国家的签发主体。每个国家的答案需要单独核对。')
+    local=planning.save(core,dict(subject='甲国',domain='贸易政策',title='北河试验区由谁盖第二枚章？',
+                       keywords='甲国 双章复核',target=1))
+    fw.suggest(core,local,1,'双章复核的签章顺序是什么？','双章复核','试验区的特殊做法能否推广，有待查证。')
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -282,7 +305,13 @@ if __name__ == '__main__':
     parser.add_argument('--branches-demo',action='store_true',help='使用虚构材料试用研究分支的发现与审核')
     parser.add_argument('--claims-demo',action='store_true',help='使用三批虚构材料试用主张归并和裁决')
     parser.add_argument('--atlas-demo',action='store_true',help='临时目录试用阅读器与知识体系，示例为虚构案例')
+    parser.add_argument('--templates-demo',action='store_true',help='使用三个虚构国家试填模板、发布与回退')
     args = parser.parse_args()
+    if args.templates_demo:
+        with TemporaryDirectory(prefix='n2d-templates-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/claims/templates' % args.port)
+            uvicorn.run(templates_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.branches_demo:
         with TemporaryDirectory(prefix='n2d-branches-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/branches?q=1' % args.port)

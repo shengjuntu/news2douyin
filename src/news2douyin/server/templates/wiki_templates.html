@@ -4,11 +4,12 @@
 {% block content %}
 {% include 'wiki_atlas_style.html' %}
 <section class="ns ka">
- <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/claims/templates">模板提议</a><a href="/wiki/schedule?create=1#editor">自定义问题 →</a></div>
+ <div class="ns-line"><a href="/wiki/atlas">← 知识体系</a><a href="/wiki/claims/templates">模板提议与版本</a><a href="/wiki/schedule?create=1#editor">自定义问题 →</a></div>
  <h1>选择研究模板</h1>
  <p class="quiet">只登记你选中的问题。重复使用会跳过已有条目，保留本地编辑、裁决和调度状态。</p>
  {% if error %}<p role="alert" class="ns-alert">{{ error }}</p>{% endif %}
  <form method="post" action="/wiki/atlas/templates" id="template-form">
+ <input type="hidden" name="editions" value="{{ numbers | tojson | forceescape }}">
  <div class="ns-panel ns-pad">
   <label class="field" for="subjects">国家、地区或自定义对象　·　可用逗号分隔，最多 20 个</label>
   <input id="subjects" name="subjects" required autocomplete="off" list="country-options" maxlength="2000" value="{{ subjects }}" placeholder="例如，智利、巴西、印度">
@@ -24,7 +25,7 @@
    <div class="ns-line"><h2>{{ d }}</h2><button type="button" class="toggle">切换选择</button></div>
    <div class="choices">{% for code,n,title,terms in items %}
     <label class="choice"><input name="slots" type="checkbox" value="{{ code }}" data-depth="{{ n }}" {{ 'checked' if code in chosen }}>
-    <span>{{ title }}<small>{{ '人工采纳 · ' if code.startswith('local-') }}L{{ n }} {{ levels[n] }}　·　{{ terms }}</small></span></label>
+    <span>{{ title }}<small>{% if code in numbers %}第 {{ numbers[code] }} 版 · {% endif %}L{{ n }} {{ levels[n] }}　·　{{ terms }}</small></span></label>
    {% endfor %}</div>
   </div>
  {% endfor %}

@@ -12,7 +12,7 @@ from sqlalchemy import func, insert, select, update
 from sqlalchemy.exc import IntegrityError
 
 from ..storage.wiki_schema import framework_slot as S, question_review as V, question as Q
-from ..storage.wiki_schema import template_proposal as P
+from ..storage.wiki_schema import template_proposal as P, template_edition as E, template_binding as B
 from . import wiki_planning as planning
 from .countries import directory_context
 from .wiki_core import clean, encode, now
@@ -66,51 +66,97 @@ def subject_names(text):
     return list(names.values())
 
 
-def apply_templates(core,subjects,slots,depth,priority):
-    """Apply selected slots as one SQL transaction. Replays preserve local edits."""
+def proposal_rows(conn, *, active=False, slots=None):
+    """Read title and edition together. For writes lock only selected proposals."""
+    where=[P.c.state=='accepted'] if active else []
+    if slots is not None:
+        ids=[int(s[6:]) for s in slots if re.fullmatch(r'local-[0-9]{1,10}',s) and int(s[6:])<=2147483647]
+        if not ids:
+            return []
+        where.append(P.c.id.in_(ids))
+        conn.execute(select(P.c.id).where(*where).order_by(P.c.id).with_for_update()).all()
+    number=select(func.max(E.c.number)).where(E.c.proposal_id==P.c.id).scalar_subquery()
+    rows=conn.execute(select(P,number.label('edition')).where(*where).order_by(P.c.id)).mappings()
+    return [dict(p,number=p.edition if p.edition is not None else int(p.state=='accepted')) for p in rows]
+
+
+def catalogue(conn,slots=None):
+    catalog=dict(TEMPLATES)
+    numbers={}
+    for p in proposal_rows(conn,active=True,slots=slots):
+        code='local-'+str(p['id'])
+        numbers[code]=p['number']
+        domain=p['domain']
+        catalog[domain]=catalog.get(domain,())+((code,p['target'],p['title'],p['terms']),)
+    return catalog,numbers
+
+
+def template_fields(subject,domain,title,terms,target,priority=3):
+    keywords=','.join(subject.replace('、',' ')+' '+word for word in terms.split())
+    return planning.validate(subject,domain,title,keywords,priority=priority,
+                             target=target,cost=target+1,reuse=4)
+
+
+def apply_templates(core,subjects,slots,depth,priority,versions=None):
+    """Validate and apply one snapshot. Old clients can still request the latest edition."""
     names=subject_names(subjects)
-    catalog=templates_for(core)
-    valid={s[0] for template in catalog.values() for s in template}
-    if not slots or not set(slots)<=valid or not 1<=depth<=4 or not 1<=priority<=5:
-        raise ValueError('请核对问题、目标深度与优先级。')
-    requests=[]
-    for subject in names:
-        for domain,template in catalog.items():
-            for code,target,title,terms in template:
-                if target>depth or code not in slots:
-                    continue
-                keywords=','.join(subject.replace('、',' ')+' '+word for word in terms.split())
-                fields=planning.validate(subject,domain,title,keywords,priority=priority,
-                                         target=target,cost=target+1,reuse=4)
-                requests.append((code,fields))
-    if not requests:
-        raise ValueError('所选问题超出目标深度，请调整深度或选择其他问题。')
-    stamp=now()
-    added=0
     try:
-        with core.engine.begin() as conn:
-            rows=conn.execute(select(Q.c.id,Q.c.subject,Q.c.domain,Q.c.identity,S.c.code)
-                              .outerjoin(S,S.c.question_id==Q.c.id)).mappings().all()
-            by_id={row.identity:row for row in rows}
-            existing={(norm(r.subject),r.domain,r.code) for r in rows if r.code}
-            for code,fields in requests:
-                slot=(norm(fields['subject']),fields['domain'],code)
-                if slot in existing:
-                    continue
-                row=by_id.get(fields['identity'])
-                if row:
-                    if row.code:
-                        continue
-                    key=row.id
-                else:
-                    key=conn.execute(insert(Q).values(**fields,state='active',since_id=0,
-                                     version=1,created=stamp,updated=stamp)).inserted_primary_key[0]
-                    added+=1
-                conn.execute(insert(S).values(question_id=key,code=code))
-                existing.add(slot)
+        with LOCK, core.engine.begin() as conn:
+            catalog,numbers=catalogue(conn,slots=slots)
+            valid={s[0] for template in catalog.values() for s in template}
+            if versions is not None and any(code.startswith('local-') and
+                      (code not in numbers or versions.get(code)!=numbers[code]) for code in slots):
+                raise FileExistsError('模板版本已变化或已停用，请重新选择。')
+            if not slots or not set(slots)<=valid or not 1<=depth<=4 or not 1<=priority<=5:
+                raise ValueError('请核对问题、目标深度与优先级。')
+            requests=[(code,template_fields(subject,domain,title,terms,target,priority))
+                      for subject in names for domain,template in catalog.items()
+                      for code,target,title,terms in template if target<=depth and code in slots]
+            if not requests:
+                raise ValueError('所选问题超出目标深度，请调整深度或选择其他问题。')
+            added=insert_questions(conn,requests,numbers)
     except IntegrityError:
         raise FileExistsError('另一项修改已提交，请刷新后重试。') from None
     return dict(added=added,kept=len(requests)-added,subjects=names)
+
+
+def insert_questions(conn,requests,numbers):
+    stamp=now()
+    codes={code for code,_ in requests}
+    identities={field['identity'] for _,field in requests}
+    # Restrict lookups to matching identities and stable slots. Do not fetch
+    # every research question on each use of a template.
+    occupied=set()
+    by_id={}
+    for r in conn.execute(select(Q.c.subject,Q.c.domain,S.c.code)
+                          .join(S,S.c.question_id==Q.c.id).where(S.c.code.in_(codes))):
+        occupied.add((norm(r.subject),r.domain,r.code))
+    keys=list(identities)
+    for i in range(0,len(keys),500):
+        for r in conn.execute(select(Q.c.id,Q.c.identity,S.c.code)
+                          .outerjoin(S,S.c.question_id==Q.c.id).where(Q.c.identity.in_(keys[i:i+500]))):
+            by_id[r.identity]=r
+    added=0
+    for code,fields in requests:
+        slot=(norm(fields['subject']),fields['domain'],code)
+        if slot in occupied:
+            continue
+        row=by_id.get(fields['identity'])
+        if row:
+            # Built-ins retain their v0.98 behaviour. A promoted template must
+            # never claim ownership of a matching custom question.
+            if row.code or code in numbers:
+                continue
+            key=row.id
+        else:
+            key=conn.execute(insert(Q).values(**fields,state='active',since_id=0,
+                             version=1,created=stamp,updated=stamp)).inserted_primary_key[0]
+            added+=1
+        conn.execute(insert(S).values(question_id=key,code=code))
+        if code in numbers:
+            conn.execute(insert(B).values(question_id=key,proposal_id=int(code[6:]),number=numbers[code]))
+        occupied.add(slot)
+    return added
 
 
 def review_rows(core,snap,keys=None):
@@ -228,33 +274,36 @@ def write_review(core,conn,row,level,note,versions,links=None):
 
 
 def templates_for(core):
-    catalog=dict(TEMPLATES)
     with core.engine.connect() as conn:
-        for p in conn.execute(select(P).where(P.c.state=='accepted').order_by(P.c.id)).mappings():
-            catalog[p.domain]=catalog.get(p.domain,())+((f'local-{p.id}',p.target,p.title,p.terms),)
-    return catalog
+        return catalogue(conn)[0]
 
 
-def suggest(core,key,version,title,terms,reason):
-    from .wiki_claims import locked_question, explanation, digest
+def validate_template(subject,domain,title,terms):
     title=clean(title,300)
     terms=clean(terms,120)
     words=terms.split()
-    if not 1<=len(words)<=4 or any(sep in terms for sep in ('、',',','，')):
+    if not 1<=len(words)<=4 or any(sep in norm(terms) for sep in ('、',',')):
         raise ValueError('填写一到四个通用关键词，仅用空格分隔。')
+    if norm(subject) in norm(title+' '+terms):
+        raise ValueError('请去掉本地对象名称，改用可复用的通用问题和关键词。')
+    fields=template_fields('示例对象',domain,title,terms,1)
+    if any(template_fields('示例对象',domain,t[2],t[3],1)['identity']==fields['identity']
+           for t in TEMPLATES.get(domain,())):
+        raise ValueError('已经存在同名内置问题。')
+    return title,terms,fields['identity']
+
+
+def suggest(core,key,version,title,terms,reason):
+    from .wiki_claims import locked_question, explanation
     try:
         with LOCK, core.engine.begin() as conn:
             q=locked_question(conn,key,version)
             if conn.scalar(select(S.c.code).where(S.c.question_id==key)):
                 raise ValueError('请从自定义问题提出模板。')
-            if norm(q.subject) in norm(title+' '+terms):
-                raise ValueError('请去掉本地对象名称，改用可复用的通用问题和关键词。')
-            fields=planning.validate('示例对象',q.domain,title,','.join('示例对象 '+w for w in words))
-            if any(norm(t[2])==norm(title) for t in TEMPLATES.get(q.domain,())):
-                raise ValueError('已经存在同名内置问题。')
+            title,terms,identity=validate_template(q.subject,q.domain,title,terms)
             return conn.execute(insert(P).values(question_id=q.id,original=q.title,
                     domain=q.domain,title=title,terms=terms,target=q.target,reason=explanation(reason),
-                    state='pending',created=now(),active_key=fields['identity'])).inserted_primary_key[0]
+                    state='pending',created=now(),active_key=identity)).inserted_primary_key[0]
     except IntegrityError as exc:
         raise ValueError('同领域已有同名提议或通用问题。') from exc
 

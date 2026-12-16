@@ -26,6 +26,7 @@
    <div class="ns-links" style="margin-top:12px">
     <a class="ns-btn" href="/wiki/branches?q={{ r.id }}">研究分支</a>
     <a class="ns-btn" href="/wiki/claims?q={{ r.id }}">主张归并</a>
+    {% if r.code and r.code.startswith('local-') %}<a href="/wiki/claims/templates/{{ r.code[6:] }}/trial">来源模板 · 第 {{ r.edition }} 版</a>{% endif %}
     {% if not r.code %}<a href="/wiki/claims/templates?q={{ r.id }}">提议为模板</a>{% endif %}
     <a class="ns-btn" href="/wiki/atlas/question/{{ r.id }}">{{ '重新核对' if r.coverage=='stale' else '核对依据与深度' }}</a>
     <a href="/wiki/schedule?locate={{ r.id }}#q{{ r.id }}">查看试排</a>
