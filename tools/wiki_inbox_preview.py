@@ -2,6 +2,8 @@
 from contextlib import asynccontextmanager
 from pathlib import Path
 import argparse
+import json
+from tempfile import TemporaryDirectory
 import sys
 
 import uvicorn
@@ -24,6 +26,7 @@ def build(root):
             yield
         finally:
             app.state.wiki_inbox.stop()
+            app.state.wiki_core.engine.dispose()
 
     app = FastAPI(lifespan=lifespan)
     env = Environment(loader=FileSystemLoader(ROOT/'src/news2douyin/server/templates'),
@@ -40,9 +43,54 @@ def build(root):
     return app
 
 
+def demo(root):
+    """Populate only the temporary test directory created by --demo."""
+    app=build(root)
+    box=app.state.wiki_inbox
+    box.agent_root=''
+    core=app.state.wiki_core
+    box.scan()
+    title='车厘子的春节销售窗口.md'
+    group=box.source/'跨境供应链研究（演示）'
+    group.mkdir()
+    (group/'到货汇总.md').write_text('演示数字，截至除夕到货 1,500 箱。',encoding='utf-8')
+    (group/'销售周报.md').write_text('演示数字，截至除夕销售 1,200 箱。',encoding='utf-8')
+    core.manual(title,'# 车厘子的春节销售窗口\n\n节前销售量为 1,200 箱，统计截至除夕。\n\n这批货采用海运。','',
+        dict(sources=[dict(name='销售周报.md（演示）',position='第 1 行 · 终端销售',url='')],
+             relations=[dict(kind='分析方法',target='报童模型',note='需求不确定时如何安排进货量')]),
+        note='整理销售记录，统一单位为箱。')
+    box.scan()
+    box.scan()
+    item=box.listing()['rows'][0]
+    job=box.jobs/box.submit(item['key'],item['revision'],'')[0]
+    changes=[]
+    def draft(path,body,**values):
+        file=job/'drafts'/path
+        file.parent.mkdir(parents=True,exist_ok=True)
+        file.write_text(body,encoding='utf-8')
+        changes.append(dict({'path':path,'base':''},**values))
+    draft(title,'# 车厘子的春节销售窗口\n\n节前到货量为 1,500 箱，统计截至除夕。\n\n这批货采用海运。',
+          base=core.head(title).digest,reason='两份材料分别统计到货量和销售量，差了 300 箱。原文是否要保留两个数字，分别注明口径？',
+          sources=[dict(name='到货汇总.md（演示）',position='第 1 行 · 已签收货物')],
+          relations=[dict(kind='关联商品',target='智利车厘子',note='春节前集中到港')])
+    draft('方法/报童模型.md','# 报童模型\n\n如何平衡缺货损失和剩货成本？参见 [[车厘子的春节销售窗口]]。')
+    draft('商品/智利车厘子.md','# 智利车厘子\n\n参见 [[车厘子的春节销售窗口]]。',
+          relations=[dict(kind='跟踪主题',target='车厘子的春节销售窗口',note='节前到货及周转')])
+    (job/'proposals.json').write_text(json.dumps({'job_id':job.name,'changes':changes}),encoding='utf-8')
+    (job/'report.md').write_text('模拟导入。两张新页，一处口径分歧。数字为演示用。',encoding='utf-8')
+    box.scan()
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
     parser.add_argument('--port', type=int, default=18087)
+    parser.add_argument('--demo',action='store_true',help='在临时目录试用车厘子裁决示例，退出即清理')
     args = parser.parse_args()
+    if args.demo:
+        with TemporaryDirectory(prefix='n2d-wiki-demo-') as folder:
+            print('演示数据仅保存在临时目录。请打开 http://127.0.0.1:%d/wiki/review' % args.port)
+            uvicorn.run(demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     uvicorn.run(build(args.storage_root), host='127.0.0.1', port=args.port)

@@ -7,6 +7,7 @@
     <h1>知识库</h1>
     <div class="ns-links"><a class="ns-btn" href="/wiki/inbox">Wiki 收件箱</a><a class="ns-btn primary" href="/wiki/edit">＋ 新建页面</a></div>
   </div>
+  {% if pending %}<p class="ns-alert"><a href="/wiki/review">{{ pending }} 项修改等待处理　→</a></p>{% endif %}
   <div class="ns-split">
     <div>
       <form class="ns-search" style="margin-top:0" action="/wiki">
@@ -28,11 +29,16 @@
     </div>
     <aside>
       <div class="ns-panel ns-pad ns-rail" style="margin-top:0">
+        <h2>导入与修改</h2>
+        <a href="/wiki/review">待处理 · {{ pending }}</a>
+        <a href="/wiki/review?past=true">合并记录 →</a>
+      </div>
+      <div class="ns-panel ns-pad ns-rail">
         <h2>页面关联</h2>
         <p>在正文中写入 <code>[[页面标题]]</code>，即可跳转并查看反向链接。</p>
         <p class="quiet">出现同名页面时，用相对路径指定，例如 <code>[[机构/商务部.md]]</code>。</p>
       </div>
-      <details class="ns-panel ns-pad"><summary style="cursor:pointer">本地 Markdown 目录 · {{ count }} 页</summary><p class="quiet" style="overflow-wrap:anywhere">{{ root }}</p></details>
+      <details class="ns-panel ns-pad"><summary style="cursor:pointer">本地 Markdown 目录 · {{ count }} 页</summary><p class="quiet" style="overflow-wrap:anywhere">{{ root }}</p><form method="post" action="/wiki/sync"><button type="submit">立即同步目录与草稿</button></form></details>
     </aside>
   </div>
   {% if skipped %}<details class="ns-alert"><summary>还有 {{ skipped|length }} 项无法读取，点击查看路径</summary>{% for s in skipped %}<p>{{ s }}</p>{% endfor %}</details>{% endif %}

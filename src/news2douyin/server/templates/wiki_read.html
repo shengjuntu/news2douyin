@@ -1,16 +1,29 @@
 {% extends 'base.html' %}
 {% block title %}{{ page.title }} · 知识库{% endblock %}
 {% block graph_libraries %}{% endblock %}
+{% import 'wiki_bits.html' as bits %}
 {% block content %}
 <section class="ns">
  <div class="ns-line ns-bar">
   <div><a href="/wiki">← 返回知识库</a><p class="quiet" style="overflow-wrap:anywhere">{{ page.path }}　·　更新于 {{ page.updated|local_ts('Asia/Shanghai') }}</p></div>
   <a class="ns-btn" href="/wiki/edit?path={{ page.path|urlencode }}">编辑页面</a>
  </div>
+ {% if pending %}<p class="ns-alert">此页有 {{ pending|length }} 项修改待处理。<a href="/wiki/review/{{ pending[0].key }}">核对第一项 →</a></p>{% endif %}
+ {% if not synced %}<p class="quiet">此页刚有外部修改，等待下一次目录同步。来源和关系沿用上次记录。</p>{% endif %}
  <div class="ns-split">
+  <div>
   <article class="ns-panel ns-prose" style="margin-top:0">{% if not page.body.lstrip().startswith('# ') %}<h1>{{ page.title }}</h1>{% endif %}{{ prose|safe }}</article>
+  <div class="ns-panel ns-pad"><h2>版本记录 · {{ versions|length }}</h2>
+    {% for v in versions %}<a class="ns-item" href="/wiki/version/{{ v.id }}"><div>{{ v.actor }}　<small>#{{ v.id }}　{{ v.note or v.job[:12] }}</small></div><time>{{ v.created|local_ts('Asia/Shanghai',true) }}</time></a>
+    {% else %}<small>同步目录后将保留首个版本。</small>{% endfor %}
+  </div>
+  </div>
   <aside>
-    <div class="ns-panel ns-pad ns-rail" style="margin-top:0">
+    <div class="ns-panel ns-pad ns-rail" style="margin-top:0"><h2>资料来源 · {{ info.sources|length }}</h2>{{ bits.evidence(info) }}</div>
+    {% if info.relations or incoming %}<div class="ns-panel ns-pad ns-rail"><h2>页面关系</h2>
+    {% if info.relations %}{{ bits.relations(info) }}{% endif %}
+    {% for r in incoming %}<div class="wk-ref"><a href="{{ r.href }}">{{ r.path }}</a> <span class="ns-tag">{{ r.kind }} → 本页</span>{% if r.note %}<small>{{ r.note }}</small>{% endif %}</div>{% endfor %}</div>{% endif %}
+    <div class="ns-panel ns-pad ns-rail" >
      <h2>反向链接 · {{ backlinks|length }}</h2>
      {% for p in backlinks %}<a href="{{ p.href }}">{{ p.title }}</a>{% else %}<small>还没有页面引用这里。</small>{% endfor %}
     </div>

@@ -454,3 +454,31 @@ def test_postgres_aggregated_radar_facets_keep_mixed_source_and_latest_revision_
         mixed = radar.facets(session, radar.checked(period='all', provider='gkg'))
         assert mixed['total'] == 1
         assert {row['id']: row['count'] for row in mixed['channels']} == {'all': 1, 'diplomacy': 0, 'conflict': 1}
+
+
+def test_postgres_wiki_proposal_replay_and_decision(pg_app):
+    app,client,root=pg_app
+    box=app.state.wiki_inbox
+    box.agent_root=''
+    box.scan()
+    (box.source/'study.md').write_text('input')
+    box.scan()
+    box.scan()
+    item=box.listing()['rows'][0]
+    job=box.jobs/box.submit(item['key'],item['revision'],'')[0]
+    (job/'drafts').mkdir()
+    (job/'drafts'/'sample.md').write_text('# Sample\n\nBasis',encoding='utf-8')
+    (job/'proposals.json').write_text(json.dumps({'job_id':job.name,'changes':[
+        dict(path='sample.md',base='',reason='Please review sources')]}))
+    (job/'report.md').write_text('review')
+    box.scan()
+    core=app.state.wiki_core
+    row=core.pending()[0]
+    assert row.state=='open'
+    assert client.post('/wiki/review/'+row.key,data=dict(choice='accept',version='0',note='Reviewed')).status_code==200
+    box.scan()
+    assert len(core.history('sample.md'))==1
+    assert (root/'wiki'/'sample.md').is_file()
+    assert core.lookup(row.key).result_id==core.head('sample.md').id
+    assert 'study.md' in client.get('/wiki/page',params={'path':'sample.md'}).text
+    assert json.loads((job/'decisions.json').read_text(encoding='utf-8'))['complete']

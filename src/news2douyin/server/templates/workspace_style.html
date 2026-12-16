@@ -92,4 +92,30 @@ body{background:#0e1219;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",
  .ns .ns-prose{padding:0 15px 15px}
  .ns .ns-bar{margin-bottom:14px}
 }
+
+.ns .wk-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+.ns .wk-pair>div{min-width:0;overflow-wrap:anywhere}
+.ns .wk-title{margin:18px 0 12px}
+.ns .wk-title h1{font-size:23px}
+.ns .wk-title h1,.ns .ns-alert,.wk-ref,.wk-text,.wk-diff,.wk-decision{overflow-wrap:anywhere}
+.ns .wk-warn{background:#46341d;color:#ffce85;font-size:13px;border-radius:6px;padding:4px 10px}
+.ns .wk-right{flex:0 0 auto!important;text-align:right}
+.ns .wk-ref{margin:10px 0;line-height:1.75}
+.ns .wk-ref small{display:block;color:#9eb0ca}
+.ns .wk-ref b{font-weight:500}
+.ns .wk-ref a{display:inline}
+.ns .wk-fields textarea{min-height:88px;font:inherit;width:100%}
+.ns summary{cursor:pointer}
+.ns .wk-text,.ns .wk-diff{padding:14px 16px;margin:12px 0 18px;font:14px/1.82 "Noto Sans CJK SC",sans-serif;background:#101620;white-space:pre-wrap;max-height:430px;overflow:auto;border-radius:6px;color:#e3eaf3}
+.ns .wk-diff div{padding:1px 5px}
+.ns .wk-diff .add{background:#153730;color:#9de5c8}
+.ns .wk-diff .del{background:#3d232c;color:#ffb7bb}
+.ns .wk-diff .loc{color:#8aaaca}
+.ns .wk-actions{margin:18px 0 16px}
+.ns .wk-tabs{margin-top:0}
+.ns .wk-decision h2,.ns .wk-pair h2{margin:0}
+.ns .wk-decision details{border-top:1px solid #394251;padding-top:16px}
+.ns .wk-decision textarea{min-height:135px}
+.ns .wk-decision .primary{margin-top:16px}
+@media(max-width:760px){.ns .wk-pair{grid-template-columns:minmax(0,1fr);gap:4px}.ns .wk-right{text-align:left}.ns .wk-title h1{font-size:18px}}
 </style>

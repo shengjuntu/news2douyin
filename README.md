@@ -1,8 +1,10 @@
-# News2Douyin 0.92.0 · 六个工作区与 Markdown 知识库
+# News2Douyin 0.93.0 · Wiki 来源、版本和人工裁决
 
-顶部可直接进入事件雷达、专题研究、知识库、研究发现、创作中心和数据中心。运行管理在右上角。原有工作台和接口路径继续保留。
+把资料放进 wiki-inbox，点击导入。Agent 整理资料并提交草稿，系统处理增量合并，有分歧的页面可在「知识库 → 合并与裁决」中逐一处理。原有六个工作区保留。
 
-[工作区与升级说明](docs/WORKSPACES-0.92.md) · [Wiki 收件箱与独立试用](WIKI-INBOX.md) · [Agent 交付格式](docs/WIKI-INBOX-AGENT.md)
+[升级与版本管理](docs/WIKI-CORE-0.93.md) · [收件箱与独立试用](WIKI-INBOX.md) · [Agent 交付格式](docs/WIKI-INBOX-AGENT.md)
+
+体验内置的车厘子示例可运行 `python tools/wiki_inbox_preview.py --demo`，然后打开 [合并与裁决](http://127.0.0.1:18087/wiki/review)。数据为模拟，退出后清理。
 
 「贸易政策 → 全市场发现」支持跨商品比较、按措施归组和首页未读推荐。配套 TradeView 5.37.0。[升级配置与四市场演练](docs/TRADE-POLICY.md)
 
@@ -107,7 +109,7 @@ v0.33 使用三个连续日期的公开 GKG 归档复核了选题质量和转载
 Python 3.10+。先停止原服务，备份原数据库、运行目录与配置，然后在原环境安装：
 
 ```bash
-python -m pip install --upgrade "./release-0.92.0/news2douyin-0.92.0-py3-none-any.whl[research,ngrams]"
+python -m pip install --upgrade "./release-0.93.0/news2douyin-0.93.0-py3-none-any.whl[research,ngrams]"
 ```
 
 从 0.57.0 或 0.57.1 升级后，在对应焦点上重建一次。所选日期内已采集的 World News API 等报道，也可以在匹配焦点后作为报道线索进入图谱。

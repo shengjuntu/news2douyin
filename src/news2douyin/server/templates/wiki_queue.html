@@ -1,0 +1,30 @@
+{% extends 'base.html' %}
+{% block title %}合并与裁决 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<section class="ns">
+ <div class="ns-line ns-bar"><h1>合并与裁决</h1><a class="ns-btn" href="/wiki/inbox">返回收件箱</a></div>
+ {% if job %}<p class="quiet">当前任务 · {{ job[:12] }}　<a href="/wiki/review">查看全部任务</a></p>{% endif %}
+ <div class="ns-split">
+  <div>
+   <div class="ns-links wk-tabs">
+     <a class="{{ 'ns-tag' if not past }}" href="/wiki/review?job={{ job }}">待处理 · {{ todo|length }}</a>
+     <a class="{{ 'ns-tag' if past }}" href="/wiki/review?job={{ job }}&amp;past=true">合并记录 · {{ closed|length }}</a>
+   </div>
+   <div class="ns-panel">
+    {% for c in (closed if past else todo) %}
+    <a class="ns-item" href="/wiki/review/{{ c.key }}"><div><b>{{ c.path }}</b>
+      <small>{{ c.note or c.reason or '任务 ' ~ c.job[:10] }}</small></div>
+      <div class="wk-right"><span class="{{ 'wk-warn' if c.state=='open' else 'ns-tag' }}">{{ states[c.state] }}</span>
+       <small>{{ (c.decided or c.created)|local_ts('Asia/Shanghai') }}</small></div></a>
+    {% else %}<div class="ns-empty">{{ '还没有合并记录。' if past else '目前没有待处理的修改。' }}
+     {% if closed and not past %}<a href="/wiki/review?job={{ job }}&amp;past=true">查看合并记录 →</a>{% endif %}</div>{% endfor %}
+   </div>
+  </div>
+  <aside class="ns-panel ns-pad ns-rail"><h2>哪些修改需要你决定</h2>
+   <p>两份稿件改到了同一处、资料发生变化，或 Agent 标记了事实分歧时，原页面保持不变。</p>
+   <p class="quiet">点开一条修改，对照原文和来源。可以保留原文、采用草稿，或亲自合并。</p>
+  </aside>
+ </div>
+</section>
+{% endblock %}

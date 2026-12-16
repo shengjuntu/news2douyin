@@ -1,0 +1,44 @@
+{% extends 'base.html' %}
+{% import 'wiki_bits.html' as bits %}
+{% block title %}核对修改 · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<section class="ns">
+ <div class="ns-line"><a href="/wiki/review?job={{ item.job }}&amp;past={{ 'false' if item.state=='open' else 'true' }}">← 同批修改</a>
+  <small>任务 {{ item.job[:12] }}　·　{{ item.created|local_ts('Asia/Shanghai') }}</small></div>
+ <div class="ns-line wk-title"><h1>{{ item.path }}</h1><span class="{{ 'wk-warn' if item.state=='open' else 'ns-tag' }}">{{ states[item.state] }}</span></div>
+ {% if error %}<p class="ns-alert" role="alert">{{ error }}</p>{% endif %}
+ {% if item.reason %}<p class="ns-alert">{{ item.reason }}</p>{% endif %}
+ {% if item.decided %}<div class="ns-panel ns-pad"><b>{{ states[item.state] }}</b>　{{ item.note }} <small>{{ item.decided|local_ts('Asia/Shanghai',true) }}</small>
+ {% if item.result_id %}　<a href="/wiki/version/{{ item.result_id }}">查看当时版本 →</a>{% endif %}</div>{% endif %}
+ <div class="wk-pair">
+  <div class="ns-panel ns-pad"><div class="ns-line"><h2>{{ '处理前正文' if item.decided else '当前正文' }}</h2>{% if page %}<a href="{{ page.href }}">打开当前页 ↗</a>{% endif %}</div>
+   <pre class="wk-text">{{ original or '当前没有这个页面' }}</pre>
+   {{ bits.evidence(old) }}{% if old.relations %}{{ bits.relations(old) }}{% endif %}
+  </div>
+  <div class="ns-panel ns-pad"><div class="ns-line"><h2>Agent 草稿</h2><small>{{ '原版本 ' ~ item.base[:10] if item.base else '提议新建' }}</small></div>
+   <pre class="wk-text">{{ item.draft }}</pre>
+   {{ bits.evidence(new) }}{% if new.relations %}{{ bits.relations(new) }}{% endif %}
+  </div>
+ </div>
+ <details class="ns-panel ns-pad"><summary>逐行查看原文与草稿的差异</summary>{{ bits.patch(delta) }}</details>
+ {% if item.state=='open' %}
+ <form class="ns-panel ns-pad ns-edit wk-decision" method="post" action="/wiki/review/{{ item.key }}">
+  <input type="hidden" name="rev" value="{{ page.rev if page else '' }}"><input type="hidden" name="version" value="{{ version }}">
+  <h2>你的决定</h2>
+  <label for="note">裁决理由</label><input id="note" name="note" required maxlength="1200" value="{{ fields.note }}" placeholder="例如，两个数字采用了不同统计口径，需要分开列出">
+  <div class="ns-links wk-actions">
+   <button type="submit" name="choice" value="keep">{{ '保留原文' if page else '暂不建页' }}</button>
+   <button type="submit" name="choice" value="accept">采用草稿</button>
+   <small>采用草稿会替换正文，并合并双方的来源和关系。</small>
+  </div>
+  <details {% if error %}open{% endif %}><summary>手动合并正文、来源和关系</summary>
+   <label for="body">以草稿为起点，编辑你要保留的完整正文</label>
+   <textarea name="body" id="body" rows="8">{{ fields.body }}</textarea>
+   {{ bits.inputs(fields.sources,fields.relations) }}
+   <button type="submit" class="primary" name="choice" value="edit">保存人工合并</button>
+  </details>
+ </form>
+ {% endif %}
+</section>
+{% endblock %}

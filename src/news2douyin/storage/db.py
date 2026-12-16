@@ -158,6 +158,7 @@ def load_models() -> None:
     from ..history_archive import models as history_archive_models
     from ..standing import models as standing_models
     from ..standing import action_models as standing_action_models
+    from . import wiki_schema
 
 
 def create_schema(engine) -> None:

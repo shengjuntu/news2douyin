@@ -1,0 +1,31 @@
+{% extends 'base.html' %}
+{% import 'wiki_bits.html' as bits %}
+{% block title %}版本 {{ item.id }} · 知识库{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+<section class="ns">
+ <div class="ns-line">{% if page %}<a href="{{ page.href }}">← 当前页面</a>{% else %}<a href="/wiki">← 知识库</a>{% endif %}
+ <small>{{ item.created|local_ts('Asia/Shanghai',true) }}　·　{{ item.actor }}</small></div>
+ <div class="ns-line wk-title"><h1>{{ item.path }}</h1><span class="ns-tag">{{ '当前' if is_latest else '历史' }}版本 · {{ item.id }}</span></div>
+ {% if item.note %}<p>{{ item.note }}</p>{% endif %}
+ <div class="ns-split">
+  <div>
+   {% if prior %}<details class="ns-panel ns-pad" open><summary>与上一版本的差异</summary>
+      {{ bits.patch(delta) }}
+      {% if before!=info %}<p>来源或关系已变化。<a href="/wiki/version/{{ prior.id }}">对照上一版本 →</a></p>{% endif %}
+   </details>{% endif %}
+   <article class="ns-panel ns-prose">{{ prose|safe }}</article>
+  </div>
+  <aside>
+   {% if item.job %}<div class="ns-panel ns-pad"><a href="/wiki/review?job={{ item.job }}&amp;past=true">查看导入任务 {{ item.job[:10] }} →</a></div>{% endif %}
+   <div class="ns-panel ns-pad ns-rail"><h2>当时的来源</h2>{{ bits.evidence(info) }}</div>
+   <div class="ns-panel ns-pad ns-rail"><h2>当时的关系</h2>{{ bits.relations(info) }}</div>
+   {% if page and not is_latest %}
+   <form class="ns-panel ns-pad" method="post" action="/wiki/version/{{ item.id }}/restore">
+    <input type="hidden" name="rev" value="{{ page.rev }}"><input type="hidden" name="version" value="{{ version }}">
+    <p>恢复这版正文、来源和关系。原有记录会保留。</p><button type="submit">恢复为新版本</button>
+   </form>{% endif %}
+  </aside>
+ </div>
+</section>
+{% endblock %}

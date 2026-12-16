@@ -1,0 +1,25 @@
+{% macro evidence(info) %}
+{% for s in info.sources %}
+<div class="wk-ref">{% if s.url %}<a href="{{ s.url }}" target="_blank" rel="noopener noreferrer">{{ s.name }} ↗</a>{% else %}<b>{{ s.name }}</b>{% endif %}{% if s.position %}<small>{{ s.position }}</small>{% endif %}</div>
+{% else %}<small>尚未填写来源</small>{% endfor %}
+{% endmacro %}
+{% macro relations(info) %}
+{% for r in info.relations %}
+<div class="wk-ref"><span class="ns-tag">{{ r.kind }}</span> <a href="{{ r.url or '/wiki?q=' ~ (r.target|urlencode) }}">{{ r.target }}</a>{% if r.note %}<small>{{ r.note }}</small>{% endif %}</div>
+{% else %}<small>暂无明确关系</small>{% endfor %}
+{% endmacro %}
+{% macro inputs(sources,relations) %}
+<input type="hidden" name="extra" value="1">
+<div class="wk-pair wk-fields">
+  <div><label for="sources">来源与定位</label>
+    <textarea id="sources" name="sources" rows="3" placeholder="研究简报.pdf | 第 3 页">{{ sources }}</textarea>
+    <small>每行一条，依次写来源名 | 页码或时间段 | 网址。后两项可省略。</small></div>
+  <div><label for="relations">页面关系</label>
+    <textarea id="relations" name="relations" rows="3" placeholder="涉及 | 原产地规则 | 汽车零部件">{{ relations }}</textarea>
+    <small>每行一条，依次写关系名 | 目标页标题或路径 | 可选备注。</small></div>
+</div>
+{% endmacro %}
+{% macro patch(delta) %}
+{% if delta %}<div class="wk-diff">{% for line in delta.split('\n') %}<div class="{{ 'del' if line.startswith('-') else 'add' if line.startswith('+') else 'loc' if line.startswith('@@') else '' }}">{{ line }}</div>{% endfor %}</div>
+{% else %}<p class="quiet">正文一致，请核对来源和关系。</p>{% endif %}
+{% endmacro %}

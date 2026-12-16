@@ -103,7 +103,7 @@ const icons=key=>{let svg=document.createElementNS('http://www.w3.org/2000/svg',
 for(let k of ['refresh','folder','copy','close','chevron'])$(k).append(icons(k));
 const labels={checking:['检查中','#a7b6c8'],ready:['待导入','#79b6ff'],updated:['有更新','#79b6ff'],
  queued:['等待 Agent','#b4bfe2'],running:['导入中','#61d9e3'],review:['待裁决','#ffc77c'],failed:['导入失败','#ff8792'],
- reported:['待核验','#ffc77c'],done:['已导入','#65dba9'],missing:['原件已移走','#acb9cc'],empty:['空文件夹','#acb9cc'],
+ kept:['已保留原文','#a7b6c8'],reported:['待核验','#ffc77c'],done:['已导入','#65dba9'],missing:['原件已移走','#acb9cc'],empty:['空文件夹','#acb9cc'],
  unreadable:['无法读取','#ff8792'],uncertain:['待核对','#ffc77c']};
 const human=n=>{let i=0;while(n>=1024&&i<4){i++;n/=1024}return +(n.toFixed(i?1:0))+' '+['B','KB','MB','GB','TB'][i]};
 const ts=(t,full=false)=>new Intl.DateTimeFormat('sv-SE',{year:full?'numeric':undefined,month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Shanghai'}).format(t*1000);
@@ -145,6 +145,10 @@ async function openHistory(item){
    let box=tag('details');box.open=i===0;let head=tag('summary','',ts(v.created,true)+'　'+v.agent+'　');head.append(badge(v.state));box.append(head);
    box.append(tag('small','', 'wiki-jobs/'+v.id));
    if(v.verification)box.append(tag('p','msg',v.verification+' 核实 Agent 已结束后再重试。'));
+   if(v.queue_url){
+     const link=tag('a','',v.state==='review'?'进入逐页裁决 →':'查看合并记录 →');
+     link.href=v.queue_url;box.append(tag('p','body'));box.lastChild.append(link);
+   }
    if(v.pages?.length){
      box.append(tag('h3','','本次写入的 Wiki 页面'));
      for(const page of v.pages){

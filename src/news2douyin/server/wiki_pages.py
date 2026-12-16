@@ -27,7 +27,7 @@ RESERVED = re.compile(r'(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?', re.I)
 LOCK = threading.RLock()
 
 
-def checked(root:Path, name:str, *, new=False):
+def checked(root:Path, name:str, *, new=False, parents=False, allow_missing=False):
     """Only plain Markdown paths within this root, without symlinked ancestors."""
     if not isinstance(name,str) or not name.lower().endswith('.md') or len(name)>640:
         raise ValueError('需要相对于 Wiki 的 Markdown 路径。')
@@ -45,7 +45,12 @@ def checked(root:Path, name:str, *, new=False):
         except FileNotFoundError:
             if new and i==len(parts):
                 return p
-            raise
+            if allow_missing:
+                return root.joinpath(*parts)
+            if not parents:
+                raise
+            p.mkdir(exist_ok=True)
+            st=p.lstat()
         if stat.S_ISLNK(st.st_mode) or getattr(st,'st_file_attributes',0)&1024:
             raise ValueError('不支持链接目录或文件。')
         if i<len(parts) and not stat.S_ISDIR(st.st_mode):
@@ -126,7 +131,7 @@ def proof(root,job,created):
         return [], '结果清单或页面无法核验，请检查路径、格式和正文。'
 
 
-def catalog(root):
+def catalog(root, *, stamps=False):
     pages, skipped = {}, []
     if not root.exists():
         return pages,skipped
@@ -151,7 +156,11 @@ def catalog(root):
                 continue
             name=(Path(base)/f).relative_to(root).as_posix()
             try:
-                pages[name]=load(root,name)
+                if stamps:
+                    st=(Path(base)/f).lstat()
+                    pages[name]=(st.st_mtime_ns,st.st_ctime_ns,st.st_ino,st.st_size)
+                else:
+                    pages[name]=load(root,name)
             except (OSError,ValueError):
                 skipped.append(name)
     return pages,skipped
@@ -265,6 +274,11 @@ def store(storage,name,body,rev):
 def register(app,storage_root,render):
     storage=Path(storage_root).absolute()
     root=storage/'wiki'
+    from . import wiki_core as wk, wiki_review
+    core=app.state.wiki_core=wk.Core(storage,getattr(app.state,'engine',None))
+    wiki_review.register(app,core,render)
+    if hasattr(app.state,'wiki_inbox'):
+        app.state.wiki_inbox.core=core
 
     def retrieve(path):
         try:
@@ -282,7 +296,7 @@ def register(app,storage_root,render):
         if term:
             hits.sort(key=lambda p:term not in p.title.casefold())
         return render('wiki_home.html',active='wiki',q=q,items=hits[start:start+30],total=len(hits),
-                      start=start,skipped=skipped,root=str(root),count=len(pages))
+                      start=start,skipped=skipped,root=str(root),count=len(pages),pending=len(core.pending()))
 
     @app.get('/wiki/page',include_in_schema=False)
     def wiki_read(path:str):
@@ -296,8 +310,15 @@ def register(app,storage_root,render):
             history=revisions(storage,path)
         except (ValueError,OSError):
             history=None
+        head=core.head(path)
+        info=wk.row_info(head)
+        for rel in info['relations']:
+            targets=lookup(rel['target'])
+            rel['url']=page_url(targets[0]) if len(targets)==1 else '/wiki?q='+quote(rel['target'],safe='')
         return render('wiki_read.html',active='wiki',page=page,backlinks=back,links=links,
-                      prose=markdown(page.body,lookup),history=history)
+                      prose=markdown(page.body,lookup),history=history,
+                      info=info,versions=core.history(path),pending=core.pending(path=path),
+                      incoming=core.incoming(pages,lookup,path),synced=head and head.digest==page.rev)
 
     @app.get('/wiki/edit',include_in_schema=False)
     def wiki_edit(path:str='',title:str=Query('',max_length=120),restore:str=Query('',pattern='^(?:[0-9a-f]{64})?$')):
@@ -314,28 +335,27 @@ def register(app,storage_root,render):
                 text=prior.body
             except (OSError,ValueError):
                 raise HTTPException(404,'找不到有效的历史版本。') from None
+        head=core.head(path) if path else None
         return render('wiki_edit.html',active='wiki',path=path,title=title,rev=page.rev if page else '',
-                      body=text,restore=restore)
+                      body=text,restore=restore,version=wk.signature(head) if head else '',**wk.form_text(wk.row_info(head)))
 
     @app.post('/wiki/save',include_in_schema=False)
     def wiki_save(request:Request, path:str=Form(''),title:str=Form(''),
-                  body:str=Form(''),rev:str=Form('')):
-        origin=request.headers.get('origin')
-        try:
-            site=urlsplit(origin) if origin else None
-        except ValueError:
-            raise HTTPException(403,'请从 Wiki 编辑页面操作。') from None
-        if site and (site.scheme,site.netloc)!=(request.url.scheme,request.url.netloc):
-            raise HTTPException(403,'请从 Wiki 编辑页面操作。')
+                  body:str=Form(''),rev:str=Form(''),version:str=Form(''),note:str=Form(''),
+                  sources:str=Form(''),relations:str=Form(''),extra:str=Form('')):
+        wiki_review.local(request)
         try:
             if path and not rev or rev and not path:
                 raise ValueError('缺少原始版本标识，请重新打开页面。')
             if not path and (not title.strip() or '/' in title or len(title)>120):
                 raise ValueError('请输入不含斜线的页面名称，最多 120 个字符。')
-            url=store(storage,path or title.strip()+'.md',body.replace('\r\n','\n'),rev)
+            if len(note)>1200 or '\x00' in note:
+                raise ValueError('修改说明过长或格式有误。')
+            data=wk.parse_form(sources,relations) if extra or sources or relations else None
+            url=core.manual(path or title.strip()+'.md',body.replace('\r\n','\n'),rev,data,version,note.strip())
         except (ValueError,OSError) as exc:
             message=str(exc) if isinstance(exc,ValueError) or (isinstance(exc,FileExistsError) and not exc.errno) else '保存失败，请检查页面名称和目录权限。'
-            response=render('wiki_edit.html',active='wiki',path=path,title=title,rev=rev,body=body,error=message)
+            response=render('wiki_edit.html',active='wiki',path=path,title=title,rev=rev,body=body,error=message,version=version,note=note,sources=sources,relations=relations)
             response.status_code=409 if isinstance(exc,FileExistsError) else 422
             return response
         return RedirectResponse(url,303)
