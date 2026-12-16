@@ -61,16 +61,7 @@ def verify(core,conn,number):
     return src
 
 
-def prepare(q,src,raw,actor):
-    entity=required(raw['entity'],140)
-    qualifier=required(raw['qualifier'],140)
-    predicate=required(raw['predicate'],140)
-    scope=required(raw['scope'],180)
-    value=required(raw['value'],500)
-    kind=raw['kind']
-    if kind not in KINDS:
-        raise ValueError('请选择事实主张或分析推断。')
-    reason=explanation(raw['reason'])
+def locate_quote(src,raw,actor):
     quote=raw['quote']
     start=raw.get('start')
     if not 1<=len(quote)<=2000 or not quote.strip() or '\x00' in quote:
@@ -97,6 +88,20 @@ def prepare(q,src,raw,actor):
     end=start+len(quote)
     if start<0 or src.body[start:end]!=quote:
         raise ValueError('引文与所选版本不符，请逐字复制原文。')
+    return quote,start,end
+
+
+def prepare(q,src,raw,actor):
+    entity=required(raw['entity'],140)
+    qualifier=required(raw['qualifier'],140)
+    predicate=required(raw['predicate'],140)
+    scope=required(raw['scope'],180)
+    value=required(raw['value'],500)
+    kind=raw['kind']
+    if kind not in KINDS:
+        raise ValueError('请选择事实主张或分析推断。')
+    reason=explanation(raw['reason'])
+    quote,start,end=locate_quote(src,raw,actor)
     group=digest([q.id,q.identity,*map(key_text,(entity,qualifier,predicate,scope))])
     option=digest([group,kind,key_text(value)])
     return dict(group_key=group,option=option,question_id=q.id,question_identity=q.identity,

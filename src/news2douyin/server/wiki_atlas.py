@@ -7,7 +7,7 @@ from fastapi import Form, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy import select
 
-from . import wiki_framework as fw
+from . import wiki_framework as fw, wiki_branches as br
 from . import wiki_planning as planning
 from .countries import directory_context
 from .wiki_review import local
@@ -75,7 +75,12 @@ def register(app,core,render):
     def cell(subject:str=Query(...,min_length=1,max_length=80),domain:str=Query(...,min_length=1,max_length=80)):
         snap=core.research_index.read()
         rows=[q for q in fw.questions(core,snap) if q['subject']==subject and q['domain']==domain]
+        with core.engine.connect() as conn:
+            origins={r.child_id:r for r in conn.execute(select(br.B.c.id,br.B.c.child_id,br.B.c.parent_id,
+                     br.B.c.parent_title).join(fw.Q,br.B.c.child_id==fw.Q.c.id)
+                     .where(fw.Q.c.subject==subject,fw.Q.c.domain==domain)).mappings()}
         for q in rows:
+            q['origin']=origins.get(q['id'])
             hits=planning.matches(snap,q['keywords'])
             q.update(matched=len(hits),examples=[d.brief() for d in hits[:3]])
         rows.sort(key=lambda q: (q['coverage']!='stale',q['coverage']=='met',-q['gap'],q['id']))
@@ -87,6 +92,7 @@ def register(app,core,render):
         snap=core.research_index.read()
         with core.engine.connect() as conn:
             row=conn.execute(select(fw.Q).where(fw.Q.c.id==key)).mappings().first()
+            origin=br.parent_of(conn,key)
             history=conn.execute(select(fw.V).where(fw.V.c.question_id==key)
                                  .order_by(fw.V.c.id.desc())).mappings().all()
         if not row:
@@ -108,7 +114,7 @@ def register(app,core,render):
         pages=[dict(snap.docs[p].brief(),pinned=p in current,picked=p==pick)
                for p in selected+other[start:start+12]]
         records=[dict(r,refs=json.loads(r.refs)) for r in history]
-        return show('wiki_assess',q=row,info=info,history=records,pages=pages,other=len(other),
+        return show('wiki_assess',q=row,origin=origin,info=info,history=records,pages=pages,other=len(other),
                     start=start,find=find,pick=pick,saved=saved and latest and latest.id==saved)
 
     @app.post('/wiki/atlas/question/{key}',include_in_schema=False)

@@ -247,6 +247,30 @@ def claims_demo(root):
     return app
 
 
+def branches_demo(root):
+    """Two separate Wiki pages, one common missing document and one simulated Agent suggestion."""
+    from news2douyin.server import wiki_branches as br, wiki_planning as planning
+    app=build(root)
+    core=app.state.wiki_core
+    app.state.wiki_inbox.scan()
+    key=planning.save(core,dict(subject='甲国',domain='贸易政策',title='谁有权决定鲜果进口税率？',
+                   keywords='甲国 鲜果',target=2,priority=4))
+    planning.save(core,dict(subject='乙国',domain='贸易政策',title='谁有权决定鲜果进口税率？',
+                  keywords='乙国 鲜果',target=2,priority=2))
+    files=[
+        ('甲国/贸易通告.md','# 鲜果进口通告\n\n甲国贸易署发布了鲜果进口税率调整公告。\n\n'
+         '公告援引了 [[税则授权书]]，未附正文。\n\n关税委员会的建议需经内阁批准。'),
+        ('甲国/海关执行表.md','# 海关执行表\n\n甲国海关按新税率征收鲜果进口关税。'
+         '权限范围见 [[税则授权书|授权条款]]。参看 [[鲜果进口通告]]。')]
+    for path,body in files:
+        core.manual(path,body,'',dict(sources=[dict(name='虚构演示材料',position='演示用',url='')],relations=[]))
+    br.scan(core,key,1)
+    br.propose(core,key,1,'内阁是否可以否决关税委员会的建议？','甲国 内阁,关税委员会',2,
+               '模拟 Agent 提议。原文说明需要批准，但没有交代否决权限与适用范围。',[
+               dict(version=core.head(files[0][0]).id,quote='关税委员会的建议需经内阁批准。')])
+    return app
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -255,9 +279,15 @@ if __name__ == '__main__':
     parser.add_argument('--agent-demo',action='store_true',help='临时目录实跑 Agent，示例数据均为模拟')
     parser.add_argument('--research-demo',action='store_true',help='临时目录试用关联研究和引用导出，全部数据为模拟')
     parser.add_argument('--schedule-demo',action='store_true',help='临时目录试排研究问题，所有数据为虚构示例')
+    parser.add_argument('--branches-demo',action='store_true',help='使用虚构材料试用研究分支的发现与审核')
     parser.add_argument('--claims-demo',action='store_true',help='使用三批虚构材料试用主张归并和裁决')
     parser.add_argument('--atlas-demo',action='store_true',help='临时目录试用阅读器与知识体系，示例为虚构案例')
     args = parser.parse_args()
+    if args.branches_demo:
+        with TemporaryDirectory(prefix='n2d-branches-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/branches?q=1' % args.port)
+            uvicorn.run(branches_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.claims_demo:
         with TemporaryDirectory(prefix='n2d-claims-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/claims' % args.port)

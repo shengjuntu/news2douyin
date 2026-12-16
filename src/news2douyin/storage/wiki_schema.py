@@ -156,3 +156,30 @@ template_proposal = Table(
     Column('decided', String(40), nullable=False, default=''),
     Column('active_key', String(64), unique=True, nullable=True),
 )
+
+# A reviewed branch links a local question to its parent without changing either
+# question's existing identity or taking ownership of its answer.
+branch_proposal = Table(
+    'wiki_branch_proposal', SQLModel.metadata,
+    Column('id', Integer, primary_key=True),
+    Column('fingerprint', String(64), nullable=False, unique=True),
+    Column('parent_id', Integer, nullable=False),
+    Column('parent_identity', String(64), nullable=False),
+    Column('parent_title', String(300), nullable=False),
+    Column('subject', String(80), nullable=False),
+    Column('domain', String(80), nullable=False),
+    Column('actor', String(16), nullable=False),
+    Column('topic', String(640), nullable=False),
+    Column('title', String(300), nullable=False),
+    Column('keywords', String(240), nullable=False),
+    Column('target', Integer, nullable=False),
+    Column('reason', Text, nullable=False),
+    Column('refs', Text, nullable=False),
+    Column('created', String(40), nullable=False),
+    Column('state', String(16), nullable=False),
+    Column('child_id', Integer, nullable=True, unique=True),
+    Column('decision', Text, nullable=False, default=''),
+    Column('decided', String(40), nullable=False, default=''),
+    Column('adopted_title', String(300), nullable=False, default=''),
+    Index('ix_wiki_branch_parent_state','parent_id','state'),
+)

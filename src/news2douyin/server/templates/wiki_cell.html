@@ -19,10 +19,12 @@
    <div class="ns-line"><div><span class="pill {{ r.coverage }}">{{ status_labels[r.coverage] }}</span>　<small>{{ states[r.state] }}　·　{{ '模板问题' if r.code else '本地问题' }}</small></div>
     <small>确认 L{{ r.confirmed }}　/　目标 L{{ r.target }} {{ levels[r.target] }}　·　差 {{ r.gap }} 级</small></div>
    <h2 style="margin:10px 0"><a class="qtitle" href="/wiki/atlas/question/{{ r.id }}">{{ r.title }}</a></h2>
+   {% if r.origin %}<small class="block">源自 <a href="/wiki/branches?q={{ r.origin.parent_id }}">{{ r.origin.parent_title }}</a>　·　<a href="/wiki/branches/{{ r.origin.id }}">建题依据</a></small>{% endif %}
    {% if r.conclusion %}<div class="note"><small>{{ '以往记录，需重新核对' if r.coverage=='stale' else '最近核对' }}</small><p class="answer">{{ r.conclusion }}</p></div>{% endif %}
    <div class="ns-links"><small>匹配 {{ r.matched }} 页</small>
    {% for e in r.examples %}<a href="{{ url('/wiki/reader',path=e.path,question=r.id) }}">{{ e.title }}</a>{% endfor %}</div>
    <div class="ns-links" style="margin-top:12px">
+    <a class="ns-btn" href="/wiki/branches?q={{ r.id }}">研究分支</a>
     <a class="ns-btn" href="/wiki/claims?q={{ r.id }}">主张归并</a>
     {% if not r.code %}<a href="/wiki/claims/templates?q={{ r.id }}">提议为模板</a>{% endif %}
     <a class="ns-btn" href="/wiki/atlas/question/{{ r.id }}">{{ '重新核对' if r.coverage=='stale' else '核对依据与深度' }}</a>

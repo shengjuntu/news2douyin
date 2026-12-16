@@ -83,7 +83,8 @@ class Document:
 
     @classmethod
     def from_row(cls,page,row):
-        meta = row_info(row)
+        # Some imported or legacy pages provide relationships without a source list.
+        meta = {'sources': [], 'relations': [], **row_info(row)}
         labels = '\n'.join(' '.join([r['kind'],r['target'],r['note']]) for r in meta['relations'])
         sources = '\n'.join(s['name']+' '+s['position'] for s in meta['sources'])
         fields = tuple(map(norm,(page.title,page.path,labels,sources)))

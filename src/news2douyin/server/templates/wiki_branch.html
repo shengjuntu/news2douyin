@@ -1,0 +1,57 @@
+{% extends 'base.html' %}
+{% block title %}分支审核 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_branch_style.html' %}
+<section class="ns ka ledger fork">
+ <div class="ns-line"><a href="/wiki/branches?q={{ b.parent_id }}">← 本题分支</a><a href="/wiki/atlas/question/{{ b.parent_id }}">核对父问题</a></div>
+ <p class="kicker">{{ b.subject }}　/　{{ b.domain }}　·　提议 #{{ b.id }}</p>
+ <div class="rowlink"><h1>{{ '审核分支提议' if b.state=='pending' else '分支记录' }}</h1><span class="pill {{ b.status }}">{{ states[b.status] }}</span></div>
+ <div class="parent"><small>父问题 #{{ b.parent_id }}　·　{{ b.parent_title }}</small>
+ <h2>{{ b.title }}</h2><div class="rowlink"><span class="badge {{ b.actor }}">{{ sources[b.actor] }}</span><small>{{ b.created|local_ts('Asia/Shanghai',true) }}</small></div>
+ <p class="explain">{{ b.reason }}</p></div>
+ {% if b.warning %}<p class="ns-alert">{{ b.warning }} {{ '原建题记录保留，子问题仍可独立研究。' if b.child_id else '请重新检查资料。' }}</p>{% endif %}
+ <div class="cols" style="margin-top:18px">
+  <div class="ns-panel ns-pad">
+   <h2>建题依据 · {{ b.refs|length }}</h2>
+   {% for r in b.refs %}<article class="evidence">
+    <a href="{{ r.href }}" target="_blank" rel="noopener">{{ r.path }} · #{{ r.version }} ↗</a>
+    {% if r.quote %}<blockquote>{{ r.quote }}</blockquote><small>第 {{ r.line }} 行起</small>
+    {% else %}<p>{{ '关系 · ' ~ r.relation if r.via=='relation' else '缺页链接' }}　<strong>{{ r.link }}</strong></p>{% endif %}
+    {% if not r.valid %}<small style="color:#ffcb98">{{ '当前为版本 #' ~ r.current if r.current else '当前版本不可用' }}</small>{% endif %}
+   </article>{% endfor %}
+   <small>这些材料说明问题从哪里来，研究结论需要另外核对。</small>
+  </div>
+  <div class="ns-panel ns-pad">
+  {% if b.state=='pending' %}
+   <h2>审核决定</h2>
+   <form action="/wiki/branches/{{ b.id }}" method="post" data-checked>
+    <input type="hidden" name="token" value="{{ b.token }}">
+    {% if not b.warning %}
+    <div class="fields">
+    <label class="full">子问题标题<input name="title" type="text" maxlength="300" required value="{{ b.title }}"></label>
+    <label class="full">匹配词<input name="keywords" type="text" maxlength="240" required value="{{ b.keywords }}"></label>
+    <small class="full">空格表示同页同时命中，逗号分隔备选组。</small>
+    <label class="full">目标深度　<select name="target">{% for n in range(1,5) %}<option value="{{ n }}" {{ 'selected' if b.target==n }}>L{{ n }} · {{ levels[n] }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="quiet">仅在{{ b.subject }}的「{{ b.domain }}」登记，继承父问题优先级，初始深度 L0，进入知识补全候选队列。</p>
+    {% endif %}
+    <label>审核理由<textarea name="note" required rows="3" maxlength="1500" placeholder="这个问题值得单独研究吗？"></textarea></label>
+    <p role="alert" class="ns-alert" hidden></p>
+    <div class="ns-links">{% if not b.warning %}<button class="primary" name="choice" value="accept">采纳并建题</button>{% endif %}
+    <button name="choice" value="dismiss">不采纳</button><a href="/wiki/branches?q={{ b.parent_id }}">稍后处理</a></div>
+   </form>
+  {% else %}
+   <h2>{{ '已登记本地子问题' if child else '本次未采纳' }}</h2>
+   <small>审核时间　{{ b.decided|local_ts('Asia/Shanghai',true) }}</small>
+   <p class="explain">{{ b.decision }}</p>
+   {% if child %}<div class="note"><small>采纳时的题目</small><p>{{ b.adopted_title }}</p></div>
+   <p>当前题目　{{ child.title }}</p>
+   <div class="ns-links"><a class="ns-btn primary" href="/wiki/atlas/question/{{ child.id }}">查看子问题</a>
+   <a href="/wiki/branches?q={{ child.id }}">继续发现分支</a>
+   <a href="/wiki/schedule?locate={{ child.id }}#q{{ child.id }}">查看试排</a></div>{% endif %}
+  {% endif %}
+  </div>
+ </div>
+</section>
+{% endblock %}

@@ -1,0 +1,36 @@
+{% include 'wiki_claim_style.html' %}
+<style>
+.fork .head{margin-bottom:20px;align-items:flex-start}
+.fork .strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:11px;overflow:hidden;border:1px solid #2c3949;background:#17222e;margin:16px 0}
+.fork .strip a{border-right:1px solid var(--border);padding:14px 19px;display:flex;align-items:center;justify-content:space-between;color:#c4d2e6;gap:6px;border-bottom:3px solid transparent}
+.fork .strip a:last-child{border-right:0}
+.fork .strip a[aria-current]{background:#183434;color:var(--teal);border-bottom-color:currentColor}
+.fork .strip a:hover{background:#213349;text-decoration:none}
+.fork .strip strong{font-size:25px;line-height:1.3;font-variant-numeric:tabular-nums}
+.fork .sheetrow{display:flex;gap:14px;align-items:flex-start;padding:18px 22px;border-bottom:1px solid var(--border)}
+.fork .sheetrow:last-child{border:0}.fork .sheetrow>div{flex:1;min-width:0}
+.fork .sheetrow .qtitle{display:inline-block;margin:7px 0 3px}
+.fork .sheetrow p{margin:5px 0 10px;color:#c6d3e2}
+.fork .badge{display:inline-block;letter-spacing:.03em;font-size:12px;padding:3px 8px;color:#aad8ff;background:#1f3651;border-radius:4px;line-height:1.5}
+.fork .badge.agent{color:#d7c9ff;background:#332950}
+.fork .parent{padding:20px 22px;border:1px solid #345551;border-radius:12px;background:linear-gradient(110deg,#162d32,#172130)}
+.fork .parent p{margin:8px 0}.fork .parent h2{margin:6px 0;font-size:19px}
+.fork .branch-list{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(270px,1fr);gap:22px;align-items:start}
+.fork .tools input[type=search]{max-width:none;min-width:130px}
+.fork .mini{display:block;color:#e3eaf5;padding:13px 0;border-top:1px solid var(--border)}
+.fork .mini small{display:block;margin-bottom:4px}
+.fork .muted{font-size:13px}
+.fork .fields .full{display:block}
+.fork .report{margin:10px 0}
+.fork .explain{margin:8px 0 15px;white-space:pre-wrap;line-height:1.7}
+.fork .evidence{border:0;padding:13px 0;margin:0;border-bottom:1px solid var(--border)}
+.fork .evidence:last-child{border:0}
+.fork .ns-links .primary{white-space:normal}
+.fork .side h2{font-size:17px}
+@media(max-width:850px){
+ .fork .branch-list{display:flex;flex-direction:column;gap:8px}.fork .branch-list>*{width:100%;min-width:0;box-sizing:border-box}
+ .fork .strip a{padding:9px;display:block;font-size:13px}.fork .strip strong{display:block;font-size:20px}
+ .fork .sheetrow{padding:14px;flex-wrap:wrap;gap:8px}.fork .sheetrow>div{flex:1 0 100%}
+ .fork .parent{padding:14px}.fork .parent h2{font-size:17px}
+}
+</style>

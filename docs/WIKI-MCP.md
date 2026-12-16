@@ -1,15 +1,17 @@
-# Wiki MCP · 0.99
+# Wiki MCP · 1.0
 
 打开「知识库 → 连接 Agent」或 `/wiki/agent`，可复制本实例的地址，查看两种权限是否启用。传输方式为无状态 Streamable HTTP，端点为 `/mcp/wiki`，与 `/mcp/focus` 和 `/mcp/research` 分开。
 
 主张提案参数和示例见 [主张归并与合并过账](WIKI-CLAIMS-0.99.md)。
+
+分支提议的参数与示例见 [研究分支](WIKI-BRANCHES-1.0.md)。
 
 ## 部署和连接
 
 沿用原服务的数据库和数据目录。先备份数据库、配置、wiki、wiki-history、wiki-inbox 和 wiki-jobs。停止旧服务后在本版工程根目录执行下列命令，保留原来启用的可选依赖。
 
 ```bash
-python -m pip install --upgrade "./release-0.99.0/news2douyin-0.99.0-py3-none-any.whl"
+python -m pip install --upgrade "./release-1.0.0/news2douyin-1.0.0-py3-none-any.whl"
 ```
 
 启动时服务在 PostgreSQL 或 SQLite 中自动创建 wiki_mcp_submission，用于保存批次说明和重试凭据摘要。原有修订、裁决和 Markdown 保留。独立预览继续使用自己的 SQLite。
@@ -17,7 +19,7 @@ python -m pip install --upgrade "./release-0.99.0/news2douyin-0.99.0-py3-none-an
 | 权限 | 服务端环境变量 | 范围 |
 |---|---|---|
 | 只读 | NEWS2DOUYIN_WIKI_MCP_TOKEN | 读取本实例的全部 Wiki、历史、待审稿、证据和裁决 |
-| 读取与提案 | NEWS2DOUYIN_WIKI_MCP_PROPOSE_TOKEN | 以上读取能力，加提交待审页面和主张 |
+| 读取与提案 | NEWS2DOUYIN_WIKI_MCP_PROPOSE_TOKEN | 以上读取能力，加提交待审页面、主张和研究分支 |
 
 1. 在服务端配置所需变量。正式服务也可用 .env。每种权限分别执行一次 `python -c "import secrets; print(secrets.token_hex(32))"` 获取独立随机值。避免和其他服务共用令牌。不要将令牌写入知识库、任务文件或代码。
 2. 重启服务。变量留空则对应权限关闭，两种都空或两者相同则接口停用。独立演示需在启动进程的环境中设置变量，命令为 `python tools/wiki_inbox_preview.py --demo`。
@@ -44,7 +46,7 @@ python tools/smoke_wiki_mcp.py http://127.0.0.1:18087/mcp/wiki --propose-role
 
 第一条检查使用只读令牌，第二条检查使用提案令牌。未启用的角色无需检查。401 表示令牌未通过，403 表示来源未通过，413 表示请求超过 4 MiB，429 表示当前角色调用频率超限，503 表示端点未配置或两个令牌相同。单进程按角色各允许每分钟 180 次工具调用。
 
-## 十三个读取工具和两个提案工具
+## 十四个读取工具和三个提案工具
 
 所有路径相对 wiki 根目录，使用正斜线和 .md 后缀。列表和长正文通过 offset、limit 分页。返回 next_offset 为空时结束。版本号与页面路径必须匹配。默认页大小为 15 条，正文每次 6000 字符，分别可调到 50 条和 20000 字符。
 
@@ -63,6 +65,8 @@ python tools/smoke_wiki_mcp.py http://127.0.0.1:18087/mcp/wiki --propose-role
 | wiki_get_job | job_id | 批次报告和处理计数 |
 | wiki_questions | 可选 query、offset、limit | 研究问题、当前版本、对象和关键词 |
 | wiki_claims | question_id、可选 group_key、offset、limit | 当前结论及分歧。给定组号后返回对应引文与裁决 |
+| wiki_branches | question_id、可选 offset、limit | 分支状态、原始版本号、审核入口、采纳后的子问题编号 |
+| wiki_propose_branch | question_id、question_version、title、keywords、target、reason、evidence | 编号、是否新增与人工审核入口 |
 | wiki_propose_claims | question_id、question_version、claims | 新增条数、重复条数和比较入口。只进入待审流程 |
 | wiki_propose | request_id、report、changes，可选 job_id | 待审任务号、每页的 key 和人工核对入口 |
 

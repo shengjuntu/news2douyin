@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% block title %}研究分支 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_branch_style.html' %}
+{% set here='/wiki/branches' %}{% set key=q.id if q else 0 %}
+<section class="ns ka ledger fork">
+ <div class="ns-line"><a href="{{ here if q else '/wiki/atlas' }}">← {{ '全部研究分支' if q else '知识体系' }}</a>
+  <div class="ns-links"><a href="/wiki/reader{% if q %}?question={{ q.id }}{% endif %}">阅读器</a><a href="/wiki/schedule">研究调度</a></div>
+ </div>
+ <div class="ns-line head">
+  <div><h1>研究分支</h1><small>沿着已有问题找出值得查证的新问题。审核通过后，仅在当前对象和领域内建题。</small></div>
+ </div>
+ {% if info.skipped or info.waiting %}<p class="ns-alert">{{ info.waiting }} 页待同步，{{ info.skipped }} 项无法读取，暂不参与发现。<a href="/wiki">检查同步</a></p>{% endif %}
+ {% if q %}
+ <div class="parent">
+  {% if parent %}<p><a href="/wiki/branches?q={{ parent.parent_id }}">上一级 · {{ parent.parent_title }}</a>　<a href="/wiki/branches/{{ parent.id }}">建题依据</a></p>{% endif %}
+  <div class="rowlink"><div><small>{{ q.subject }}　/　{{ q.domain }}　·　父问题 #{{ key }}</small>
+  <h2>{{ q.title }}</h2><small>匹配词　{{ q.keywords }}</small></div>
+  <form method="post" action="{{ here }}/scan/{{ key }}" data-checked>
+   <input type="hidden" name="version" value="{{ q.version }}"><p role="alert" class="ns-alert" hidden></p>
+   <button class="primary">扫描本题资料</button></form></div>
+  <div class="ns-links" style="margin-top:11px"><a href="/wiki/atlas/question/{{ key }}">核对父问题</a><a href="/wiki/atlas/cell?subject={{ q.subject|urlencode }}&amp;domain={{ q.domain|urlencode }}">查看同领域问题</a></div>
+ </div>
+ {% if matched is not none %}<div class="notice report" role="status">匹配 {{ matched }} 页，发现 {{ targets }} 个缺页目标，新增或更新 {{ changed }} 项提议。{% if ambiguous %}另有 {{ ambiguous }} 处同名链接，请在阅读器确认。{% endif %}{% if skipped %}跳过 {{ skipped }} 个无法生成题目的目标。{% endif %}{% if changed>=cap %}本轮已达 {{ cap }} 项上限，再次扫描可继续。{% endif %}</div>{% endif %}
+ {% endif %}
+ <div class="branch-list">
+  <main>
+   <nav class="strip" aria-label="按审核状态筛选">
+   {% for k,title in [('pending','待处理'),('accepted','已建题'),('dismissed','未采纳')] %}
+    <a href="{{ url(here,q=key,find=find,state=k) }}" {% if state==k %}aria-current="page"{% endif %}>{{ title }} <strong>{{ counts.get(k,0) }}</strong></a>
+   {% endfor %}
+   </nav>
+   <div class="rowlink"><h2>{{ '待处理' if state=='pending' else states[state] if state else '全部提议' }} · {{ total }}</h2>
+   {% if state %}<a href="{{ url(here,q=key,find=find) }}">查看全部</a>{% else %}<small>待处理的提议优先</small>{% endif %}</div>
+   <div class="ns-panel">
+   {% for b in entries %}
+    <article class="sheetrow">
+     <div><div class="rowlink"><span><span class="badge {{ b.actor }}">{{ sources[b.actor] }}</span>　<small>{{ b.subject }} · {{ b.domain }}</small></span><span class="pill {{ b.status }}">{{ states[b.status] }}</span></div>
+      <a class="qtitle" href="{{ here }}/{{ b.id }}">{{ b.adopted_title or b.title }}</a>
+      <p>{{ b.reason|truncate(120,true) }}</p>
+      {% if b.warning %}<p style="color:#ffcb98">{{ b.warning }}</p>{% endif %}
+      {% if not q %}<small class="block">父问题　<a href="{{ here }}?q={{ b.parent_id }}">{{ b.parent_title }}</a></small>{% endif %}
+      <div class="rowlink" style="margin-top:10px"><small>{{ b.refs|length }} 条依据　·　{{ b.created|local_ts('Asia/Shanghai',true) }}</small>
+        <div class="ns-links">{% if b.child_id %}<a href="{{ here }}?q={{ b.child_id }}">进入子问题</a>{% endif %}
+        <a href="{{ here }}/{{ b.id }}">{{ '审核提议' if b.status=='pending' else '查看记录' }} →</a></div></div>
+     </div>
+    </article>
+   {% else %}<div class="ns-empty">
+    {% if state %}当前筛选下没有提议。<a href="{{ url(here,q=key) }}">查看全部</a>
+    {% elif q %}还没有提议。点击「扫描本题资料」，检查已同步页面中尚未补齐的链接。
+    {% else %}先选择一个父问题，再扫描本题资料。也可通过 MCP 提交有原文依据的新问题。{% endif %}
+   </div>{% endfor %}
+   </div>
+   <div class="ns-links">
+    {% if start %}<a href="{{ url(here,q=key,state=state,find=find,start=start-size) }}">上一页</a>{% endif %}
+    {% if start+size<total %}<a href="{{ url(here,q=key,state=state,find=find,start=start+size) }}">下一页</a>{% endif %}
+   </div>
+  </main>
+  <aside class="side" style="margin-top:16px">
+  {% if not q %}
+   <div class="ns-panel ns-pad"><h2>选择父问题</h2>
+    <form class="tools" action="{{ here }}"><input type="search" aria-label="搜索父问题" name="find" maxlength="140" value="{{ find }}" placeholder="国家、领域或题目"><button>查找</button></form>
+    {% for p in options[:8] %}<a class="mini" href="{{ here }}?q={{ p.id }}"><small>{{ p.subject }}　/　{{ p.domain }}</small>{{ p.title }} →</a>
+    {% else %}<p>未找到问题。<a href="/wiki/atlas/templates">从模板建题</a></p>{% endfor %}
+    <div class="ns-links">{% if offset %}<a href="{{ url(here,find=find,offset=[0,offset-8]|max) }}">上一组</a>{% endif %}{% if options|length>8 %}<a href="{{ url(here,find=find,offset=offset+8) }}">下一组</a>{% endif %}</div>
+   </div>
+  {% endif %}
+  <div class="ns-panel ns-pad"><h2>分支从哪里来</h2>
+   <p><span class="badge">缺页线索</span></p><p class="quiet">在匹配页面里查找缺页链接和未建立的关系目标。同名歧义留给人工判断。</p>
+   <p><span class="badge agent">Agent 提议</span></p><p class="quiet">Agent 可以提交新的研究角度，须附上引用的版本和原文。</p>
+   <small>扫描只读本地资料，不派发任务。待处理包含依据已变化、需要重新检查的提议。</small>
+  </div></aside>
+ </div>
+</section>
+{% endblock %}
