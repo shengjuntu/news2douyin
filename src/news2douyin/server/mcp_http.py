@@ -79,12 +79,12 @@ def _protocol(request, request_id, method, params):
 
 
 def register_http(app, *, path, name, label, instructions, credentials, invoke,
-                  missing_message, calls_per_minute=300, max_bytes=65536, writes=()):
+                  missing_message, calls_per_minute=300, max_bytes=65536, writes=(), external=(), destructive=()):
     """Resolve the tool catalog by credential before dispatch. Tokens stay in this closure."""
     try:
         server_version=version('news2douyin')
     except PackageNotFoundError:
-        server_version='1.7.0'
+        server_version='1.8.0'
     info={'name':'news2douyin-'+name,'version':server_version}
     roles=[]
     for token,catalog in credentials:
@@ -92,8 +92,8 @@ def register_http(app, *, path, name, label, instructions, credentials, invoke,
             continue
         tools=[
             {'name':key,'title':title,'description':desc,'inputSchema':model.model_json_schema(),
-             'annotations':{'readOnlyHint':key not in writes,'destructiveHint':False,
-                            'idempotentHint':True,'openWorldHint':False}}
+             'annotations':{'readOnlyHint':key not in writes,'destructiveHint':key in destructive,
+                            'idempotentHint':True,'openWorldHint':key in external}}
             for key,(model,_,title,desc) in catalog.items()
         ]
         roles.append((token,catalog,tools,deque()))

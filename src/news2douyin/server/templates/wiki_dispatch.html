@@ -1,0 +1,118 @@
+{% extends 'base.html' %}
+{% block title %}任务派发 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+<style>
+.dispatch .ns-panel{padding:18px 20px;margin:14px 0}
+.dispatch .ns-line{gap:12px}.dispatch h2{font-size:17px;margin:0}
+.dispatch .rule{padding:14px 18px;font-size:14px;line-height:1.75;color:#c7daee;border:1px solid #34516a;border-radius:9px;background:#172b3b;margin:14px 0}
+.dispatch .rule.warn{border-color:#815837;background:#34291f;color:#ffd2a5}
+.dispatch .mode{display:inline-block;font-size:13px;font-weight:550;padding:4px 11px;background:#223344;border-radius:16px;color:#cadbed}
+.dispatch .mode.sandbox{background:#163a36;color:#82ead6}.dispatch .mode.live{background:#512d34;color:#ffc9c1}
+.dispatch .meter{height:7px;background:#303e53;border-radius:6px;overflow:hidden;margin-top:12px}.dispatch .meter i{display:block;height:100%;background:#76e3ca}
+.dispatch .stat{border-radius:8px}.dispatch .stat div{min-width:0}.dispatch .stat .meter{border:0;padding:0}
+.dispatch .choices{margin:12px 0}.dispatch .pick{display:grid;grid-template-columns:22px minmax(0,1.2fr) minmax(0,2fr) auto;align-items:center;gap:8px 14px;padding:13px 10px;border-top:1px solid #2a3848;cursor:pointer;font-size:14px}
+.dispatch .pick:hover{background:#1b2939}.dispatch .pick:has(:checked){background:#163533}
+.dispatch .pick input{accent-color:var(--teal)}.dispatch .pick span{color:#bac9dc}
+.dispatch .actions,.dispatch .do{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.dispatch .do{justify-content:flex-end}.dispatch .do input,.dispatch .approve input[type=password]{background:#101924;border:1px solid #44546a;color:white;border-radius:6px;padding:8px 10px;width:144px;max-width:100%}
+.dispatch .job{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,auto);gap:10px 24px;padding:15px 2px;border-top:1px solid #2c3949;font-size:14px;line-height:1.65}
+.dispatch .job:first-of-type{margin-top:12px}.dispatch .job strong{font-size:15px;display:block;margin:4px 0}
+.dispatch small{display:block;color:var(--sub);line-height:1.68}.dispatch .pill{margin-right:8px;display:inline-block}
+.dispatch .log{font-size:13px;padding:10px 12px;border-radius:7px;background:#101b28;line-height:1.7;margin-top:10px;overflow-wrap:anywhere}
+.dispatch .log div+div{margin-top:10px}.dispatch .ns-alert,.dispatch .warn{color:var(--amber)}
+.dispatch .ns-alert{width:100%;max-width:440px;margin:0}.dispatch .ns-alert[hidden]{display:none}
+.dispatch #jobs{scroll-margin-top:94px}.dispatch summary{cursor:pointer;color:var(--teal)}
+.dispatch code{overflow-wrap:anywhere;white-space:normal}.dispatch .docs{font-size:14px;color:#b5c5d6;line-height:1.7}
+.dispatch button:disabled{opacity:.55}
+@media(max-width:850px){.dispatch .job{grid-template-columns:1fr}.dispatch .do{justify-content:flex-start}.dispatch .stat{grid-template-columns:1fr 1fr;gap:15px 0}}
+@media(max-width:590px){.dispatch .ns-panel{padding:14px}.dispatch .pick{grid-template-columns:20px minmax(0,1fr) auto;gap:6px;padding:12px 0}.dispatch .pick b{grid-column:2/4;font-weight:500}.dispatch .pick em{grid-column:3;grid-row:1}.dispatch .stat div{padding:0 12px}.dispatch .stat strong{font-size:21px}}
+</style>
+{% macro auth() %}{% if b.mode=='live' %}<input type="password" aria-label="网页审批密钥" name="operator" placeholder="网页审批密钥" required autocomplete="off">{% endif %}{% endmacro %}
+<section class="ns ka ledger cplan dispatch">
+<div class="ns-line"><div class="ns-links"><a href="/wiki/research-budget">← 联合预算</a><a href="/wiki/research-replay">调度回放</a></div>
+<span class="mode {{ b.mode }}">{{ {'off':'派发已关闭','sandbox':'隔离演示','live':'真实派发'}[b.mode] }}</span></div>
+<div class="head"><h1>任务派发</h1><small>{{ b.day }}　·　{% if b.revision %}联合计划第 {{ b.revision }} 版{% else %}尚无已保存计划{% endif %}　·　批准后 Agent 才能领取，领取时提交给 RunDesk。</small></div>
+{% if b.error %}<div class="rule warn" role="alert">{{ b.error }}</div>{% endif %}
+{% if b.mode=='off' %}<div class="rule">当前只查看计划。启用前请先在隔离环境验证连接。<br>运行 <code>python tools/wiki_inbox_preview.py --dispatch-demo</code> 可在临时库练习派发，不连接真实服务。</div>
+{% elif demo %}<div class="rule">临时演示库 · 使用内置模拟队列，不调用模型。第一道任务领取后，连续核对两次会模拟失败，方便试用重试。其余任务可以完成或取消。</div>
+{% elif b.mode=='live' %}<div class="rule warn">真实派发已启用。批准后持有派发权限的 Agent 即可启动研究，可能产生费用。撤下联合计划不会终止在途任务。</div>{% endif %}
+{% if b.destination %}<small>执行实例 / 工作区　{{ b.destination }}</small>{% endif %}
+<div class="stat">
+<div><small>计划入选</small><strong>{{ b.total }} 题</strong></div>
+<div><small>已占用 / 限额</small><strong>{{ b.spent }} / {{ b.limit }} 点</strong><div class="meter"><i style="width:{{ [100,100*b.spent/b.limit]|min if b.limit else 0 }}%"></i></div></div>
+<div><small>可用额度</small><strong>{{ b.remaining }} 点</strong></div>
+<div><small>在途 / 并发上限</small><strong>{{ b.active }} / {{ b.parallel }}</strong></div>
+</div>
+<details class="docs ns-panel"><summary>领取权限与点数规则</summary>
+<p>派发 MCP 地址为 <code>{{ mcp }}</code>。调度端只能领取获批题目。只读与提议密钥不具备派发权限。批准不会立即扣点。</p>
+<p>每日上限 {{ b.daily_limit }} 点，与当日联合预算取较小值。每题最多尝试 {{ b.max_attempts }} 次。领取和明确失败后的重新执行各计一次，已占用点数不因取消或换版退还。断线恢复沿用原编号，不重复计点。额度为成本估算。</p>
+<p>点击核对状态可读取远端当前状态。等待、取消中和回执不明均占用并发。完成只代表 RunDesk 已结束本次运行，研究结论未写入 Wiki。</p></details>
+{% if b.prior %}<div class="ns-links"><a href="{{ base }}">今天</a>{% for day in b.prior %}<a href="{{ base }}?day={{ day }}">{{ day }}</a>{% endfor %}</div>{% endif %}
+<section class="ns-panel" id="jobs">
+<div class="ns-line"><h2>领取与执行记录</h2><small>含跨日仍在途的任务</small></div>
+{% for j in b.approved %}
+<article class="job"><div>
+<span class="pill {{ 'accepted' if j.state=='completed' else 'conflict' if j.state in ['failed','uncertain','interrupted','unconfirmed'] else 'pending' }}">{{ j.label }}</span>
+{{ j.subject }} · {{ j.domain }}　{{ j.cost }} 点 / 次　{% if j.attempt %}第 {{ j.attempt }} 次{% endif %}
+<strong>{{ j.title }}</strong>
+<small>{{ j.day }} 第 {{ j.revision }} 版 · 第 {{ j.position }} 项 · {{ j.note if j.state!='expired' else '只允许领取当前版本。' }}</small>
+<a href="{{ base }}?job={{ j.id }}#jobs">查看记录 · {{ j.id[:8] }}</a>
+{% if b.job_id==j.id %}
+<div class="log"><div>本地编号 {{ j.id }}</div>
+{% for log in b.logs %}<div>{{ log.created|local_ts('Asia/Shanghai',true) }}　{{ states[log.state] }}　{{ log.note }}
+{% if log.operation %}<small>第 {{ log.attempt }} 次 · {{ log.operation }}</small>{% endif %}
+{% if log.remote %}<small>RunDesk 任务 {{ log.remote }}　会话 {{ log.session }}{% if log.run %}　运行 {{ log.run }}{% endif %}</small>{% endif %}</div>{% endfor %}</div>
+{% endif %}</div>
+{% set ready=j.state=='ready' and b.day==b.today %}{% set alive=j.state in active_states %}
+{% set again=(j.state in can_retry and j.attempt<b.max_attempts and j.day==b.today and j.revision==b.revision and not j.stop) %}
+{% if not b.error and (ready or alive or again) %}
+<form action="{{ base }}/act" method="post" class="do" data-checked>
+<input type="hidden" name="task_id" value="{{ j.id }}"><input type="hidden" name="attempt" value="{{ j.attempt }}">
+{{ auth() }}
+{% if ready %}<button class="primary" name="action" value="claim">领取并派发</button>{% endif %}
+{% if alive %}<button name="action" value="sync">核对状态</button>{% endif %}
+{% if again %}<button name="action" value="retry">重试 · 再占 {{ j.cost }} 点</button>{% elif j.state in ['uncertain','sending'] and not j.remote and not j.stop and j.day==b.today and j.revision==b.revision %}<button name="action" value="retry">按原编号恢复</button>{% endif %}
+{% if (ready or alive) and not j.stop %}<button name="action" value="cancel">{{ '撤销批准' if ready else '请求取消' }}</button>{% endif %}
+<p class="ns-alert" role="alert" hidden></p>
+</form>
+{% endif %}
+</article>
+{% else %}<p class="hint">尚无派发记录。{% if not b.revision %}<a href="/wiki/research-budget">先保存今日联合计划 →</a>{% elif b.mode!='off' %}可以从下方勾选题目，允许 Agent 领取。{% endif %}</p>{% endfor %}
+</section>
+{% if b.revision and b.day==b.today %}
+{% set enabled=b.mode!='off' and not b.error %}
+<section class="ns-panel"><div class="ns-line"><h2>{{ '选择允许领取的题目' if enabled else '已入选的题目' }}</h2><small>待批准 {{ b.count }} 题</small></div>
+<form action="{{ base }}/approve" method="post" class="approve" data-checked>
+<input type="hidden" name="day" value="{{ b.day }}"><input type="hidden" name="revision" value="{{ b.revision }}">
+<input type="hidden" name="binding" value="{{ b.binding }}"><input type="hidden" name="token" value="{{ b.token }}">
+<div class="choices">
+{% for t in b.choices %}<label class="pick">
+<input type="checkbox" name="keys" value="{{ t.key }}" data-cost="{{ t.cost }}" {% if not enabled %}disabled{% endif %}>
+<span>{{ t.subject }} · {{ t.domain }}<small>{{ '事件复核' if t.lane=='event' else '主动研究' }} · 第 {{ t.order }} 项</small></span><b>{{ t.title }}</b><em>{{ t.cost }} 点</em></label>
+{% else %}<p class="hint">当前版本没有待批准的题目。</p>{% endfor %}</div>
+{% if enabled and b.choices %}<div class="ns-line"><small id="picked">勾选后可批准，实际领取时检查额度。</small>
+<div class="actions">{{ auth() }}<button type="submit" class="primary">批准领取</button></div></div>
+<p class="ns-alert" role="alert" hidden></p>{% endif %}
+</form>
+{% if b.count>20 %}<div class="ns-links">{% if b.offset %}<a href="{{ base }}?offset={{ b.offset-20 }}">上一页</a>{% endif %}{% if b.offset+20<b.count %}<a href="{{ base }}?offset={{ b.offset+20 }}">下一页</a>{% endif %}</div>{% endif %}
+</section>
+{% endif %}
+</section>
+<script>
+(()=>{
+ const form=document.querySelector('.dispatch .approve'), note=document.querySelector('#picked');
+ if(!form||!note)return;
+ function count(){
+  const checked=[...form.querySelectorAll('input[name=keys]:checked')];
+  let total=checked.reduce((s,c)=>s+Number(c.dataset.cost),0);
+  note.textContent='已选 '+checked.length+' 题 · 首次领取共需 '+total+' 点'+(total>{{ b.remaining }}?'，超出剩余额度，仅能领取一部分':'');
+  form.querySelector('button').disabled=!checked.length;
+ }
+ form.addEventListener('change',count);
+ window.addEventListener('pageshow',count);
+ count();
+})();
+</script>
+{% endblock %}

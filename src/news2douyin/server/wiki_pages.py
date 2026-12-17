@@ -275,7 +275,7 @@ def store(storage,name,body,rev):
     return page_url(name)
 
 
-def register(app,storage_root,render):
+def register(app,storage_root,render,*,dispatch_options=None):
     storage=Path(storage_root).absolute()
     root=storage/'wiki'
     from . import wiki_core as wk, wiki_review
@@ -297,6 +297,8 @@ def register(app,storage_root,render):
     wiki_reader.register(app,core,render)
     wiki_withdraw.register(app,core,render)
     wiki_mcp.register(app,core)
+    from . import wiki_dispatch_routes
+    wiki_dispatch_routes.register(app,core,render,dispatch_options)
 
     @app.get('/wiki/agent',include_in_schema=False)
     def agent():

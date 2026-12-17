@@ -1,4 +1,12 @@
-# News2Douyin 1.7.0 · 调度回放
+# News2Douyin 1.8.0 · 研究任务派发
+
+「知识库 → 任务派发」只接受今日联合计划中经人批准的题目。Agent 用独立 MCP 领取，服务端先检查版本、点数与并发，再提交 RunDesk。保存计划不会执行，真实派发默认关闭。
+
+运行 `python tools/wiki_inbox_preview.py --dispatch-demo`，打开 [本机派发演示](http://127.0.0.1:18087/wiki/dispatch)。演示只用临时数据和内置模拟队列。已安装 RunDesk 可执行文件和可选 MCP Python SDK 时，还可用随包检查工具启动独立的 RunDesk 演示实例做端到端验证。
+
+[升级与使用指南](docs/WIKI-DISPATCH-1.8.md) · [分版任务表](docs/News2Douyin-版本任务表.md) · [验证记录](docs/validation/1.8.0/README.md) · [Wiki MCP](docs/WIKI-MCP.md)
+
+## News2Douyin 1.7.0 · 调度回放
 
 打开「知识库 → 调度回放」，把同一批历史候选分别按单国纵深、跨国横向和联合调度重排，再对比固定配额与动态借用。点击日期查看哪些题目被选中或让出名额。页面可导出逐日 CSV 和包含所选日期全部候选的 JSON。
 

@@ -24,6 +24,11 @@
   <small id="wm-hint" role="status"></small>
  </div>
  <details class="ns-panel ns-pad">
+  <summary style="cursor:pointer">研究任务派发 · 独立权限</summary>
+  <p class="wm-text">派发控制端使用 <code>/mcp/wiki-dispatch</code> 和单独的 <code>NEWS2DOUYIN_WIKI_DISPATCH_TOKEN</code>。默认关闭。下方 Wiki 两种令牌都没有派发权限。不要将派发令牌装入执行研究的工作区。</p>
+  <a class="ns-btn" href="/wiki/dispatch">打开任务派发 →</a>
+ </details>
+ <details class="ns-panel ns-pad">
   <summary style="cursor:pointer">本地目录导入 · 不需要 MCP 令牌</summary>
   <p class="wm-text">安装本版后，在 Agent 机器上运行下方命令。将 runs_v7 换成实际共享数据目录。只处理在收件箱点过导入且未派给 RunDesk 的任务。</p>
   <code>news2douyin-wiki-agent watch --root runs_v7</code>

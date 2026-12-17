@@ -43,7 +43,7 @@
 </form>
 {% endmacro %}
 <section class="ns ka ledger cplan joint">
- <div class="ns-line"><div class="ns-links"><a href="/wiki/country-plan">国别规划</a><a href="/wiki/research-tasks">任务试排</a><a href="/wiki/daily">每日增量</a><a href="/wiki/research-replay">调度回放 →</a></div>
+ <div class="ns-line"><div class="ns-links"><a href="/wiki/country-plan">国别规划</a><a href="/wiki/research-tasks">任务试排</a><a href="/wiki/daily">每日增量</a><a href="/wiki/research-replay">调度回放</a><a href="/wiki/dispatch">任务派发 →</a></div>
  <div class="ns-links"><a href="/api{{ base }}?{{ query }}">导出完整试排 ↓</a></div></div>
  <div class="head"><h1>联合预算</h1><small>{{ data.day }}　·　{{ data.subjects|length }} 个研究对象，{{ data.domains|length }} 个领域共用一份预算。保存会同时记录完整候选供调度回放，不会派发任务。</small></div>
  {% if demo %}<p class="notice">演示库 · {{ demo }}　使用虚构新闻和模拟的上轮清单。退出后自动清理。</p>{% endif %}
@@ -92,7 +92,7 @@
   <summary>今日已保存 · 第 {{ data.revision }} 版　{{ d.stats.selected }} 题　{{ d.stats.used }} 点　{{ '与本次一致' if data.matches else '与本次不同，请核对后替换' }}</summary>
   <small>当时预算 {{ d.params.budget }} 点，主动保障 {{ d.params.reserve }}%，事件常规份额 {{ d.params.share }}%，上限 {{ d.params.cap }}%。</small>
   <ol>{% for t in d['items'] %}<li>{{ t.subject }} · {{ t.domain }}　{{ t.title }}　{{ t.cost }} 点　{{ t.why }}</li>{% endfor %}</ol>
-  <div class="ns-line"><a href="/api{{ base }}/saved?day={{ data.day }}">下载此版 JSON ↓</a>
+  <div class="ns-line"><a href="/api{{ base }}/saved?day={{ data.day }}">下载此版 JSON ↓</a><a href="/wiki/dispatch">选择允许领取的题目 →</a>
    <details><summary>撤下今日计划</summary><p>撤下后，今日不计入下轮等待。保留 Wiki、国别规划和以前日期的计划。</p>{{ save('clear','确认撤下今日计划') }}</details></div>
  </details>
  {% endif %}

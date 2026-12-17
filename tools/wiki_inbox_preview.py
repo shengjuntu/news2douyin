@@ -18,7 +18,7 @@ from news2douyin.server.wiki_pages import register as register_pages
 from news2douyin.server.template_filters import local_ts
 
 
-def build(root):
+def build(root,dispatch_options=None):
     @asynccontextmanager
     async def lifespan(app):
         app.state.wiki_inbox.start()
@@ -35,7 +35,7 @@ def build(root):
     def render(template, **context):
         return HTMLResponse(env.get_template(template).render(inbox_only=True, **context))
     register(app, root, render)
-    register_pages(app, root, render)
+    register_pages(app, root, render,dispatch_options=dispatch_options)
 
     @app.get('/')
     def home():
@@ -455,14 +455,14 @@ def event_demo(root):
     return app
 
 
-def budget_demo(root,case='hot'):
+def budget_demo(root,case='hot',dispatch_options=None):
     """Offline preview with a fictional, saved previous round and an optional news spike."""
     from datetime import datetime,time,timedelta
     from sqlalchemy import insert
     from news2douyin.server import wiki_daily as daily, wiki_goals as goals, wiki_framework as fw, wiki_budget as budget
     from news2douyin.server.wiki_core import encode
     from news2douyin.digest.models import DailyDigestIssue
-    app=build(root)
+    app=build(root,dispatch_options=dispatch_options)
     app.state.wiki_budget_demo={'hot':'热点日','quiet':'安静日','sparse':'长期题不足'}[case]
     core=app.state.wiki_core
     app.state.wiki_inbox.scan()
@@ -537,6 +537,64 @@ def replay_demo(root):
 
 
 
+def dispatch_demo(root,config=None):
+    """No operating data. Default to an in-process fake, never the configured server."""
+    import secrets
+    from threading import Lock
+    from news2douyin.server import wiki_budget as jb, wiki_dispatch_remote as rd
+
+    class DemoQueue:
+        def __init__(self):
+            self.receipts={}
+            self.tasks={}
+            self.lock=Lock()
+
+        def request(self,method,path,payload=None,*,key=None):
+            with self.lock:
+                if path=='/meta':
+                    return dict(apiVersions=['v1'],capabilities=['api-v1','idempotency','configuration-summary'],demo=True)
+                if path.startswith('/requests/'):
+                    if path[10:] not in self.receipts:
+                        raise rd.RemoteError('无回执',status=404,code='request_not_found')
+                    return self.receipts[path[10:]]
+                if path=='/tasks' and method=='POST':
+                    if key in self.receipts:
+                        return self.receipts[key]['response']
+                    task='demo-'+str(len(self.tasks)+1)
+                    t=dict(id=task,sessionId='session-'+task,runId='',status='queued',spec=payload)
+                    self.receipts[key]=dict(method=method,path=path,state='completed',httpStatus=202,response=dict(t))
+                    self.tasks[task]=[t,0]
+                    return t
+                item=self.tasks[path.split('/')[2]]
+                t=item[0]
+                if method=='POST':
+                    t['status']='canceled'
+                elif t['status'] in ('queued','running'):
+                    item[1]+=1
+                    if item[1]==2:
+                        t['status']='running'
+                    if item[1]>2:
+                        t['status']='failed' if t['id']=='demo-1' else 'completed'
+                return t
+
+    if config is None:
+        queue=DemoQueue()
+        config=rd.Config({rd.PREFIX+k:v for k,v in dict(MODE='sandbox',TOKEN=secrets.token_urlsafe(),
+            URL='http://127.0.0.1',RUNDESK_TOKEN=secrets.token_urlsafe(),WORKSPACE='demo',INSTANCE='default').items()})
+        options=dict(config=config,client_factory=lambda cfg:queue)
+    else:
+        if config.mode!='sandbox':
+            raise ValueError('演示仅支持隔离模式。')
+        options=dict(config=config)
+    app=budget_demo(root,dispatch_options=options)
+    app.state.wiki_dispatch_demo='client_factory' in options
+    core=app.state.wiki_core
+    r=jb.preview(core)
+    jb.commit(core,r['token'],r['revision'],**r['params'])
+    return app
+
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='在本地独立试用 Wiki 收件箱')
     parser.add_argument('--storage-root', default='runs_v7')
@@ -556,7 +614,13 @@ if __name__ == '__main__':
     parser.add_argument('--budget-demo',nargs='?',const='hot',choices=['hot','quiet','sparse'],
                         help='在临时库演示联合预算，可选热点日、安静日或长期题不足')
     parser.add_argument('--replay-demo',action='store_true',help='临时库回放七个模拟研究日，对比六组安排')
+    parser.add_argument('--dispatch-demo',action='store_true',help='临时库演示逐题派发、重试和取消，使用内置模拟队列')
     args = parser.parse_args()
+    if args.dispatch_demo:
+        with TemporaryDirectory(prefix='n2d-dispatch-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/dispatch' % args.port)
+            uvicorn.run(dispatch_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.replay_demo:
         with TemporaryDirectory(prefix='n2d-replay-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/research-replay' % args.port)
