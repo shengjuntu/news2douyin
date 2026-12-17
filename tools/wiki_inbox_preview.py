@@ -549,7 +549,7 @@ def dispatch_demo(root,config=None):
             self.tasks={}
             self.lock=Lock()
 
-        def request(self,method,path,payload=None,*,key=None):
+        def request(self,method,path,payload=None,*,key=None,params=None):
             with self.lock:
                 if path=='/meta':
                     return dict(apiVersions=['v1'],capabilities=['api-v1','idempotency','configuration-summary'],demo=True)
@@ -561,10 +561,40 @@ def dispatch_demo(root,config=None):
                     if key in self.receipts:
                         return self.receipts[key]['response']
                     task='demo-'+str(len(self.tasks)+1)
-                    t=dict(id=task,sessionId='session-'+task,runId='',status='queued',spec=payload)
+                    t=dict(id=task,sessionId='session-'+task,runId='r-'+task,status='queued',spec=payload)
                     self.receipts[key]=dict(method=method,path=path,state='completed',httpStatus=202,response=dict(t))
                     self.tasks[task]=[t,0]
                     return t
+                if path.startswith('/sessions/'):
+                    sid=path.split('/')[2]
+                    tid=sid.removeprefix('session-')
+                    task=self.tasks[tid][0]
+                    if params.get('after'):
+                        return []
+                    data=json.loads(task['spec']['input']['text'].rsplit('\n',1)[1])
+                    def finding(value,source):
+                        return dict(entity=data['subject'],qualifier='演示果品供应链',predicate='冷藏箱来源',
+                            scope='2025 年 · 产区甲',value=value,kind='fact',reason='年报的供应商附注明确列出采购来源。',
+                            quote='果品经当地分选后交付出口商，冷藏箱'+value+'。',source=source,
+                            position='2025 年度 · 第 8 页',url='https://example.org/demo/'+('a' if value=='主要由本地供应' else 'b'))
+                    findings=[finding('主要由本地供应','港区年报（模拟）')]
+                    summary='分选厂将果品交给出口商。港区年报称，冷藏箱主要由本地供应。'
+                    unresolved=''
+                    if tid=='demo-3':
+                        findings.append(finding('主要从境外采购','行业调查（模拟）'))
+                        summary='两份报告对同一产区的冷藏箱来源说法相反。'
+                        unresolved='两份报告是否把租赁箱也统计为采购？'
+                    if tid=='demo-4':
+                        summary='仅找到港口吞吐量，缺少冷藏箱供应商的记录。'
+                        findings=[]
+                        unresolved='寻找产区分选厂的采购附注或港口设备租赁记录。'
+                    text=json.dumps(dict(summary=summary,findings=findings,unresolved=unresolved),ensure_ascii=False)
+                    def event(i,name,direction,**kw):
+                        return dict(id=i,sessionId=sid,method=name,direction=direction,data=kw)
+                    return [event(1,'run/input','internal',taskId=tid,runId=task['runId']),
+                            event(2,'item/completed','in',params=dict(turnId='t',item=dict(type='agentMessage',text=text))),
+                            event(3,'turn/completed','in',params=dict(turn=dict(id='t',status='completed'))),
+                            event(4,'run/state','internal',runId=task['runId'],status='completed')]
                 item=self.tasks[path.split('/')[2]]
                 t=item[0]
                 if method=='POST':
@@ -587,12 +617,37 @@ def dispatch_demo(root,config=None):
             raise ValueError('演示仅支持隔离模式。')
         options=dict(config=config)
     app=budget_demo(root,dispatch_options=options)
+    app.state.wiki_feedback_sandbox=True
     app.state.wiki_dispatch_demo='client_factory' in options
     core=app.state.wiki_core
     r=jb.preview(core)
     jb.commit(core,r['token'],r['revision'],**r['params'])
     return app
 
+
+
+def feedback_demo(root):
+    """Three simulated reports in a temporary workspace. Billing numbers are fixtures."""
+    from news2douyin.server import wiki_feedback as feedback
+    app=dispatch_demo(root)
+    s=app.state.wiki_dispatch
+    b=s.board()
+    jobs=s.approve(b['day'],b['revision'],b['token'],b['binding'],[t['key'] for t in b['choices'][:3]])
+    for i,job in enumerate(jobs):
+        key=job['id']
+        s.act('claim',key,0)
+        s.act('sync',key,1)
+        result=s.act('sync',key,1)
+        if result['state']=='failed':
+            feedback.cost(s,key,1,'CNY','0.02','DEMO-0',origin='模拟')
+            s.act('retry',key,1)
+            s.act('sync',key,2)
+            result=s.act('sync',key,2)
+        assert result['state']=='completed'
+        if i<2:
+            feedback.receive(s,key,result['attempt'])
+            feedback.cost(s,key,result['attempt'],'CNY','0.16','DEMO-'+str(i+1),origin='模拟')
+    return app
 
 
 if __name__ == '__main__':
@@ -615,7 +670,13 @@ if __name__ == '__main__':
                         help='在临时库演示联合预算，可选热点日、安静日或长期题不足')
     parser.add_argument('--replay-demo',action='store_true',help='临时库回放七个模拟研究日，对比六组安排')
     parser.add_argument('--dispatch-demo',action='store_true',help='临时库演示逐题派发、重试和取消，使用内置模拟队列')
+    parser.add_argument('--feedback-demo',action='store_true',help='临时库试用研究回传、分歧裁决、补证与撤回')
     args = parser.parse_args()
+    if args.feedback_demo:
+        with TemporaryDirectory(prefix='n2d-feedback-demo-') as folder:
+            print('请打开 http://127.0.0.1:%d/wiki/feedback' % args.port)
+            uvicorn.run(feedback_demo(folder),host='127.0.0.1',port=args.port)
+        sys.exit(0)
     if args.dispatch_demo:
         with TemporaryDirectory(prefix='n2d-dispatch-demo-') as folder:
             print('请打开 http://127.0.0.1:%d/wiki/dispatch' % args.port)

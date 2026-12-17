@@ -1,5 +1,5 @@
 """Append-only Wiki revisions and one durable change per proposed page."""
-from sqlalchemy import Column, Integer, String, Table, Text, Index, LargeBinary
+from sqlalchemy import Column, Integer, String, Table, Text, Index, LargeBinary, BigInteger
 from sqlmodel import SQLModel
 
 revision = Table(
@@ -384,4 +384,50 @@ dispatch_log = Table(
     Column('state', String(24), nullable=False),
     Column('note', Text, nullable=False),
     Index('ix_dispatch_log','job','id'),
+)
+
+# A result belongs to a successful dispatch attempt. Financial receipts also cover
+# failed and cancelled attempts and outlive withdrawal of a conclusion.
+feedback = Table(
+    'wiki_feedback', SQLModel.metadata,
+    Column('operation',String(80),primary_key=True),
+    Column('job',String(32),nullable=False,unique=True),
+    Column('mode',String(12),nullable=False),
+    Column('item',String(64),nullable=False),
+    Column('domain',Text,nullable=False),
+    Column('created',String(40),nullable=False),
+    Column('origin',String(24),nullable=False),
+    Column('payload',Text,nullable=False),
+    Column('fingerprint',String(64),nullable=False),
+    Column('state',String(16),nullable=False),
+    Column('question_id',Integer,nullable=False),
+    Column('review_id',Integer,nullable=False),
+    Column('version',Integer,nullable=False),
+    Column('notice',Text,nullable=False),
+    Column('audit',Text,nullable=False),
+    Index('ix_feedback_domain','domain','state'),
+    Index('ix_feedback_mode','mode','created'),
+)
+
+feedback_source = Table(
+    'wiki_feedback_source', SQLModel.metadata,
+    Column('claim_id',Integer,primary_key=True),
+    Column('path',Text,nullable=False),
+    Column('version',Integer,nullable=False),
+    Column('start',Integer,nullable=False),
+)
+
+feedback_cost = Table(
+    'wiki_feedback_cost', SQLModel.metadata,
+    Column('operation',String(80),primary_key=True),
+    Column('job',String(32),nullable=False),
+    Column('mode',String(12),nullable=False),
+    Column('day',String(10),nullable=False),
+    Column('currency',String(3),nullable=False),
+    Column('micros',BigInteger,nullable=False),
+    Column('receipt',String(160),nullable=False),
+    Column('origin',String(24),nullable=False),
+    Column('created',String(40),nullable=False),
+    Index('uq_feedback_cost_receipt','mode','receipt',unique=True),
+    Index('ix_feedback_cost_day','mode','day','currency'),
 )

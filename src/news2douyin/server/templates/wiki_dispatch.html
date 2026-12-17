@@ -31,7 +31,7 @@
 </style>
 {% macro auth() %}{% if b.mode=='live' %}<input type="password" aria-label="网页审批密钥" name="operator" placeholder="网页审批密钥" required autocomplete="off">{% endif %}{% endmacro %}
 <section class="ns ka ledger cplan dispatch">
-<div class="ns-line"><div class="ns-links"><a href="/wiki/research-budget">← 联合预算</a><a href="/wiki/research-replay">调度回放</a></div>
+<div class="ns-line"><div class="ns-links"><a href="/wiki/research-budget">← 联合预算</a><a href="/wiki/research-replay">调度回放</a><a href="/wiki/feedback">研究成果 →</a></div>
 <span class="mode {{ b.mode }}">{{ {'off':'派发已关闭','sandbox':'隔离演示','live':'真实派发'}[b.mode] }}</span></div>
 <div class="head"><h1>任务派发</h1><small>{{ b.day }}　·　{% if b.revision %}联合计划第 {{ b.revision }} 版{% else %}尚无已保存计划{% endif %}　·　批准后 Agent 才能领取，领取时提交给 RunDesk。</small></div>
 {% if b.error %}<div class="rule warn" role="alert">{{ b.error }}</div>{% endif %}
@@ -59,6 +59,7 @@
 <strong>{{ j.title }}</strong>
 <small>{{ j.day }} 第 {{ j.revision }} 版 · 第 {{ j.position }} 项 · {{ j.note if j.state!='expired' else '只允许领取当前版本。' }}</small>
 <a href="{{ base }}?job={{ j.id }}#jobs">查看记录 · {{ j.id[:8] }}</a>
+{% if j.attempt and j.state in ['failed','canceled','interrupted','completed'] %}<a href="/wiki/feedback/{{ j.id }}">{{ '核对研究成果' if j.state=='completed' else '查看实际费用' }} →</a>{% endif %}
 {% if b.job_id==j.id %}
 <div class="log"><div>本地编号 {{ j.id }}</div>
 {% for log in b.logs %}<div>{{ log.created|local_ts('Asia/Shanghai',true) }}　{{ states[log.state] }}　{{ log.note }}

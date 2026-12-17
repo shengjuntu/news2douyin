@@ -1,0 +1,107 @@
+{% extends 'base.html' %}
+{% block title %}研究成果 · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_goal_style.html' %}
+<style>
+.fb{overflow-wrap:anywhere;line-height:1.6}.fb *{min-width:0}.fb h2{font-size:17px;margin:0 0 10px}.fb h3{margin:0;font-size:16px}
+.fb .ns-panel{margin:15px 0;padding:19px 22px}.fb .bar,.fb .line{display:flex;gap:12px;flex-wrap:wrap;align-items:center}.fb .bar{justify-content:space-between}
+.fb .metric{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:16px 0}.fb .metric a,.fb .hint{border:1px solid #33475b;background:#15273a;border-radius:10px;padding:12px 17px;color:#bed3e9}
+.fb .metric a:hover,.fb .metric .here{border-color:var(--green);text-decoration:none}.fb .metric strong{display:block;color:#edf6ff;font-size:25px}
+.fb .hint{font-size:14px;margin:12px 0}.fb small,.fb .minor{color:#a7bacd;font-size:13px}.fb .warn{color:var(--amber)}.fb .ok{color:var(--green)}
+.fb .row{padding:16px 0;border-top:1px solid #2c4054;display:grid;grid-template-columns:110px 1fr 140px 100px;align-items:center;gap:14px}.fb .row strong{display:block;color:#edf6ff}.fb .row .end{text-align:right}
+.fb .sub{border-top:1px solid #304255;margin-top:12px;padding-top:12px}.fb form{margin:0}.fb details summary{cursor:pointer;color:#a6d7f0}
+.fb .pick{display:block;padding:14px 16px;border:1px solid #375167;margin:12px 0;background:#101e2d;border-radius:10px}
+.fb .pick:has(input:checked){border-color:var(--green);background:#102e31}.fb .pick label{display:flex;align-items:flex-start;gap:12px}
+.fb input[type=checkbox]{flex-shrink:0;width:17px;height:17px;margin-top:4px;accent-color:var(--green)}
+.fb .pick blockquote{margin:11px 0;padding:8px 14px;background:#ffffff06;border-left:3px solid #587b9f;white-space:pre-wrap}
+.fb .pick p{margin:6px 0}.fb textarea{width:100%;margin:5px 0 12px}.fb [name=report]{font-family:monospace;min-height:230px}.fb .line input{width:auto;max-width:100%}
+.fb .check{display:flex;gap:9px;align-items:flex-start;margin:12px 0}.fb .danger{color:#ffb5a8;background:#40272b;border-color:#884c49}
+.fb .pill{display:inline-block;width:fit-content}.fb .mono{font-variant-numeric:tabular-nums}.fb pre{white-space:pre-wrap;max-width:100%;max-height:300px;overflow:auto}
+@media(max-width:820px){.fb .row{grid-template-columns:94px 1fr}.fb .metric{grid-template-columns:1fr 1fr}.fb .ns-panel{padding:14px}.fb .row .end{text-align:left}.fb .row>small{grid-column:2}.fb .row>.end{grid-column:2}.fb .row{gap:7px}.fb .line input:not([type=checkbox]){width:100%}}
+</style>
+{% macro auth() %}{% if mode=='live' %}<input type="password" aria-label="网页审批密钥" name="operator" placeholder="网页审批密钥" required autocomplete="off">{% endif %}{% endmacro %}
+{% macro badge(state) %}<span class="pill {{ 'met' if state=='posted' else 'review' if state in ['gap','missing'] else 'pending' }}">{{ labels[state] }}</span>{% endmacro %}
+<section class="ns ka ledger cplan fb">
+<div class="bar"><div class="ns-links">{% if d %}<a href="{{ base }}">← 全部成果</a>{% endif %}<a href="/wiki/dispatch{% if d %}?job={{ d.j.id }}#jobs{% endif %}">任务派发</a><a href="/wiki/research-budget">联合预算</a><a href="/wiki/claims">主张裁决</a></div>
+<small>{{ {'live':'真实派发','sandbox':'隔离演示','off':'派发已关闭'}[mode] }}</small></div>
+{% if mode=='sandbox' %}<div class="hint">{{ '临时演示库 · 资料与费用为模拟数据。可试用过账、补证与撤回。' if can_review else '隔离队列 · 研究结果不会写入正式 Wiki。' }}</div>{% endif %}
+{% if b %}
+<div class="bar head"><div><h1>研究成果</h1><small>核对引文和账单，决定哪些结论进入知识体系。</small></div>
+<form class="line" method="get"><input type="hidden" name="state" value="{{ b.state }}"><label>派发日 <input type="date" name="day" value="{{ b.day }}"></label><button>筛选</button>{% if b.day %}<a href="{{ base }}">重置</a>{% endif %}</form></div>
+{% if mode=='off' %}<div class="hint">当前未开启派发。可在项目根目录运行 <code>python tools/wiki_inbox_preview.py --feedback-demo</code> 试用临时演示库。</div>{% endif %}
+<div class="metric">{% for k in ['missing','pending','open','posted'] %}<a class="{{ 'here' if b.state==k }}" href="{{ url(base,state=k,day=b.day) }}">{{ '待补查' if k=='open' else labels[k] }}<strong>{{ b.counts.get(k,0) }}</strong></a>{% endfor %}</div>
+<div class="bar hint"><span>已登记费用　{% for cur,r in b.costs.items() %}<b class="ok">{{ cur }} {{ r.total }}</b>（{{ r.count }} 笔） {% else %}暂无账单{% endfor %}</span><small>按派发日汇总全部尝试，含失败和取消　·　{{ b.missing }} 次待对账</small></div>
+<section class="ns-panel"><div class="bar"><h2>{{ '待补查（含已过账）' if b.state=='open' else labels.get(b.state,'全部记录') }} · {{ b.total }}</h2><div class="ns-links"><a href="{{ url(base,day=b.day) }}">全部</a>{% for k in ['expense','withdrawn','closed','dismissed'] %}{% if b.counts.get(k) %}<a href="{{ url(base,state=k,day=b.day) }}">{{ labels[k] }}</a>{% endif %}{% endfor %}</div></div>
+{% for r in b['items'] %}<div class="row">{{ badge(r.state) }}<div><small>{{ r.day }}　{{ r.subject }} · {{ r.domain }}　{{ execution[r.execution] }} · 第 {{ r.attempt }} 次</small><a href="{{ r.url }}"><strong>{{ r.title }}</strong></a>{% if r.notice %}<small class="warn">需补查　{{ r.notice }}</small>{% endif %}</div>
+<small>{{ r.currency+' '+r.amount if r.currency else '待对账' }}</small><a class="end" href="{{ r.url }}">{{ {'missing':'接收结果','pending':'核对依据','expense':'核对账单'}.get(r.state,'查看记录') }} →</a></div>{% else %}<p>此范围内没有记录。已结束的派发任务会出现在这里。</p>{% endfor %}
+<div class="ns-links">{% if b.offset %}<a href="{{ url(base,state=b.state,day=b.day,offset=b.offset-b.limit if b.offset>=b.limit else 0) }}">上一页</a>{% endif %}
+{% if b.total %}<small>第 {{ b.offset//b.limit+1 }} / {{ (b.total+b.limit-1)//b.limit }} 页</small>{% endif %}{% if b.offset+b.limit<b.total %}<a href="{{ url(base,state=b.state,day=b.day,offset=b.offset+b.limit) }}">下一页</a>{% endif %}</div>
+</section>
+{% else %}
+{% set j=d.j %}{% set f=d.f %}
+<div class="head"><small>{{ j.subject }} · {{ j.domain }}　{{ j.day }} 第 {{ j.revision }} 版 · 第 {{ j.position }} 题</small><h1>{{ j.title }}</h1></div>
+<div class="bar">{{ badge(f.state if f else 'missing' if j.state=='completed' else 'expense') }}
+<small>{{ execution[j.state] }}　{{ j.attempt }} 次尝试 · 预占 {{ j.attempt*j.cost }} 点　<a href="/wiki/dispatch?job={{ j.id }}#jobs">{{ j.id[:8] }} ↗</a></small></div>
+{% if not f and j.state=='completed' %}
+<section class="ns-panel"><h2>接收研究结果</h2><p>从绑定的 RunDesk 会话读取本次运行的最终回复，先放入待裁决队列。</p>
+<form method="post" class="line"><input type="hidden" name="attempt" value="{{ j.attempt }}">{{ auth() }}<button name="action" value="collect">读取最终回复</button></form></section>
+{% elif f %}
+<section class="ns-panel"><div class="bar"><h2>研究摘要</h2><small>{{ f.origin }}　{% if d.info.event %}事件 #{{ d.info.event }}　{% endif %}{% if d.info.tokens!=none and d.info.tokens is defined %}最后一次模型调用 {{ d.info.tokens }} tokens{% endif %}</small></div>
+<p style="white-space:pre-wrap">{{ d.report.summary }}</p>
+{% if d.info.event %}<small>最终回复来自运行 {{ j.run }}，会话 {{ j.session }}</small>{% endif %}
+{% if d.report.unresolved %}<p class="warn">报告中的疑问　{{ d.report.unresolved }}</p>{% endif %}
+{% if f.notice %}<p class="warn">下轮待补查　{{ f.notice }}</p>{% endif %}
+<div class="ns-links">{% if d.q %}<a href="/wiki/atlas/question/{{ d.q.id }}">问题 #{{ d.q.id }} · 当前有效深度 L{{ d.status.confirmed }}</a><a href="/wiki/claims?q={{ d.q.id }}">查看全部主张</a>{% else %}<small>原题未登记，过账时按派发题目登记。</small>{% endif %}
+{% if f.version %}<a href="/wiki/version/{{ f.version }}">证据版本 #{{ f.version }}</a><span>过账 #{{ f.review_id }}</span>{% endif %}</div>
+{% if f.state=='posted' and (not d.status.confirmed or d.latest!=f.review_id) %}<p class="warn">{{ '已有更新的核对记录。' if d.latest!=f.review_id else '引用、裁决或问题已变化，本次结论需复核。' }}</p>{% endif %}
+</section>
+{% set pending = f.state=='pending' and can_review %}
+<form method="post" class="ns-panel" id="judge">
+<input type="hidden" name="token" value="{{ d.token }}">
+<h2>逐条核对 · {{ d['items']|length }} 条依据</h2>
+{% if pending and d['items'] %}<small>请核对链接与原文，再勾选可采用的依据。系统不核验外部网页内容。同一口径只能选择一个结论。</small>{% endif %}
+{% for x in d['items'] %}<article class="pick">
+<div class="bar"><small>第 {{ x.idx+1 }} 条　{{ x.entity }} · {{ x.qualifier }} · {{ x.scope }}</small>
+{% if not pending %}{% for a in d.audit if a.action=='post' %}<span>{{ '当时采纳' if x.idx in a.selected else '当时未采用' }}</span>{% endfor %}{% endif %}
+{% if x.issue %}<span class="warn">{{ x.issue }}</span>{% elif x.conflict %}<b class="warn">存在分歧</b>{% elif x.same %}<span class="ok">已有相同主张</span>{% else %}<span class="ok">新增主张</span>{% endif %}</div>
+<label>{% if pending %}<input type="checkbox" name="selected" value="{{ x.idx }}" {% if x.issue %}disabled{% endif %}>{% endif %}<strong>{{ x.predicate }}　{{ x.value }} · {{ '事实主张' if x.kind=='fact' else '分析推断' }}</strong></label>
+{% if x.old %}<small>当前材料　{% for kind,value in x.old %}{{ value }}{{ '、' if not loop.last }}{% endfor %}　<a href="/wiki/claims/group/{{ x.existing }}">对照原主张 ↗</a></small>{% endif %}
+<blockquote>{{ x.quote }}</blockquote>
+{% if x.version %}<a href="/wiki/version/{{ x.version }}">核对 Wiki 版本 #{{ x.version }} ↗</a>{% else %}<a href="{{ x.url }}" rel="noopener noreferrer" target="_blank">{{ x.source }} · {{ x.position }} ↗</a>{% endif %}<p class="minor">理由　{{ x.reason }}</p></article>
+{% else %}<p class="warn">没有可用引文。可退回补证，或在下方修订报告。当前深度保持不变。</p>{% endfor %}
+{% if pending %}
+{% if d.error %}<p class="warn">{{ d.error }}</p>{% endif %}
+{% if d.q and d.data.slot and not d.q.code %}<p class="warn">此题尚未关联模板。过账将同时关联本国的同名基础题。</p>{% endif %}
+{% if d.latest %}<p>当前核对结论　{{ d.status.conclusion }}</p>{% endif %}
+<label>裁决理由或本次完整结论<textarea name="note" maxlength="1500" required placeholder="哪些材料可信？本次可以确认到哪一步？"></textarea></label>
+<label>下一轮待补查的问题 <small>留空表示不追加任务。选择补证时必填。</small><textarea name="notice" maxlength="1000">{{ d.report.unresolved }}</textarea></label>
+{% if d['items'] and not d.error %}
+{% if d.conflict or d.changed or d.latest %}<label class="check warn"><input type="checkbox" name="ack" value="true">已核对分歧、问题版本和旧依据，确认用本次所选材料形成新的完整核对记录。</label>{% endif %}
+<div class="line"><label>确认深度 <select name="level">{% for i in range(1,d.cap+1) %}<option value="{{ i }}">L{{ i }} · {{ levels[i] }}</option>{% endfor %}</select></label>{{ auth() }}<button name="action" value="post">采纳并过账</button></div>
+{% else %}{{ auth() }}{% endif %}
+<div class="line sub"><button name="action" value="gap">留到下一轮补证</button><button name="action" value="dismiss">不采纳</button></div>
+{% endif %}</form>
+{% if can_review and (f.notice or f.state=='posted') %}
+<form class="ns-panel" method="post"><input type="hidden" name="token" value="{{ d.token }}">
+{% if f.state=='posted' %}<p>撤回会移出本次证据页，保留历史、账单及原问题。引用该页的结论将重新核对。</p>{% endif %}
+<label>处理理由<textarea name="note" maxlength="1500" required></textarea></label><div class="line">{{ auth() }}
+{% if f.notice %}<button name="action" value="close">结束补查</button>{% endif %}{% if f.state=='posted' %}<button class="danger" name="action" value="withdraw">撤回本次过账</button>{% endif %}</div></form>{% endif %}
+{% if d.audit %}<details class="ns-panel" open><summary>裁决记录</summary>{% for a in d.audit %}<div class="sub"><small>{{ a.created|local_ts('Asia/Shanghai') }}</small>
+<b>{{ {'post':'采纳并过账','gap':'待补证','dismiss':'未采纳','close':'结束补查','withdraw':'已撤回','amend':'修订报告'}[a.action] }}</b>　{{ a.note }}
+{% if a.action=='post' %}<small>　L{{ a.level }} · 采纳第 {% for i in a.selected %}{{ i+1 }}{{ '、' if not loop.last }}{% endfor %} 条</small>{% endif %}
+{% if a.notice %}<p>待补查　{{ a.notice }}</p>{% endif %}{% if a.before %}<details><summary>修订前的报告</summary><pre>{{ a.before.report|tojson(indent=2) }}</pre></details>{% endif %}</div>{% endfor %}</details>{% endif %}
+{% endif %}
+{% if j.state=='completed' and (not f or f.state=='pending') %}
+<details class="ns-panel"><summary>{{ '修订待审报告' if f else '手动回传 JSON' }}</summary><form method="post"><input type="hidden" name="attempt" value="{{ j.attempt }}">
+{% if f %}<input type="hidden" name="token" value="{{ f.fingerprint }}"><label>修订理由<input name="note" required maxlength="1500"></label>{% endif %}
+<textarea name="report" required maxlength="200000" aria-label="报告 JSON" placeholder='{"summary":"尚缺原文","findings":[],"unresolved":"核对公告原文"}'>{{ d.raw if f else '' }}</textarea><div class="line">{{ auth() }}<button name="action" value="{{ 'amend' if f else 'submit' }}">保存到待裁决</button></div></form></details>
+{% endif %}
+<section class="ns-panel"><h2>实际费用</h2><small>每次尝试只登记一次最终账单。点数不换算成金额，撤回结论不会删除费用。</small>
+{% for r in d.bills %}<div class="sub">第 {{ r.attempt }} 次 · {{ execution[r.state] }}　
+{% if r.currency %}<b class="ok">{{ r.currency }} {{ r.amount }}</b>　<small>{{ r.receipt }} · {{ r.origin }}</small>
+{% else %}<small>待对账</small><form method="post" class="line"><input type="hidden" name="attempt" value="{{ r.attempt }}">
+<input name="currency" placeholder="币种，如 CNY" aria-label="币种" required pattern="[A-Z]{3}" maxlength="3" size="12"><input name="amount" required placeholder="最终金额" aria-label="最终金额" size="12" inputmode="decimal"><input name="receipt" placeholder="唯一账单明细编号" required maxlength="160" aria-label="账单明细编号">{{ auth() }}<button name="action" value="cost">登记账单</button></form>{% endif %}</div>{% endfor %}</section>
+{% endif %}
+</section>
+{% endblock %}

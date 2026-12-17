@@ -125,6 +125,29 @@ async def verify(base,config,api):
                 print('5 tools · 2 approved · duplicate suppressed · concurrent claim blocked · 1 canceled · 1 completed')
 
 
+        async with streamable_http_client(base+'/mcp/wiki-feedback',http_client=http) as (read,write,*_):
+            async with ClientSession(read,write) as session:
+                await session.initialize()
+                assert len((await session.list_tools()).tools)==4
+
+                async def feedback(name,**args):
+                    reply=await session.call_tool('wiki_feedback_'+name,args)
+                    data=reply.model_dump(by_alias=True)
+                    assert not data['isError'],reply.content
+                    return data['structuredContent']
+
+                assert (await feedback('list',state='missing'))['total']==1
+                row=await feedback('collect',task_id=second,attempt=1)
+                assert row['state']=='pending' and not row['review_id']
+                assert row==await feedback('collect',task_id=second,attempt=1)
+                bill=dict(task_id=second,attempt=1,currency='CNY',amount='0.012345',receipt='SIMULATED-1')
+                assert not (await feedback('cost',**bill))['duplicate']
+                assert (await feedback('cost',**bill))['duplicate']
+                assert (await feedback('list'))['costs']['CNY']==dict(total='0.012345',count=1)
+                print('4 feedback tools · final run reply received once · one simulated charge · awaiting human review')
+
+
+
 def check(binary):
     with TemporaryDirectory(prefix='n2d-dispatch-') as folder,sandbox(binary,folder) as (api,config):
         app=dispatch_demo(Path(folder)/'n2d',config)

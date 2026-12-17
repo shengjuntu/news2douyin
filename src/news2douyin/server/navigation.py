@@ -30,6 +30,7 @@ SECTIONS = {
         ('联合预算', '/wiki/research-budget', 'wiki_budget'),
         ('调度回放', '/wiki/research-replay', 'wiki_replay'),
         ('任务派发', '/wiki/dispatch', 'wiki_dispatch'),
+        ('研究成果', '/wiki/feedback', 'wiki_feedback'),
         ('每日增量', '/wiki/daily', 'wiki_daily'),
         ('研究调度', '/wiki/schedule', 'wiki_schedule'),
         ('Wiki 收件箱', '/wiki/inbox', 'wiki_inbox'),

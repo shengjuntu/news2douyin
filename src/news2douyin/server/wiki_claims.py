@@ -10,7 +10,7 @@ from unicodedata import normalize
 from sqlalchemy import insert, select, func
 from sqlalchemy.exc import IntegrityError
 
-from ..storage.wiki_schema import claim as C, claim_decision as D, question as Q
+from ..storage.wiki_schema import claim as C, claim_decision as D, question as Q, feedback_source as U
 from .wiki_core import clean, encode, now, R, tip
 from .wiki_pages import LOCK, load
 
@@ -149,6 +149,10 @@ def describe(items,decision,snap):
         doc=snap.docs.get(item['path'])
         item['current']=doc.version if doc else None
         item['live']=identity_ok and item['version']==item['current']
+        if item.get('upstream'):
+            orig=snap.docs.get(item['upstream_path'])
+            item['upstream_current']=orig.version if orig else None
+            item['live']=item['live'] and item['upstream_current']==item['upstream']
         item['chosen']=item['id'] in chosen
         if 'quote' in item:
             item['href']=(f"/wiki/version/{item['version']}?start={item['start']}"
@@ -177,7 +181,8 @@ def describe(items,decision,snap):
     else:
         state='conflict' if len(active)>1 else 'pending'
     did=decision.id if decision else 0
-    token=digest([row['group_key'],row['qversion'],did,[(i['id'],i['current']) for i in items]])
+    token=digest([row['group_key'],row['qversion'],did,[(i['id'],i['current'],i['upstream_current'])
+                  if i.get('upstream') else (i['id'],i['current']) for i in items]])
     return dict(key=row['group_key'],question_id=row['question_id'],title=row['question_title'],
                 subject=row['subject'],domain=row['domain'],identity_ok=identity_ok,entity=row['entity'],
                 qualifier=row['qualifier'],predicate=row['predicate'],scope=row['scope'],state=state,
@@ -196,7 +201,9 @@ def groups(conn,snap,*,question=0,keys=None,detail=False,job='',domain=''):
     fields=list(C.c) if detail else [c for c in C.c if c.name not in
                                      {'quote','reason','fingerprint','created','start','line','actor'}]
     stmt=select(*fields,Q.c.subject,Q.c.domain,Q.c.identity.label('current_identity'),
-                Q.c.version.label('qversion')).join(Q,C.c.question_id==Q.c.id)
+                Q.c.version.label('qversion'),U.c.version.label('upstream'),
+                U.c.path.label('upstream_path'),U.c.start.label('upstream_start')).join(
+                    Q,C.c.question_id==Q.c.id).outerjoin(U,U.c.claim_id==C.c.id)
     if domain:
         stmt=stmt.where(Q.c.domain==domain)
     if question:
@@ -239,6 +246,8 @@ def decide(core,key,token,selected,note,*,dismiss=False):
             live={r['id']:r for opt in g['options'] for r in opt['evidence'] if r['live']}
             if not set(ids)<=live.keys() or len({live[i]['option'] for i in ids})>1:
                 raise ValueError('不可同时采纳不同结论，也不可选择失效或其他组的引文。')
+            for n in {live[i]['upstream'] for i in ids if live[i]['upstream']}:
+                verify(core,conn,n)
             for n in {live[i]['version'] for i in ids}:
                 verify(core,conn,n)
             return conn.execute(insert(D).values(group_key=key,option=live[ids[0]]['option'] if ids else '',
@@ -273,6 +282,8 @@ def post(core,question,version,decisions,level,note):
             for g in chosen:
                 for item in g['accepted']['evidence']:
                     if item['chosen']:
+                        if item.get('upstream'):
+                            verify(core,conn,item['upstream'])
                         links[item['version']].append(dict(group=g['key'],decision=g['decision_id'],
                                                            claim=item['id']))
             return fw.write_review(core,conn,q,level,note,list(links),links)

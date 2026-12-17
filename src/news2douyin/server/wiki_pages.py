@@ -299,6 +299,8 @@ def register(app,storage_root,render,*,dispatch_options=None):
     wiki_mcp.register(app,core)
     from . import wiki_dispatch_routes
     wiki_dispatch_routes.register(app,core,render,dispatch_options)
+    from . import wiki_feedback_routes
+    wiki_feedback_routes.register(app,app.state.wiki_dispatch,render)
 
     @app.get('/wiki/agent',include_in_schema=False)
     def agent():

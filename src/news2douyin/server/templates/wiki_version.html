@@ -7,7 +7,7 @@
  <div class="ns-line">{% if page %}<a href="{{ page.href }}">← 当前页面</a>{% else %}<a href="/wiki">← 知识库</a>{% endif %}
  <small>{{ item.created|local_ts('Asia/Shanghai',true) }}　·　{{ item.actor }}</small></div>
  <div class="ns-line wk-title"><h1>{{ item.path }}</h1><span class="ns-tag">{{ '当前' if is_latest else '历史' }}版本 · {{ item.id }}</span></div>
- {% if item.note %}<p>{{ item.note }}</p>{% endif %}
+ {% if item.actor=='研究过账' and item.note.startswith('wiki-') %}<a href="/wiki/feedback/{{ item.note[5:37] }}">查看研究任务、账单与裁决记录 →</a>{% elif item.note %}<p>{{ item.note }}</p>{% endif %}
  <div class="ns-split">
   <div>
    {% if quote %}

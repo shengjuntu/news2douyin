@@ -1,4 +1,12 @@
-# News2Douyin 1.8.0 · 研究任务派发
+# News2Douyin 1.9.0 · 研究成果
+
+打开「知识库 → 研究成果」查看运行回执，核对出处与分歧。人工过账会同步写入版本化证据、主张裁决和深度核对。可在保留有效结论的同时标记待补查事项。账单按尝试号单独登记，撤回材料不冲销费用。
+
+运行 `python tools/wiki_inbox_preview.py --feedback-demo`，打开 [本机成果演示](http://127.0.0.1:18087/wiki/feedback)。示例使用隔离目录、虚构报告和模拟账单。真实派发默认关闭。
+
+[升级与使用指南](docs/WIKI-FEEDBACK-1.9.md) · [分版任务表](docs/News2Douyin-版本任务表.md) · [验证记录](docs/validation/1.9.0/README.md)
+
+## News2Douyin 1.8.0 · 研究任务派发
 
 「知识库 → 任务派发」只接受今日联合计划中经人批准的题目。Agent 用独立 MCP 领取，服务端先检查版本、点数与并发，再提交 RunDesk。保存计划不会执行，真实派发默认关闭。
 

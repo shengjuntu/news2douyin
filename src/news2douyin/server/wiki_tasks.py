@@ -6,7 +6,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from ..storage.db import is_lock_error
-from ..storage.wiki_schema import research_draft as D
+from ..storage.wiki_schema import research_draft as D, feedback as F
 from . import wiki_claims as claims, wiki_framework as fw, wiki_goals as goals, wiki_planning as pl
 from .wiki_events import Signals
 from .wiki_core import encode, now
@@ -18,6 +18,11 @@ CHANGED='规划、候选或已保存的清单已变化。请刷新试排后再�
 ROOT='/wiki/research-tasks'
 
 
+def _task_key(subject,domain,code,qid,slot_order):
+    identity=code if code and code in slot_order else ('q-'+str(qid) if qid else 'open')
+    return claims.digest([norm(subject),domain,identity])
+
+
 def _candidate(cell,check,q,disputes,snap,cache,slot_order,extra=False):
     subject,domain=cell['subject'],cell['domain']
     qid=check['id']
@@ -26,8 +31,7 @@ def _candidate(cell,check,q,disputes,snap,cache,slot_order,extra=False):
     # Unregistered built-ins and their registered counterparts share a key.
     # A custom domain has a single coverage requirement. Additional disagreements
     # are attached to the specific local question.
-    identity=code if code and code in slot_order else ('q-'+str(qid) if qid else 'open')
-    key=claims.digest([norm(subject),domain,identity])
+    key=_task_key(subject,domain,code,qid,slot_order)
     triggers=[]
     reasons=[]
     if disputes:
@@ -112,13 +116,37 @@ def candidates(core,conn,domain,cells,today,snap,signals):
                 href='/wiki/claims/group/'+group['key']))
     tasks=[]
     baseline=[]
+    # Only human-confirmed, still-open questions. Never scan report bodies.
+    follow=defaultdict(list)
+    for row in conn.execute(select(F.c.job,F.c.item,F.c.question_id,F.c.notice).where(
+            F.c.domain==domain,F.c.notice!='',F.c.state.in_(('posted','gap')))
+            .order_by(F.c.created.desc(),F.c.job)).mappings():
+        follow[row.item].append(row)
+        if row.question_id:
+            follow[row.question_id].append(row)
+
     def add(cell,item,q,extra=False):
         qid=item['id']
         event=events.get(cell,item,q) if events else None
-        needed=bool(disputes.get(qid)) or (not extra and not item['met'])
+        key=_task_key(cell['subject'],domain,item['code'],qid,slots)
+        reminders=follow.get(key,[])
+        # A previously empty open-domain task may now have a registered question.
+        if not slots and not extra and qid:
+            generic=_task_key(cell['subject'],domain,'',0,slots)
+            reminders=reminders+[r for r in follow.get(generic,[]) if not r.question_id or r.question_id==qid]
+        elif not slots and extra:
+            reminders=reminders+[r for r in follow.get(qid,[]) if r.item!=key]
+        needed=bool(reminders) or bool(disputes.get(qid)) or (not extra and not item['met'])
         if not needed and not event:
             return
         t=_candidate(cell,item,q,disputes.get(qid,[]),snap,cache,slots,extra=extra)
+        if reminders:
+            if 'review' not in t['triggers']:
+                t['triggers'].append('review')
+            t['reasons'].append(f"待补证 {len(reminders)} 项 · "+reminders[0].notice)
+            t['wake']=claims.digest([t['wake'],[r.job for r in reminders]])
+            if not t['blocked'] and not disputes.get(qid):
+                t.update(action='查看未决问题',href='/wiki/feedback/'+reminders[0].job)
         if needed:
             baseline.append(t)
         if event:
@@ -150,7 +178,7 @@ def candidates(core,conn,domain,cells,today,snap,signals):
                 continue
             # Explicitly registered local questions can receive a cue. Built-in
             # questions above this country's planning depth stay out of scope.
-            if q['id'] not in disputes and (q['code'] in slots or not events or q['id'] not in events.by_id):
+            if q['id'] not in follow and q['id'] not in disputes and (q['code'] in slots or not events or q['id'] not in events.by_id):
                 continue
             level,due,reason=goals._evidence(q,cell['days'],today)
             item=dict(id=q['id'],title=q['title'],code=q['code'] or '',target=q['target'],

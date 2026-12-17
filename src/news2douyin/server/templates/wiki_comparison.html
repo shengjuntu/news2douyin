@@ -22,6 +22,7 @@
     {% for e in opt.evidence %}<div class="evidence {{ 'archived' if not e.live }}" id="e{{ e.id }}">
      <label>{% if e.live %}<input type="checkbox" name="selected" value="{{ e.id }}" data-option="{{ e.option }}">{% endif %}引文 #{{ e.id }}　·　{{ e.actor }}{{ '　·　已选依据' if e.chosen and g.accepted }}{{ '　·　已失效' if not e.live }}</label>
      <blockquote>{{ e.quote }}</blockquote>
+     {% if e.upstream %}<a href="/wiki/version/{{ e.upstream }}?start={{ e.upstream_start }}&amp;end={{ e.upstream_start + e.quote|length }}#quote">核对原始版本 v{{ e.upstream }}</a>{% if e.upstream_current!=e.upstream %} · 原始依据已变化{% endif %}{% endif %}
      <a href="{{ e.href }}" target="_blank" rel="noopener">{{ e.path }}　#{{ e.version }} · 第 {{ e.line }} 行 ↗</a>
      <small class="meta">{% if e.job %}<a href="/wiki/review?job={{ e.job }}">批次 {{ e.job[:10] }} ↗</a>{% else %}无导入批次{% endif %}　{{ e.created|local_ts('Asia/Shanghai',true) }}</small>
      <small>{{ e.reason }}</small>
