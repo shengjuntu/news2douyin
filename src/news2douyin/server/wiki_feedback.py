@@ -26,7 +26,8 @@ def scope(service,conn,key):
 
 def spec(j):
     # Both 1.8 and 1.9 end the exact persisted request with one JSON line.
-    data=json.loads(json.loads(j['payload'])['input']['text'].rsplit('\n',1)[1])
+    payload=json.loads(j['payload'])
+    data=payload['spec'] if j['operation'].startswith('kp-') else json.loads(payload['input']['text'].rsplit('\n',1)[1])
     if any(data[k]!=j[k] for k in ('subject','domain','title')):
         raise ValueError('派发请求与研究题不一致。')
     return data
@@ -41,12 +42,14 @@ def brief(f):
                 review_id=f['review_id'],version=f['version'],notice=f['notice'],url=ROOT+'/'+f['job'])
 
 
-def receive(service,key,attempt,report=None,*,origin='MCP'):
+def receive(service,key,attempt,report=None,*,origin='MCP',probe_id=None):
     """A network failure is retryable without keeping a write transaction open."""
     def check(conn):
         j=scope(service,conn,key)
         if j['state']!='completed' or attempt!=j['attempt']:
             raise ValueError('只接收当前已完成尝试的研究报告。')
+        if j['operation'].startswith('kp-') and (not probe_id or j['remote']!=probe_id or origin!='KnowledgeProbe'):
+            raise ValueError('请从原 KnowledgeProbe 任务核对引文并送审。')
         return j,current(conn,j)
 
     info={}

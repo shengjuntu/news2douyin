@@ -1,7 +1,7 @@
 {% extends 'base.html' %}
 {% block title %}国家关系 · 世界态势{% endblock %}
 {% block content %}
-{% with radar_tab='world' %}{% include 'radar_view_tabs.html' %}{% endwith %}
+{% with radar_tab='relations' %}{% include 'radar_view_tabs.html' %}{% endwith %}
 <header class="row"><h1>国家关系</h1><a href="/radar/world">世界态势</a></header>
 {% macro direction(a) %}{{ names.get(a.actor,a.actor) }} → {{ names.get(a.target,'适用对象未单列') }}{% endmacro %}
 {% if not matter %}

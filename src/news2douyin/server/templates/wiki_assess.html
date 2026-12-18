@@ -7,7 +7,7 @@
 <section class="ns ka">
  <div class="ns-line"><a href="{{ url('/wiki/atlas/cell',subject=q.subject,domain=q.domain) }}#q{{ q.id }}">← {{ q.subject }} · {{ q.domain }}</a>
  <div class="ns-links"><a href="/wiki/branches?q={{ q.id }}">研究分支</a><a href="/wiki/claims?q={{ q.id }}">主张归并与过账</a><a href="{{ url('/wiki/reader',question=q.id) }}">阅读器</a><a href="/wiki/schedule?locate={{ q.id }}#q{{ q.id }}">查看试排</a></div></div>
- <h1>{{ q.title }}</h1>
+ <div class="ns-line"><h1>{{ q.title }}</h1><a class="ns-btn" href="/wiki/probe/question/{{ q.id }}">补充研究</a></div>
  {% if origin %}<small>建题时的父问题　<a href="/wiki/branches?q={{ origin.parent_id }}">{{ origin.parent_title }}</a>　·　<a href="/wiki/branches/{{ origin.id }}">查看建题依据</a></small>{% endif %}
  <p><span class="pill {{ info.coverage }}">{{ status_labels[info.coverage] }}</span>　登记 L{{ q.level }}　·　确认 L{{ info.confirmed }}　·　目标 L{{ q.target }} {{ levels[q.target] }}</p>
  {% if saved %}<p role="status" class="notice">已保存核对记录。研究任务仍由你在调度页决定是否完成。 <a href="/wiki/atlas">回到覆盖矩阵 →</a></p>{% endif %}

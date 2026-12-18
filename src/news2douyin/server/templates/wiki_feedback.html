@@ -43,12 +43,14 @@
 <div class="head"><small>{{ j.subject }} · {{ j.domain }}　{{ j.day }} 第 {{ j.revision }} 版 · 第 {{ j.position }} 题</small><h1>{{ j.title }}</h1></div>
 <div class="bar">{{ badge(f.state if f else 'missing' if j.state=='completed' else 'expense') }}
 <small>{{ execution[j.state] }}　{{ j.attempt }} 次尝试 · 预占 {{ j.attempt*j.cost }} 点　<a href="/wiki/dispatch?job={{ j.id }}#jobs">{{ j.id[:8] }} ↗</a></small></div>
-{% if not f and j.state=='completed' %}
+{% if not f and j.operation.startswith('kp-') %}<a href="/wiki/probe/run/{{ j.id }}">回到 KnowledgeProbe 原任务核对与送审 →</a>
+{% elif not f and j.state=='completed' %}
 <section class="ns-panel"><h2>接收研究结果</h2><p>从绑定的 RunDesk 会话读取本次运行的最终回复，先放入待裁决队列。</p>
 <form method="post" class="line"><input type="hidden" name="attempt" value="{{ j.attempt }}">{{ auth() }}<button name="action" value="collect">读取最终回复</button></form></section>
 {% elif f %}
 <section class="ns-panel"><div class="bar"><h2>研究摘要</h2><small>{{ f.origin }}　{% if d.info.event %}事件 #{{ d.info.event }}　{% endif %}{% if d.info.tokens!=none and d.info.tokens is defined %}最后一次模型调用 {{ d.info.tokens }} tokens{% endif %}</small></div>
 <p style="white-space:pre-wrap">{{ d.report.summary }}</p>
+{% if d.status and d.status.conclusion %}<h2>原问题的上次结论 · 当前有效深度 L{{ d.status.confirmed }}</h2><blockquote>{{ d.status.conclusion }}</blockquote>{% endif %}
 {% if d.info.event %}<small>最终回复来自运行 {{ j.run }}，会话 {{ j.session }}</small>{% endif %}
 {% if d.report.unresolved %}<p class="warn">报告中的疑问　{{ d.report.unresolved }}</p>{% endif %}
 {% if f.notice %}<p class="warn">下轮待补查　{{ f.notice }}</p>{% endif %}
@@ -56,6 +58,13 @@
 {% if f.version %}<a href="/wiki/version/{{ f.version }}">证据版本 #{{ f.version }}</a><span>过账 #{{ f.review_id }}</span>{% endif %}</div>
 {% if f.state=='posted' and (not d.status.confirmed or d.latest!=f.review_id) %}<p class="warn">{{ '已有更新的核对记录。' if d.latest!=f.review_id else '引用、裁决或问题已变化，本次结论需复核。' }}</p>{% endif %}
 </section>
+{% if studio_enabled and can_review and f.state=='posted' and d.status.confirmed and d.latest==f.review_id %}
+<form class="ns-panel" method="post" action="{{ base }}/{{ j.id }}/draft">
+<input type="hidden" name="token" value="{{ d.token }}">
+<h2>带着出处开始写稿</h2>
+<p>只带入本次采纳的内容。原文逐段保留，待核实项单列。再次点击会打开已有稿件。</p>
+<div class="line">{{ auth() }}<button>形成或打开初稿</button></div></form>
+{% endif %}
 {% set pending = f.state=='pending' and can_review %}
 <form method="post" class="ns-panel" id="judge">
 <input type="hidden" name="token" value="{{ d.token }}">
@@ -92,7 +101,7 @@
 {% if a.action=='post' %}<small>　L{{ a.level }} · 采纳第 {% for i in a.selected %}{{ i+1 }}{{ '、' if not loop.last }}{% endfor %} 条</small>{% endif %}
 {% if a.notice %}<p>待补查　{{ a.notice }}</p>{% endif %}{% if a.before %}<details><summary>修订前的报告</summary><pre>{{ a.before.report|tojson(indent=2) }}</pre></details>{% endif %}</div>{% endfor %}</details>{% endif %}
 {% endif %}
-{% if j.state=='completed' and (not f or f.state=='pending') %}
+{% if j.state=='completed' and ((not f and not j.operation.startswith('kp-')) or (f and f.state=='pending')) %}
 <details class="ns-panel"><summary>{{ '修订待审报告' if f else '手动回传 JSON' }}</summary><form method="post"><input type="hidden" name="attempt" value="{{ j.attempt }}">
 {% if f %}<input type="hidden" name="token" value="{{ f.fingerprint }}"><label>修订理由<input name="note" required maxlength="1500"></label>{% endif %}
 <textarea name="report" required maxlength="200000" aria-label="报告 JSON" placeholder='{"summary":"尚缺原文","findings":[],"unresolved":"核对公告原文"}'>{{ d.raw if f else '' }}</textarea><div class="line">{{ auth() }}<button name="action" value="{{ 'amend' if f else 'submit' }}">保存到待裁决</button></div></form></details>

@@ -64,11 +64,12 @@
 <div class="log"><div>本地编号 {{ j.id }}</div>
 {% for log in b.logs %}<div>{{ log.created|local_ts('Asia/Shanghai',true) }}　{{ states[log.state] }}　{{ log.note }}
 {% if log.operation %}<small>第 {{ log.attempt }} 次 · {{ log.operation }}</small>{% endif %}
-{% if log.remote %}<small>RunDesk 任务 {{ log.remote }}　会话 {{ log.session }}{% if log.run %}　运行 {{ log.run }}{% endif %}</small>{% endif %}</div>{% endfor %}</div>
+{% if log.remote %}<small>{{ 'KnowledgeProbe' if j.operation.startswith('kp-') else 'RunDesk' }} 任务 {{ log.remote }}　会话 {{ log.session }}{% if log.run %}　运行 {{ log.run }}{% endif %}</small>{% endif %}</div>{% endfor %}</div>
 {% endif %}</div>
 {% set ready=j.state=='ready' and b.day==b.today %}{% set alive=j.state in active_states %}
 {% set again=(j.state in can_retry and j.attempt<b.max_attempts and j.day==b.today and j.revision==b.revision and not j.stop) %}
-{% if not b.error and (ready or alive or again) %}
+{% if j.operation.startswith('kp-') %}<a class="ns-btn" href="/wiki/probe/run/{{ j.id }}">KnowledgeProbe 进度 →</a>
+{% elif not b.error and (ready or alive or again) %}
 <form action="{{ base }}/act" method="post" class="do" data-checked>
 <input type="hidden" name="task_id" value="{{ j.id }}"><input type="hidden" name="attempt" value="{{ j.attempt }}">
 {{ auth() }}

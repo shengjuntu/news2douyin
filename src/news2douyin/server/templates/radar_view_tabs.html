@@ -1,20 +1,38 @@
-<nav class="radar-view-tabs" aria-label="雷达视图">
-  {% set daily_url = '/radar?day=' ~ issue.day if radar_tab == 'video' and issue is defined else '/radar' %}
-  {% set primary = [('world','/radar/world','世界态势'),('daily',daily_url,'每日精选'),('finance','/radar/finance','每日财经'),('gdelt','/radar?source=gdelt','全球事件线索'),('local','/radar?source=local','已整理事件'),('attention','/radar?source=attention','中文平台关注')] %}
-  {% if radar_tab in ['hotspots','georisk'] %}
-    {% set primary = primary + [('hotspots','/radar/hotspots','热点'),('georisk','/radar/georisk','地缘风险')] %}
-  {% endif %}
-  {% for key, url, label in primary %}
-  <a href="{{ url }}"{% if radar_tab == key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
+{% set daily_url = '/radar?day=' ~ issue.day if radar_tab == 'video' and issue is defined else '/radar' %}
+{% set primary = [('world','/radar/world','世界态势'),('daily',daily_url,'每日精选'),('finance','/radar/finance','每日财经'),('attention','/radar?source=attention','中文关注')] %}
+{% set archives = [('gdelt','/radar?source=gdelt','全球事件线索'),('local','/radar?source=local','已整理事件'),('candidates','/candidates','采集候选'),('articles','/articles','原始新闻')] %}
+{% set analysis = [('relations','/radar/world/country-relations','国家关系'),('map','/radar/world/semantic','语义地图'),('causal','/radar/causes','查找前因'),('trade','/radar/trade-policy','贸易政策'),('hotspots','/radar/hotspots','热点历史入口'),('georisk','/radar/georisk','地缘报道日线'),('graphs','/graphs','全球活动图'),('brief','/radar/world/brief','世界态势简报')] %}
+<nav class="radar-view-tabs" aria-label="雷达视图" data-channel="{{ radar_tab }}">
+  {% for key,url,label in primary %}
+  <a href="{{ url }}"{% if radar_tab == key or (key=='daily' and radar_tab=='video') %} class="on" aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
-  <details class="desk-menu"{% if radar_tab == 'candidates' %} open{% endif %}>
-    <summary>来源与回查</summary>
-    <div>
-      <a href="/candidates"{% if radar_tab == 'candidates' %} class="on" aria-current="page"{% endif %}>采集候选</a>
-      {% if radar_tab not in ['hotspots','georisk'] %}
-      <a href="/radar/hotspots">热点历史入口</a>
-      <a href="/radar/georisk">地缘报道日线</a>
-      {% endif %}
-    </div>
+  {% for title,items in [('事件库',archives),('分析工具',analysis)] %}
+  <details class="desk-menu">
+    <summary{% if radar_tab in items|map(attribute=0)|list %} class="on"{% endif %}>{{ title }}</summary>
+    <div>{% for key,url,label in items %}<a href="{{ url }}"{% if radar_tab==key %} class="on" aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</div>
   </details>
+  {% endfor %}
 </nav>
+<script>
+(()=>{
+ const bar=document.currentScript.previousElementSibling, lists=[...bar.querySelectorAll('details')];
+ for(const menu of lists){
+   menu.addEventListener('toggle',()=>{if(menu.open)for(const other of lists)if(other!==menu)other.open=false});
+   menu.addEventListener('keydown',e=>{if(e.key==='Escape'&&menu.open){menu.open=false;menu.querySelector('summary').focus()}});
+   menu.addEventListener('focusout',e=>{if(e.relatedTarget&&!menu.contains(e.relatedTarget))menu.open=false});
+ }
+ document.addEventListener('click',e=>lists.forEach(m=>{if(!m.contains(e.target))m.open=false}));
+ try {
+   const link=bar.querySelector('a[href="/radar"]'), key='n2d.daily.return';
+   if(bar.dataset.channel==='daily'){
+     const day={{ issue.day|tojson if radar_tab=='daily' and issue is defined else 'null' }};
+     const url=new URL(location.href);
+     if(day)url.searchParams.set('day',day);
+     sessionStorage.setItem(key,url.search);
+   }else if(link&&!['world','finance','attention'].includes(bar.dataset.channel)){
+     const query=sessionStorage.getItem(key);
+     if(query?.startsWith('?')) link.href='/radar'+query;
+   }
+ } catch {}
+})();
+</script>

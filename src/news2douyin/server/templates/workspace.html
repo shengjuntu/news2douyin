@@ -13,14 +13,36 @@
 <section class="ns">
  <div class="ns-line ns-bar"><h1>{{ desk.title }}</h1><a class="ns-btn primary" href="{{ desk.action[1] }}">{{ desk.action[0] }}</a></div>
  {% if active=='data' %}<form class="ns-search" action="/articles"><input name="q" aria-label="搜索新闻库" placeholder="输入标题或正文关键词"><button>搜索新闻库</button></form>{% endif %}
+ {% if active=='studio' %}
+ <style>
+ .ns .writing-queue{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+ .ns .writing-queue .ns-panel{height:auto}
+ .ns .writing-queue .ns-item{flex-wrap:wrap;align-items:flex-start;gap:6px}
+ .ns .writing-queue .ns-item div{overflow-wrap:anywhere;max-width:100%}
+ .ns .writing-queue .ns-item time{font-size:12px}
+ .ns .writing-queue .ns-empty{text-align:left;padding:18px;line-height:1.7}
+ @media(max-width:980px){.ns .writing-queue{grid-template-columns:minmax(0,1fr);gap:4px}}
+ </style>
+ {% set groups=[('选题与研究','/workbench',proposals,'暂无进行中的选题。可以从每日精选或专题中挑一件事。'),
+                (desk.recent,desk.more,rows,desk.empty),
+                ('最近作品','/videos',works,'暂无作品。稿件审核通过后，可以进入视频制作或交给外部工具。')] %}
+ {% else %}
  <div class="ns-grid">{% for icon,title,summary,link in desk.links %}
   <a class="ns-tile" href="{{ link }}"><span aria-hidden="true">↗</span><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ icons[icon] }}"/></svg>
    <strong>{{ title }}</strong><p>{{ summary }}</p></a>
  {% endfor %}</div>
- <div class="ns-line"><h2>{{ desk.recent }}</h2><a href="{{ desk.more }}">查看全部 →</a></div>
+ {% set groups=[(desk.recent,desk.more,rows,desk.empty)] %}
+ {% endif %}
+ <div{% if active=='studio' %} class="writing-queue"{% endif %}>
+ {% for label,link,records,empty in groups %}
+ <section>
+ <div class="ns-line"><h2>{{ label }}</h2><a href="{{ link }}" aria-label="查看全部{{ label }}">查看全部 →</a></div>
  <div class="ns-panel">
- {% for title,desc,date,url in rows %}<a class="ns-item" href="{{ url }}"><div>{{ title }}{% if desc %}<small>{{ desc }}</small>{% endif %}</div><time>{{ date|local_ts('Asia/Shanghai') }}</time></a>
- {% else %}<div class="ns-empty">{{ warning or desk.empty }}</div>{% endfor %}
+ {% for title,desc,date,url in records %}<a class="ns-item" href="{{ url }}"><div>{{ title }}{% if desc %}<small>{{ desc }}</small>{% endif %}</div><time>{{ date|local_ts('Asia/Shanghai') }}</time></a>
+ {% else %}<div class="ns-empty">{{ warning or empty }}</div>{% endfor %}
+ </div>
+ </section>
+ {% endfor %}
  </div>
  <div class="ns-links">{% for title,link in desk.secondary %}<a href="{{ link }}">{{ title }}</a>{% endfor %}</div>
 </section>

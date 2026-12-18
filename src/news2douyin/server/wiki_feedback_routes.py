@@ -77,6 +77,7 @@ def register(app,service,render):
 
     def page(**kwargs):
         resp=render('wiki_feedback.html',active='wiki',base=ROOT,labels=fb.LABELS,mode=cfg.mode,
+               studio_enabled=getattr(app.state,'engine',None) is service.core.engine,
                can_review=cfg.mode=='live' or getattr(app.state,'wiki_feedback_sandbox',False),
                levels=fw.LEVELS,execution=fb.jobs.STATES,url=fw.url,**kwargs)
         resp.headers['Cache-Control']='private, no-store'
@@ -113,3 +114,14 @@ def register(app,service,render):
                 raise HTTPException(403,'隔离队列不能更新正式知识库。请在临时演示库中验证。')
             guard(review.decide,service,key,token,action,note,selected=selected,level=level,ack=ack,notice=notice)
         return RedirectResponse(ROOT+'/'+key,303)
+
+    @app.post(ROOT+'/{key}/draft',include_in_schema=False)
+    def to_studio(request:Request,key:str,token:str=Form(...,max_length=64),
+                  operator:str=Form('',max_length=512)):
+        local(request)
+        guard(cfg.authorize,operator)
+        if getattr(app.state,'engine',None) is not service.core.engine or (
+                cfg.mode!='live' and not getattr(app.state,'wiki_feedback_sandbox',False)):
+            raise HTTPException(403,'请使用已接入创作中心的正式知识库。')
+        from .wiki_studio import draft
+        return RedirectResponse('/scripts/'+guard(draft,service,key,token),303)

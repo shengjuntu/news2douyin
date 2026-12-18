@@ -1,46 +1,79 @@
 {% extends 'base.html' %}
-{% block title %}知识库 · News2Douyin{% endblock %}
+{% block title %}我的知识 · News2Douyin{% endblock %}
 {% block graph_libraries %}{% endblock %}
 {% block content %}
-<section class="ns">
-  <div class="ns-line ns-bar">
-    <h1>知识库</h1>
-    <div class="ns-links"><a class="ns-btn" href="/wiki/reader{% if q %}?search={{ q[:200]|urlencode }}{% endif %}">阅读器</a><a class="ns-btn" href="/wiki/atlas">知识体系</a><a class="ns-btn" href="/wiki/claims">主张归并</a><a class="ns-btn" href="/wiki/explore{% if q %}?q={{ q[:200]|urlencode }}{% endif %}">关联研究</a><a class="ns-btn" href="/wiki/schedule">研究调度</a><a class="ns-btn" href="/wiki/inbox">Wiki 收件箱</a><a class="ns-btn primary" href="/wiki/edit">＋ 新建页面</a></div>
+{% include 'wiki_desk_style.html' %}
+<section class="ns kd">
+ <div class="title"><h1>我的知识</h1><div class="ns-links"><a href="/wiki/edit">＋ 写卡片</a><a class="ns-btn" href="/wiki/inbox">导入资料</a></div></div>
+ <div class="layout">
+ <div>
+  <form class="search" action="/wiki">
+   {% if folders %}<select name="folder" aria-label="目录"><option value="">全部目录</option>{% for f in folders %}<option {% if folder==f %}selected{% endif %}>{{ f }}</option>{% endfor %}</select>{% endif %}
+   <input type="search" name="q" value="{{ q }}" maxlength="400" aria-label="搜索 Wiki" placeholder="搜索标题、路径或正文">
+   <button type="submit">搜索</button>
+  </form>
+  {% if summary and (summary.leads or summary.research) %}
+  <div class="line"><h2>关注动态</h2><a href="/wiki/discovery">知识发现 →</a></div>
+  <div class="feed">
+  {% for r in summary.research %}<a class="entry" data-when="{{ r.updated }}" href="/wiki/probe/run/{{ r.id }}"><span class="flag">{{ summary.states[r.state] }}</span><div>{{ r.title }}<small>{{ r.subject }} · KnowledgeProbe</small></div><time>{{ r.updated|local_ts('Asia/Shanghai') }}</time></a>{% endfor %}
+  {% for row in summary.leads %}<a class="entry" href="{{ row.hit.href }}"><span class="flag">新线索</span><div>{{ row.hit.title }}<small>{{ row.subject }} · {{ row.title }}</small></div><time>{{ row.hit.day }}</time></a>{% endfor %}
+  </div>{% endif %}
+  {% if summary and summary.results %}
+  <div class="line"><h2>研究更新</h2><a href="/wiki/feedback">全部成果 →</a></div>
+  <div class="feed">{% for r in summary.results %}
+    <a class="entry" href="/wiki/feedback/{{ r.id }}" data-when="{{ r.created }}"><span class="flag {{ 'good' if r.state=='posted' else 'warn' }}">{{ {'pending':'新证据 · 待核对','posted':'已采纳','gap':'待补证'}[r.state] }}</span><div>{{ r.title }}<small>{{ r.subject }} · {{ r.domain }}</small></div><time>{{ r.created|local_ts('Asia/Shanghai') }}</time></a>
+  {% endfor %}</div>
+  {% endif %}
+  <div class="line"><h2>{{ '搜索结果' if q or folder else '最近更新' }}　<small>{{ total }} 页</small></h2>
+   {% if q or folder %}<a href="/wiki">清除筛选</a>{% else %}<a href="/wiki/reader">按目录阅读 →</a>{% endif %}
   </div>
-  {% if pending %}<p class="ns-alert"><a href="/wiki/review">{{ pending }} 项修改等待处理　→</a></p>{% endif %}
-  <div class="ns-split">
-    <div>
-      <form class="ns-search" style="margin-top:0" action="/wiki">
-        <input type="search" name="q" value="{{ q }}" maxlength="400" aria-label="搜索 Wiki" placeholder="搜索标题、路径或正文">
-        <button type="submit">搜索</button>{% if q %}<a style="white-space:nowrap" href="/wiki">清除</a>{% endif %}
-      </form>
-      <div class="ns-line"><h2>{{ '搜索结果' if q else '最近更新' }}</h2><small>{{ total }} 页</small></div>
-      <div class="ns-panel">
-      {% for p in items %}
-        <a class="ns-item" href="{{ p.href }}"><div><b>{{ p.title }}</b><small>{{ p.path }}</small></div><time>{{ p.updated|local_ts('Asia/Shanghai') }}</time></a>
-      {% else %}
-        <div class="ns-empty">
-        {% if q %}没有匹配的页面。{% if q|length<=120 and '/' not in q %}<a href="/wiki/edit?title={{ q|urlencode }}">用这个标题新建页面</a>{% endif %}
-        {% else %}还没有 Wiki 页面。可以<a href="/wiki/edit">写第一张卡片</a>，或将资料放入收件箱交给 Agent。{% endif %}
-        </div>
-      {% endfor %}
-      </div>
-      <div class="ns-links">{% if start %}<a href="/wiki?q={{ q|urlencode }}&amp;start={{ [start-30,0]|max }}">← 上一页</a>{% endif %}{% if start+30<total %}<a href="/wiki?q={{ q|urlencode }}&amp;start={{ start+30 }}">下一页 →</a>{% endif %}</div>
-    </div>
-    <aside>
-      <div class="ns-panel ns-pad ns-rail" style="margin-top:0">
-        <h2>导入与修改</h2>
-        <a href="/wiki/review">待处理 · {{ pending }}</a>
-        <a href="/wiki/review?past=true">合并记录 →</a>
-      </div>
-      <div class="ns-panel ns-pad ns-rail">
-        <h2>页面关联</h2>
-        <p>在正文中写入 <code>[[页面标题]]</code>，即可跳转并查看反向链接。</p>
-        <p class="quiet">出现同名页面时，用相对路径指定，例如 <code>[[机构/商务部.md]]</code>。</p>
-      </div>
-      <details class="ns-panel ns-pad"><summary style="cursor:pointer">本地 Markdown 目录 · {{ count }} 页</summary><p class="quiet" style="overflow-wrap:anywhere">{{ root }}</p><form method="post" action="/wiki/sync"><button type="submit">立即同步目录与草稿</button></form></details>
-    </aside>
+  <div class="feed">
+   {% for p in items %}
+   <a class="entry" data-when="{{ p.updated }}" href="{{ p.href }}{% if q or start or folder %}&amp;q={{ q|urlencode }}&amp;start={{ start }}&amp;folder={{ folder|urlencode }}{% endif %}">
+    {% if p.path.startswith("研究证据/") and p.body.startswith("# 研究证据 · ") and p.body.splitlines()|length>=3 %}
+    <div title="{{ p.path }}"><b>{{ p.body.splitlines()[2].strip() or p.title }}</b><small>研究证据 · {{ p.title.split(' · ')[-1] }}</small></div>
+    {% else %}<div><b>{{ p.title }}</b><small>{{ p.path }}</small></div>{% endif %}<time>{{ p.updated|local_ts('Asia/Shanghai') }}</time>
+   </a>
+   {% else %}
+    <div class="empty">{% if q or folder %}没有匹配的页面。<a href="/wiki">查看全部</a>{% if q and q|length<=120 and '/' not in q %} · <a href="/wiki/edit?title={{ q|urlencode }}">用这个标题新建页面</a>{% endif %}
+    {% else %}还没有 Wiki 页面。<a href="/wiki/inbox">导入资料</a> 或 <a href="/wiki/edit">写第一张卡片</a>。{% endif %}</div>
+   {% endfor %}
   </div>
-  {% if skipped %}<details class="ns-alert"><summary>还有 {{ skipped|length }} 项无法读取，点击查看路径</summary>{% for s in skipped %}<p>{{ s }}</p>{% endfor %}</details>{% endif %}
+  <div class="line">{% if start %}<a href="/wiki?q={{ q|urlencode }}&amp;folder={{ folder|urlencode }}&amp;start={{ [start-30,0]|max }}">← 上一页</a>{% endif %}
+  {% if start+30<total %}<a href="/wiki?q={{ q|urlencode }}&amp;folder={{ folder|urlencode }}&amp;start={{ start+30 }}">下一页 →</a>{% endif %}</div>
+ </div>
+ <aside>
+ {% if pending or (summary and summary.conflicts) %}<section><h2>需要你确认</h2>
+ {% if summary and summary.conflicts %}<a href="/wiki/claims?state=conflict">{{ summary.conflicts }} 组结论存在分歧 →</a>{% endif %}
+ {% if pending %}<a href="/wiki/review">{{ pending }} 项修改等待处理 →</a>{% endif %}</section>{% endif %}
+ {% if summary and summary.subjects %}<section><h2>常用对象</h2><div>
+ {% for s in summary.subjects %}<a class="pill" href="/wiki/countries?subject={{ s|urlencode }}">{{ s }}</a>{% endfor %}</div></section>{% endif %}
+ <section hidden id="recent"><div class="line"><h2>最近阅读</h2><button type="button" class="quiet-btn">清空</button></div></section>
+ <section><h2>资料管理</h2>
+ <a href="/wiki/reader{% if q %}?search={{ q[:200]|urlencode }}{% endif %}">阅读器与目录</a>
+ <a href="/wiki/review?past=true">合并与撤销记录</a>
+ <details><summary>本地 Markdown 目录 · {{ count }} 页</summary><p class="quiet">{{ root }}</p><form method="post" action="/wiki/sync"><button type="submit">立即同步目录与草稿</button></form></details></section>
+ </aside></div>
+ {% if skipped %}<details class="ns-alert"><summary>还有 {{ skipped|length }} 项无法读取，点击查看路径</summary>{% for s in skipped %}<p>{{ s }}</p>{% endfor %}</details>{% endif %}
 </section>
+<script>
+(()=>{
+ try{
+  const recent=document.querySelector('#recent');
+  for(const row of JSON.parse(localStorage.getItem('n2d.read')||'[]').slice(0,5)){
+   const a=document.createElement('a');a.href='/wiki/page?path='+encodeURIComponent(row.path);a.textContent=row.title;recent.append(a);recent.hidden=false;
+  }
+  recent.querySelector('button').onclick=()=>{localStorage.removeItem('n2d.read');recent.hidden=true};
+  {% if summary %}
+  const last=Number(localStorage.getItem('n2d.seen')||0);
+  let seen=last;
+  for(const item of document.querySelectorAll('[data-when]')){
+   const stamp=Date.parse(item.dataset.when);
+   if(stamp>last){seen=Math.max(seen,stamp);if(last){const tag=document.createElement('span');tag.dataset.new='';tag.textContent='新';item.querySelector('div').prepend(tag)}}
+  }
+  if(seen>last)localStorage.setItem('n2d.seen',String(seen));
+  {% endif %}
+ }catch{}
+})();
+</script>
 {% endblock %}

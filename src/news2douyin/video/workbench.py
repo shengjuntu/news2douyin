@@ -201,7 +201,7 @@ def _validate_sources(document, sources, editorial=None):
                 raise ValueError('段落引用不在冻结的来源或节点中')
             if cited - set().union(*(moments[n] for n in nodes)) or any(not cited & moments[n] for n in nodes):
                 raise ValueError('段落引用必须对应所选节点的来源')
-            if evidence.get('origin') == 'short_script_research' and part['kind'] == 'fact':
+            if evidence.get('origin') in ('short_script_research','wiki_feedback') and part['kind'] == 'fact':
                 claims = {m['moment_key']: m for m in evidence['moments']}
                 if any(claims[n].get('kind') not in {'fact', 'attributed'} for n in nodes):
                     raise ValueError('不能把推测或未证实判断改成事实段')

@@ -1,8 +1,8 @@
 {% extends 'base.html' %}{% block title %}形成选题 · news2douyin{% endblock %}{% block content %}
-<a href="/workbench">← 研究工作台</a><h1>新建选题</h1>
+<a href="/workbench">← 研究项目</a><h1>{{ "新建研究项目" if watch else "新建选题" }}</h1>
 <form id="work-new" class="card desk-form"><label>选题标题<input name="title" maxlength="250" value="{{ title }}" required></label>
 <label>讲述角度或核心问题<textarea name="angle" rows="3" maxlength="1500"></textarea></label>
-{% if watch %}<p>来自焦点 {{ watch_name }}</p><div class="row"><label>材料起始日期<input type="date" name="date_from"></label><label>材料结束日期<input type="date" name="date_to"></label></div>{% endif %}
+{% if watch %}<p>来自专题 <a href="/focus/{{ watch|urlencode }}">{{ watch_name }}</a>。本次研究有独立的材料范围，结束项目后仍可继续跟踪专题。</p><div class="row"><label>材料起始日期<input type="date" name="date_from"></label><label>材料结束日期<input type="date" name="date_to"></label></div>{% endif %}
 {% if digest_day %}<p class="muted"><a href="/radar?day={{ digest_day }}">来源 {{ digest_day }} 日报</a></p>{% endif %}
 {% if candidate and candidate_url|safe_url %}<p><a href="{{ candidate_url|safe_url }}" target="_blank" rel="noopener noreferrer">查看原报道 ↗</a></p>{% endif %}
 <button>创建并进入选题</button><p id="new-message" role="status" class="desk-error"></p></form>
@@ -11,7 +11,7 @@
   const form = document.querySelector('#work-new');
   const origin = {{ (dict(digest_day=digest_day,progress=progress,digest_token=digest_token) if digest_day else
         dict(candidate=candidate,candidate_token=candidate_token) if candidate else {})|tojson }};
-  const storageKey = ['n2d-new-content-request', ...Object.values(origin)].join('/');
+  const storageKey = ['n2d-new-content-request', ...Object.values(origin), ...{{ [watch,event,article]|tojson }}].join('/');
   let requestId = sessionStorage.getItem(storageKey);
   if (!requestId) {
     const nonce = crypto.getRandomValues(new Uint8Array(16));

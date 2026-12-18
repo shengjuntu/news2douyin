@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}新闻库 · news2douyin{% endblock %}
 {% block content %}
+{% with radar_tab='articles' %}{% include 'radar_view_tabs.html' %}{% endwith %}
 <link rel="stylesheet" href="/research-assets/translation-ui.css">
 <div class="article-library-heading"><div><h1>新闻库 <span class="muted small">共 {{ paging.total }} 条</span></h1></div><a href="/intake">采集进度 →</a></div>
 {% if task_id %}<p class="muted">只看本次采集入库的报道 · <a href="/tasks/{{ task_id }}">查看采集进度</a> · <a href="/articles">查看全部</a></p>{% endif %}

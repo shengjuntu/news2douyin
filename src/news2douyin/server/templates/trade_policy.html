@@ -2,7 +2,7 @@
 {% block title %}贸易政策监测 · 事件雷达{% endblock %}
 {% block graph_libraries %}<link rel="stylesheet" href="/research-assets/trade-policy.css?v=0910"><script defer src="/research-assets/market-picks.js?v=0910"></script>{% endblock %}
 {% block content %}
-{% with radar_tab='world' %}{% include 'radar_view_tabs.html' %}{% endwith %}
+{% with radar_tab='trade' %}{% include 'radar_view_tabs.html' %}{% endwith %}
 {% set labels={'idle':'尚未检查','queued':'等待中','running':'检查中','ready':'已检查','retry':'等待重试','failed':'失败'} %}
 <div class="tp">
   <div class="tp-head">

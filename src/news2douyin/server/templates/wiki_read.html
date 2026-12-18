@@ -5,7 +5,7 @@
 {% block content %}
 <section class="ns">
  <div class="ns-line ns-bar">
-  <div><a href="/wiki">← 返回知识库</a><p class="quiet" style="overflow-wrap:anywhere">{{ page.path }}　·　更新于 {{ page.updated|local_ts('Asia/Shanghai') }}</p></div>
+  <div><a href="/wiki{% if q or start or folder %}?q={{ q|urlencode }}&amp;start={{ start }}&amp;folder={{ folder|urlencode }}{% endif %}">← {{ '返回搜索结果' if q or folder else '返回知识库' }}</a><p class="quiet" style="overflow-wrap:anywhere">{{ page.path }}　·　更新于 {{ page.updated|local_ts('Asia/Shanghai') }}</p></div>
   <div class="ns-links"><a class="ns-btn" href="/wiki/reader?path={{ page.path|urlencode }}">阅读模式</a><a class="ns-btn" href="/wiki/explore?path={{ page.path|urlencode }}">关联研究</a><a class="ns-btn" href="/wiki/edit?path={{ page.path|urlencode }}">编辑页面</a></div>
  </div>
  {% if pending %}<p class="ns-alert">此页有 {{ pending|length }} 项修改待处理。<a href="/wiki/review/{{ pending[0].key }}">核对第一项 →</a></p>{% endif %}
@@ -42,4 +42,11 @@
   </aside>
  </div>
 </section>
+<script>
+try {
+ const storageKey='n2d.read', path={{ page.path|tojson }}, title={{ page.title[:120]|tojson }};
+ const recent=JSON.parse(localStorage.getItem(storageKey)||'[]');
+ localStorage.setItem(storageKey,JSON.stringify([{path,title},...recent.filter(x=>x.path!==path)].slice(0,5)));
+}catch{}
+</script>
 {% endblock %}

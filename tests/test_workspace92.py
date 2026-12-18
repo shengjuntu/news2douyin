@@ -20,7 +20,7 @@ def test_nav_areas_and_routes(desk):
     for name,title,href in AREAS:
         r=c.get(href)
         assert r.status_code==200,(href,r.text[:200])
-        assert r.text.count('data-area="')==6
+        assert r.text.count('data-area="')==4
         assert 'data-area="'+name+'" aria-current="true">'+title in r.text
         assert 'href="/admin/history-archive"' in r.text
     routes={r.path for r in c.app.routes if 'GET' in getattr(r,'methods',())}
@@ -33,9 +33,9 @@ def test_nav_areas_and_routes(desk):
 def test_old_entrypoints(desk):
     c,_=desk
     for link,area in [('/radar','radar'), ('/workbench','topics'),('/research/settings','admin'),
-                      ('/wiki/inbox','wiki'),('/scripts','studio'),('/articles','data'),
+                      ('/wiki/inbox','wiki'),('/scripts','studio'),('/articles','radar'),
                       ('/knowledge','admin'),('/admin','admin'),('/workbench/export-weekly','studio'),
-                      ('/workbench/export-discovery','discover'),('/workbench/trade-research','topics')]:
+                      ('/workbench/export-discovery','topics'),('/workbench/trade-research','topics')]:
         r=c.get(link)
         assert r.status_code==200,(link,r.status_code)
         assert ('id="n2d-admin" class="n2d-selected"' if area=='admin' else f'data-area="{area}" aria-current="true"') in r.text,link
@@ -89,3 +89,41 @@ def test_disambiguation_and_file_safety(desk):
         fake=folder/hashlib.sha256('注释.md'.encode()).hexdigest()
         fake.symlink_to(root/'wiki', target_is_directory=True)
         assert '无法读取编辑快照' in c.get('/wiki/page',params={'path':'注释.md'}).text
+
+
+def test_topic_navigation_and_trade_bookmarks(desk):
+    c, _ = desk
+    assert [x[0] for x in SECTIONS['topics']] == ['我的专题','研究项目','贸易观察']
+    p=c.get('/discover')
+    assert p.status_code==200 and 'data-area="topics" aria-current="true"' in p.text
+    for url in ('/workbench/export-discovery','/workbench/trade-research','/workbench/trade-needs','/workbench/policy-evidence','/radar/trade-policy/discovery'):
+        assert f'href="{url}"' in p.text
+    assert '新建选题' in c.get('/workbench/new').text
+
+
+def test_studio_active_list_and_weekly(desk):
+    from sqlmodel import Session
+    from news2douyin.storage.models import VideoWork, TaskRecord
+    from news2douyin.desk.models import Watch
+    c,_=desk
+    with Session(c.app.state.engine) as s:
+        for key,archive in [('work1',False),('work2',True)]:
+            s.add(TaskRecord(task_id=key,profile_name='video',profile_json='{}',request_hash=key,status='succeeded'))
+            s.add(VideoWork(task_id=key, title='作品'+key, archived=archive))
+        s.add(Watch(key="w_vn",name="越南",kind="长期事件",scope="主题"))
+        s.commit()
+    page=c.get('/workbench/new?watch=w_vn')
+    assert '来自专题' in page.text and '/focus/w_vn' in page.text
+    body=dict(request_id='test-vietnam-project',watch='w_vn',title='越南原产地规则')
+    made=c.post('/api/workbench',json=body)
+    assert made.status_code==201, made.text[:200]
+    key=made.json()['key']
+    page=c.get('/studio')
+    assert '越南原产地规则' in page.text and '/workbench/'+key in page.text
+    assert '作品work1' in page.text and '作品work2' not in page.text
+    for path in ('/workbench/export-weekly','/scripts','/videos','/handoff'):
+        assert 'href="'+path+'"' in page.text
+    assert c.delete('/api/workbench/'+key+'?version=0').status_code==200
+    assert '越南原产地规则' not in c.get('/studio').text
+    with Session(c.app.state.engine) as s:
+        assert s.get(Watch,'w_vn').enabled

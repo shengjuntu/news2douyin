@@ -64,7 +64,7 @@ main:has(.reader){max-width:1550px}
 </style>
 <section class="ns reader" id="reader">
  <div class="ns-line ns-bar">
-  <div class="ns-links"><h1>阅读器</h1><a href="/wiki">全部页面</a><a href="/wiki/atlas">知识体系</a></div>
+  <div class="ns-links"><h1>阅读器</h1><a href="/wiki{% if search %}?q={{ search|urlencode }}{% endif %}">全部页面</a><a href="/wiki/atlas">知识体系</a></div>
   <div class="ns-links">
     <button class="mobile" id="toggle-nav" aria-controls="library">页面列表</button>
     {% if doc %}<a class="mobile" href="#notes">出处与链接</a><a href="{{ doc.page.href }}">编辑与历史</a><a class="ns-btn" href="{{ url('/wiki/explore',path=doc.page.path) }}">关联研究 ↗</a>{% endif %}

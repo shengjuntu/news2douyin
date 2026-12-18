@@ -4,7 +4,7 @@
 {% block content %}
 <link rel="stylesheet" href="/research-assets/world-radar.css?v=0.64.0">
 <link rel="stylesheet" href="/research-assets/semantic-map.css?v=0.64.0">
-{% with radar_tab='world' %}{% include 'radar_view_tabs.html' %}{% endwith %}
+{% with radar_tab='map' %}{% include 'radar_view_tabs.html' %}{% endwith %}
 <section class="world-radar semantic" id="semantic-map" data-today="{{ today }}" data-day="{{ selected_day }}" data-labels='{{ labels|default({})|tojson }}'>
   <div class="world-header"><h1>语义地图</h1><a href="/radar/world">返回世界态势</a></div>
   <form id="sem-search" class="sem-search">

@@ -301,6 +301,10 @@ def register(app,storage_root,render,*,dispatch_options=None):
     wiki_dispatch_routes.register(app,core,render,dispatch_options)
     from . import wiki_feedback_routes
     wiki_feedback_routes.register(app,app.state.wiki_dispatch,render)
+    from . import wiki_desk
+    wiki_desk.register(app,core,render)
+    from . import wiki_probe_routes
+    wiki_probe_routes.register(app,render)
 
     @app.get('/wiki/agent',include_in_schema=False)
     def agent():
@@ -317,19 +321,25 @@ def register(app,storage_root,render,*,dispatch_options=None):
             raise HTTPException(404,'页面不存在或无法读取。') from exc
 
     @app.get('/wiki',include_in_schema=False)
-    def wiki_home(q:str=Query('',max_length=400),start:int=Query(0,ge=0)):
+    def wiki_home(q:str=Query('',max_length=400),start:int=Query(0,ge=0),folder:str=Query('',max_length=640)):
         pages,skipped=catalog(root)
         term=q.strip().casefold()
-        hits=[p for p in pages.values() if not term or any(
-            term in x.casefold() for x in (p.title,p.path,p.body))]
+        folders=sorted({p.path.split('/')[0] for p in pages.values() if '/' in p.path})
+        hits=[p for p in pages.values() if (not folder or p.path.startswith(folder+'/')) and (not term or any(
+            term in x.casefold() for x in (p.title,p.path,p.body)))]
         hits.sort(key=lambda p:p.updated,reverse=True)
         if term:
             hits.sort(key=lambda p:term not in p.title.casefold())
+        if start>=len(hits):
+            start=0
+        from .wiki_desk import overview
+        summary=overview(core,app.state.wiki_dispatch) if not (q or folder or start) else None
         return render('wiki_home.html',active='wiki',q=q,items=hits[start:start+30],total=len(hits),
+                      folder=folder,folders=folders,summary=summary,
                       start=start,skipped=skipped,root=str(root),count=len(pages),pending=len(core.pending()))
 
     @app.get('/wiki/page',include_in_schema=False)
-    def wiki_read(path:str):
+    def wiki_read(path:str,q:str=Query('',max_length=400),start:int=Query(0,ge=0),folder:str=Query('',max_length=640)):
         page=retrieve(path)
         pages,_=catalog(root)
         lookup=index(pages)
@@ -345,7 +355,7 @@ def register(app,storage_root,render,*,dispatch_options=None):
         for rel in info['relations']:
             targets=lookup(rel['target'])
             rel['url']=page_url(targets[0]) if len(targets)==1 else '/wiki?q='+quote(rel['target'],safe='')
-        return render('wiki_read.html',active='wiki',page=page,backlinks=back,links=links,
+        return render('wiki_read.html',active='wiki',page=page,q=q,start=start,folder=folder,backlinks=back,links=links,
                       prose=markdown(page.body,lookup),history=history,
                       info=info,versions=core.history(path),pending=core.pending(path=path),
                       incoming=core.incoming(pages,lookup,path),synced=head and head.digest==page.rev)

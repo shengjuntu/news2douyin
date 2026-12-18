@@ -1,10 +1,10 @@
 {% extends 'base.html' %}
-{% block title %}焦点 · 新闻研究台{% endblock %}
+{% block title %}我的专题 · 新闻研究台{% endblock %}
 {% block content %}
 <link rel="stylesheet" href="/research-assets/focus.css?v={{ focus_style_version }}">
 {% set definition = intent_definition|default(none) %}
 {% set view = focus_view|default('events') %}
-<header class="focus-page-head"><h1>焦点</h1><a href="/wiki/daily">每日增量</a><a class="focus-new-link" href="/focus?new=1">＋ 新建焦点</a></header>
+<header class="focus-page-head"><h1>我的专题</h1><a href="/wiki/discovery">知识发现</a><a class="focus-new-link" href="/focus?new=1">＋ 新建专题</a></header>
 <div class="desk-grid focus-layout">
   <aside class="card focus-sidebar" aria-label="焦点列表">
     <div class="focus-topic-list">
@@ -38,7 +38,8 @@
       <h2>{{ w.name }}</h2>
       {% if definition or w.question or w.scope %}<p class="focus-description">{{ definition.description if definition else w.question or w.scope }}</p>{% endif %}
       <div class="focus-head-actions">
-        <a class="action-link" href="/workbench/new?watch={{ w.key }}">形成选题</a>
+        <a class="action-link" href="/workbench/new?watch={{ w.key }}">新建研究项目</a>
+        <a href="/wiki?q={{ w.name|urlencode }}">查看相关知识</a>
         <a href="/workbench/trade-research?focus={{ w.key|urlencode }}">贸易研究事项</a>
         <button id="focus-open-filter" type="button" aria-controls="focus-filter-settings" class="ghost">编辑过滤图</button>
         
@@ -85,7 +86,7 @@
     {% endif %}
 
     <section class="card focus-composer{% if w %} focus-composer-edit{% endif %}" id="topic-composer">
-      <h2 class="focus-composer-title">{{ '编辑过滤图' if w else '新建焦点' }}</h2>
+      <h2 class="focus-composer-title">{{ '编辑过滤图' if w else '新建专题' }}</h2>
       <form id="topic-description-form">
         <label class="focus-label" for="topic-description">关注描述</label>
         <textarea id="topic-description" name="description" rows="5" maxlength="4000" required placeholder="例如：跟踪特朗普政府对俄乌战争的政策变化，重点看军援、制裁与停火谈判。">{{ definition.description if definition else (w.question or w.scope) if w else (seed_text|default('') or ('跟踪「' ~ seed_title ~ '」的后续进展' if seed_title else '')) }}</textarea>

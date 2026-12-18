@@ -16,7 +16,7 @@ body{background:#0e1219;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",
 #n2d-admin summary::-webkit-details-marker{display:none}
 #n2d-admin[open] summary,#n2d-admin.n2d-selected summary{color:var(--ns-accent)}
 #n2d-admin>div{position:absolute;right:0;top:calc(100% + 6px);z-index:100;background:#1a222f;border:1px solid #384356;padding:6px;border-radius:10px;width:182px;box-shadow:0 15px 48px #03050990;max-height:70vh;overflow:auto}
-#n2d-admin a{display:block;color:#ced7e5;padding:10px 14px;border-radius:6px;font-size:14px}
+#n2d-admin>div b{display:block;color:#7ed3c8;margin:9px 14px 4px;font-size:12px}#n2d-admin a{display:block;color:#ced7e5;padding:10px 14px;border-radius:6px;font-size:14px}
 #n2d-admin a:hover,#n2d-admin a[aria-current]{background:#263548;color:white;text-decoration:none}
 .n2d-sub{max-width:1200px;gap:4px 8px;padding:17px 20px 0;margin:auto;flex-wrap:wrap}
 .n2d-sub a{font-size:13px;padding:7px 12px}
@@ -80,8 +80,8 @@ body{background:#0e1219;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",
  .ns .ns-split{grid-template-columns:minmax(0,1fr);gap:0}
 }
 @media(max-width:640px){
- .n2d-areas{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
- .n2d-areas a{padding:7px;text-align:center;border-width:2px}
+ .n2d-areas{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+ .n2d-areas a{padding:8px 0;text-align:center;border-width:2px}
  .ns .ns-grid{grid-template-columns:1fr;gap:10px}
  .ns .ns-tile{padding:13px 15px}
  .ns .ns-tile svg{margin:2px 10px 10px 0;float:left}
@@ -118,4 +118,19 @@ body{background:#0e1219;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",
 .ns .wk-decision textarea{min-height:135px}
 .ns .wk-decision .primary{margin-top:16px}
 @media(max-width:760px){.ns .wk-pair{grid-template-columns:minmax(0,1fr);gap:4px}.ns .wk-right{text-align:left}.ns .wk-title h1{font-size:18px}}
+</style>
+<style>
+.radar-view-tabs{margin:0 0 20px;gap:6px;padding:0 0 12px;border-bottom:1px solid var(--ns-line)}
+.radar-view-tabs>a,.radar-view-tabs .desk-menu a{border:none;background:transparent;padding:9px 13px}
+.radar-view-tabs .desk-menu:first-of-type{margin-left:auto}
+.radar-view-tabs .desk-menu>div{right:0;min-width:164px;box-shadow:0 16px 32px #070b12a0}
+.radar-view-tabs .desk-menu summary.on{color:var(--ns-accent)}
+.radar-view-tabs a:hover{background:#283648}
+.radar-view-tabs>a.on,.radar-view-tabs .desk-menu a.on{background:#193b3d;color:#91f0df}
+@media(max-width:760px){
+ .radar-view-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:3px}
+ .radar-view-tabs>a{padding:9px 0;text-align:center;font-size:13px}
+ .radar-view-tabs .desk-menu{grid-column:span 2;width:100%;text-align:center}
+ .radar-view-tabs .desk-menu>div{position:absolute;min-width:0;width:100%}
+}
 </style>

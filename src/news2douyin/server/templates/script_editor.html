@@ -65,16 +65,25 @@ document.getElementById('adopt').onclick = async () => {
 </div>
 </div>
 <aside>
+{% if script.get('editorial',{}).get('wiki_job') %}
+<div class="card" style="margin-bottom:16px;overflow-wrap:anywhere">
+<h2>知识库研究来源</h2>
+<a href="/wiki/feedback/{{ script.editorial.wiki_job }}">核对采纳状态和原报告</a> · <a href="/wiki/version/{{ script.editorial.wiki_version }}">证据版本 #{{ script.editorial.wiki_version }}</a>
+<p class="muted small">这是采纳时的快照。撤回或修订不会自动改写稿件，发布前请复核。</p>
+{% if script.editorial.gaps %}<h3>待核实 · 未写入口播</h3><ul>{% for gap in script.editorial.gaps %}<li>{{ gap }}</li>{% endfor %}</ul>{% endif %}
+</div>
+{% endif %}
 {% if script.get('editorial',{}).get('research') %}<div class="card" style="margin-bottom:16px"><h2>研究来源</h2><p><a href="/research/{{script.editorial.research.case_id}}">查看研究与证据</a>{% if script.editorial.research.get("version") %} · 报告 v{{ script.editorial.research.version }}{% endif %}</p><p>脚本语言：{{script.document.get('output_language','zh-CN')}}</p>{% if script.editorial.get('gaps') %}<p>待核对 / 素材缺口：</p><ul>{% for gap in script.editorial.gaps %}<li>{{gap}}</li>{% endfor %}</ul>{% endif %}</div>{% endif %}
 {% if script.get('editorial',{}).get('image_candidates') %}<div class="card" style="margin-bottom:16px"><h2>候选配图</h2><p class="muted small">图片授权、时间及拍摄地点待核。</p>{% for image in script.editorial.image_candidates %}<figure style="margin:16px 0">{% if image.status=='downloaded' %}<img src="/api/scripts/{{script.package_key}}/images/{{image.filename}}" alt="{{image.caption}}" loading="lazy" style="max-width:100%;max-height:240px;object-fit:contain"><p><a href="/api/scripts/{{script.package_key}}/images/{{image.filename}}" download="{{image.filename}}">下载图片</a> · {{image.width}} × {{image.height}}</p>{% else %}<p class="muted">{{image.error}}</p>{% endif %}<figcaption>{{image.caption}}</figcaption>{% if image.source_page_url | safe_url %}<a href="{{image.source_page_url | safe_url}}" target="_blank" rel="noopener noreferrer">查看出处 ↗</a>{% endif %}<p class="small muted">授权：尚未核实</p></figure>{% endfor %}</div>{% endif %}
 <div class="card">
-  <h2 style="margin-top:0">新闻来源快照</h2>
-  {% if script.get('editorial',{}).get('evidence') %}<details><summary>生成时固定的事实与引用</summary><p class="muted small">{{ script.editorial.evidence.snapshot_at }}{% if script.editorial.evidence.get("origin")=="short_script_research" %} · 研究证据快照，判断待人工核对{% else %} · 事件版本 {{ script.editorial.evidence.event_version }}{% endif %}。后续资料修改不会更换此处证据。</p>{% for m in script.editorial.evidence.moments %}<div class="source"><strong>{{ m.title }}</strong><p class="small">{{ {'occurred':'发生日期','reported':'报道日期','unknown':'时间未知'}[m.time_kind] }} {{ m.date_start }} {{ m.date_end }} · {{ {'exact':'来源明确记载','approximate':'大致时间','disputed':'来源有争议','unknown':'未确定'}[m.certainty] }}</p><p class="small">{{ m.time_note }}<br>{{ m.description }}</p></div>{% endfor %}</details>{% endif %}
+  <h2 style="margin-top:0">{{ '研究来源快照' if script.get('editorial',{}).get('wiki_job') else '新闻来源快照' }}</h2>
+  {% if script.get('editorial',{}).get('evidence') %}<details><summary>生成时固定的事实与引用</summary><p class="muted small">{{ script.editorial.evidence.snapshot_at }}{% if script.editorial.evidence.get("origin") in ["short_script_research","wiki_feedback"] %} · 研究证据快照，判断待人工核对{% else %} · 事件版本 {{ script.editorial.evidence.event_version }}{% endif %}。后续资料修改不会更换此处证据。</p>{% for m in script.editorial.evidence.moments %}<div class="source"><strong>{{ m.title }}</strong><p class="small">{{ {'occurred':'发生日期','reported':'报道日期','unknown':'时间未知'}[m.time_kind] }} {{ m.date_start }} {{ m.date_end }} · {{ {'exact':'来源明确记载','approximate':'大致时间','disputed':'来源有争议','unknown':'未确定'}[m.certainty] }}</p><p class="small">{{ m.time_note }}<br>{{ m.description }}</p></div>{% endfor %}</details>{% endif %}
   <p class="muted small">勾选本稿使用的来源。</p>
   {% if script.snapshot_origin=='legacy_adopted_now' %}<p class="muted small">此快照在旧稿启用版本管理时补充。</p>{% endif %}
   {% for s in script.sources %}
   <div class="source">{% if s.evidence_id %}<strong>{{ s.evidence_id }} · {% if s.article_revision %}来源 r{{ s.article_revision }}{% else %}原文快照{% endif %}</strong>{% endif %}<label><input class="source-key" type="checkbox" value="{{ s.article_key }}"> {{ s.title }}</label>
     <p class="muted small">{{ s.source_domain }} · {{ s.published_at or '时间未知' }}{% if s.is_duplicate %} · 重复报道{% endif %}</p>
+    {% if s.wiki_version %}<a href="/wiki/version/{{ s.wiki_version }}">核对原始 Wiki 版本 #{{ s.wiki_version }}</a>{% elif s.position %}<p class="small">{{ s.position }}</p>{% endif %}
     {% if s.url | safe_url %}<a href="{{ s.url | safe_url }}" target="_blank" rel="noopener noreferrer">打开原文 ↗</a>{% endif %}
     {% if s.article_revision %}<p class="small"><a href="/articles/{{ s.article_key }}?revision={{ s.article_revision }}" target="_blank" rel="noopener">查看固定来源版本 ↗</a></p>{% endif %}
     <details><summary>查看资料摘录</summary><p class="small">{{ s.excerpt }}</p></details>

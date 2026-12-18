@@ -1,0 +1,120 @@
+{% extends 'base.html' %}
+{% block title %}补充研究 · KnowledgeProbe{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% macro auth() %}{% if mode=='live' %}<label>网页审批密钥<input type="password" name="operator" required autocomplete="off"></label>{% endif %}{% endmacro %}
+{% block content %}
+{% include 'wiki_desk_style.html' %}
+<style>
+.kp .box p{margin:9px 0}.kp label{display:block;margin:12px 0;color:#bfccdb}
+.kp select,.kp input:not([type=checkbox]){display:block;width:100%;margin:6px 0}
+.kp blockquote{margin:12px 0 16px;border-left:2px solid #55aa9b;padding:4px 15px;color:#cbd7e9;white-space:pre-wrap}
+.kp .steps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;margin:24px 0}
+.kp .steps span{border-top:3px solid #374457;padding:10px 0;color:#a1aabd;font-size:13px}
+.kp .steps .done{border-color:#6bcbb9;color:#93e6d8}
+.kp .box .primary{width:100%;padding:11px}.kp .box button{white-space:normal}
+</style>
+<section class="ns kd kp">
+<div class="line"><a href="/wiki/discovery">← 知识发现</a><small>KnowledgeProbe　{{ '隔离演练' if mode=='sandbox' else '国别研究' }}</small></div>
+{% if failure %}
+<h1 style="margin:20px 0">操作未完成</h1><p class="ns-alert" role="alert">{{ failure }}</p><a href="/wiki/discovery">回到研究记录</a>
+{% elif q %}
+<div class="title"><h1>补充研究</h1><a href="/wiki/atlas/question/{{ q.id }}">回到原问题 →</a></div>
+<div class="layout"><div>
+<section class="box"><small>{{ q.subject }}　/　{{ q.domain }}　·　问题 #{{ q.id }}</small><h2 style="margin-top:12px;font-size:20px">{{ q.title }}</h2>
+<p>已确认 L{{ q.confirmed }}　→　目标 L{{ q.target }}</p>
+{% if q.conclusion %}<blockquote>{{ q.conclusion }}</blockquote>{% endif %}
+<p class="quiet">{{ '原依据已变化，需重新核对。' if q.coverage=='stale' else '仍缺符合目标深度的有效证据。' if q.gap else '已达到本题目标，检查是否有新变化。' }}</p>
+{% if item %}{% for reason in item.reasons %}<p>{{ reason }}</p>{% endfor %}{% endif %}
+<a href="/wiki/reader?question={{ q.id }}">查看已有材料 →</a></section>
+{% if previous %}<h2>研究记录</h2><div class="feed">{% for r in previous %}<a class="entry" href="{{ r.href }}"><div>{{ r.label }} · 第 {{ r.attempt }} 次<small>{{ r.note }}</small></div><time>{{ r.day }} →</time></a>{% endfor %}</div>{% endif %}
+{% if error %}<p class="ns-alert" role="status">{{ error }}</p><div class="ns-links">
+<a href="/wiki/research-budget">查看联合预算</a><a href="/wiki/country-plan/cell?subject={{ q.subject|urlencode }}&amp;domain={{ q.domain|urlencode }}">查看领域目标</a><a href="/wiki/probe/question/{{ q.id }}">重新检查</a></div>
+{% else %}
+<form method="post" class="box">
+ <input type="hidden" name="token" value="{{ plan.token }}"><input type="hidden" name="day" value="{{ plan.day }}"><input type="hidden" name="revision" value="{{ plan.revision }}">
+ {% if retry %}<input type="hidden" name="retry" value="{{ retry.id }}"><input type="hidden" name="previous" value="{{ retry.attempt }}">{% endif %}
+ <h2>本次范围</h2>
+ <label>站点子图<select name="scope" required>{% for s in profile.scopes %}<option value="{{ s.id }}">{{ s.suffix }} · {{ s.rid }} · {{ s.nodes }} 个站点{{ ' · 部分数据' if s.partial else '' }}{{ ' · 演练样本' if s.id=='vn-example' else '' }}</option>{% endfor %}</select></label>
+ <div class="cols"><label>最多查几个站点<input type="number" name="sites" min="1" max="8" value="3" required></label>
+ <label>起点域名（可选）<input name="seed" maxlength="253" placeholder="留空自动选择"></label></div>
+ {% if profile.network %}<label><input type="checkbox" name="online" value="true"> 允许本次联网查证</label>{% else %}<p class="quiet">联网未启用，只查本地存档。</p>{% endif %}
+ {% if profile.models %}<label>模型<select name="model"><option value="-1">不调用模型</option>{% for m in profile.models %}<option value="{{ m.index }}">{{ m.label }}</option>{% endfor %}</select></label>{% endif %}
+ <p class="quiet">会发送国家、领域、原问题、核对号和所选范围。原卡片和个人备注保留在本地。点数仅用于排期，外部模型可能另外收费。存档样本不能作为正式回传。</p>
+ {{ auth() }}<label><input type="checkbox" name="confirmed" value="true" required> 我已确认范围和费用</label>
+ <button class="primary">{{ '重新研究' if retry else '开始研究' }} · 占用 {{ item.cost }} 点</button>
+</form>{% endif %}
+</div><aside><section><h2>研究安排</h2><p>{{ plan.day or '尚未排期' }}{% if plan.day %} · 第 {{ plan.revision }} 版{% endif %}</p>
+{% if item %}<p>本题 {{ item.cost }} 点 · 今日剩余 {{ remaining }} 点</p>{% endif %}
+<a href="/wiki/dispatch">查看派发记录</a></section>
+<details><summary>连接说明</summary><p>服务端在本机访问 KnowledgeProbe。配置 NEWS2DOUYIN_KP_AGENT_TOKEN 和端口，并开启独立的派发与审批密钥。具体步骤见接入指南。</p></details>
+</aside></div>
+{% else %}
+<div class="title"><h1>{{ j.title }}</h1><a href="/wiki/atlas/question/{{ spec.question_id }}">{{ j.subject }} / {{ j.domain }} →</a></div>
+{% set stage=4 if f else 3 if j.state=='completed' else 2 if j.remote else 1 %}
+<div class="steps">{% for step in ['批准派发','查找依据','核对结果','送交裁决'] %}<span class="{{ 'done' if loop.index<=stage }}">{{ loop.index }}　{{ step }}</span>{% endfor %}</div>
+<div class="layout"><div>
+<section class="box">
+<div class="line"><h2>{{ states[j.state] }} · 第 {{ j.attempt }} 次</h2><small>{{ j.updated|local_ts('Asia/Shanghai') }}</small></div>
+<p>{{ j.note }}</p>
+{% if live=='running' and j.state=='running' %}<p id="watch-probe" class="ns-tag" role="status">正在查证，页面将自动查看进度。</p>{% elif live and live!=j.state %}<p role="status" class="ns-tag">远端{{ states[live] }}，点击“同步进度”保存回执。</p>{% endif %}
+{% if error %}<p role="alert" class="ns-alert">{{ error }}</p>{% endif %}
+{% if progress %}
+<p class="quiet">{{ progress.stage }}　·　已查 {{ progress.stats.read }} 个站点　·　{{ progress.stats.with_body }}/{{ progress.stats.total }} 个目标有正文　·　已核对 {{ progress.stats.reviewed }} 项</p>
+{% if progress.reason %}<p>{{ progress.reason }}</p>{% endif %}
+{% for w in progress.warnings %}<p class="quiet">{{ w }}</p>{% endfor %}{% endif %}
+</section>
+{% if f %}<a class="ns-btn primary" href="/wiki/feedback/{{ j.id }}">查看报告与裁决 →</a>
+{% elif j.state in ['failed','interrupted'] %}<a class="ns-btn" href="{{ base }}/question/{{ spec.question_id }}">检查重试条件</a>
+{% elif preview %}
+<section class="box"><h2>送审预览</h2>
+{% if preview.problem %}<p>{{ preview.problem }}。请在 KnowledgeProbe 研究页选择逐字引文、保存核对结论，然后重新同步进度。</p>{% endif %}
+{% for e in preview.entries %}<p><b>{{ e.statement }}</b></p><blockquote>{{ e.quote }}</blockquote><small>{{ e.position }} · {{ e.checked }} · {{ e.url }}</small>{% endfor %}
+{% for gap in preview.gaps %}<p>待补查　{{ gap }}</p>{% endfor %}
+{% if preview.report and not preview.problem %}
+<form method="post"><input type="hidden" name="attempt" value="{{ j.attempt }}"><input type="hidden" name="fingerprint" value="{{ preview.digest }}">{{ auth() }}<button name="action" value="submit" class="primary">送至待我处理 · {{ preview.entries|length }} 条依据</button></form>
+{% endif %}</section>{% endif %}
+{% if progress %}{% for g in progress.goals %}
+<h2 style="margin-top:22px">{{ '查到的材料 · 尚待核对' if g.refs else '仍缺正文依据' }}</h2>
+{% for e in g.refs %}<blockquote>{{ e.quote }}</blockquote><small>{% if safe_url(e.url) %}<a href="{{ safe_url(e.url) }}" rel="noopener noreferrer" target="_blank">{{ e.title or e.url }} ↗</a>{% else %}{{ e.title }}{% endif %}　{{ e.origin }}</small>{% endfor %}
+{% endfor %}{% endif %}
+</div>
+<aside><section><h2>原任务</h2><p>第 {{ j.revision }} 版计划 · {{ j.cost }} 点 / 次</p><small>尝试号 {{ j.operation }}<br>研究编号 {{ j.remote or '尚未确认' }}</small>
+{% if j.remote and port %}<p id="kp-local" data-port="{{ port }}" data-id="{{ j.remote }}"><small>请在服务所在机器的 KnowledgeProbe 研究页按编号查看。</small></p>{% endif %}
+{% if not f and (j.state in active_states or j.state=='completed') %}
+<form method="post"><input type="hidden" name="attempt" value="{{ j.attempt }}">{{ auth() }}<button name="action" value="sync" class="primary">同步进度</button>
+{% if j.state in active_states %}<button name="action" style="margin-top:12px" value="stop">请求停止</button>{% endif %}</form>{% endif %}
+<a href="{{ base }}/run/{{ j.id }}">刷新查看</a></section>
+<section><h2>查询范围</h2><small>{{ params.scope }} · {{ params.budget }} 个站点以内<br>{{ '允许联网' if params.online else '本地存档' }} · {{ '启用模型' if params.models_selected else '不调用模型' }}</small></section></aside></div>
+{% endif %}
+</section>
+<script>
+(()=>{
+ const watch=document.getElementById('watch-probe');
+ if(watch){
+   let count=0;
+   const poll=async()=>{
+     if(document.hidden){setTimeout(poll,6000);return}
+     try{
+       const res=await fetch(location.pathname+'/progress',{cache:'no-store'});
+       if(!res.ok)throw Error();
+       const job=await res.json();
+       watch.textContent=job.label+' · '+job.stage+' · 已查 '+job.read+' 个站点';
+       if(job.state==='running'&&++count<120)setTimeout(poll,6000);
+       else watch.textContent+='。请同步进度保存回执。';
+     }catch{watch.textContent='进度更新暂停，请手动同步。'}
+   };
+   setTimeout(poll,6000);
+ }
+ const local=document.getElementById('kp-local');
+ if(local&&['localhost','127.0.0.1','[::1]'].includes(location.hostname)){
+   const a=document.createElement('a');a.href='http://127.0.0.1:'+local.dataset.port+'/research#'+local.dataset.id;
+   a.textContent='在 KnowledgeProbe 核对 ↗';a.target='_blank';a.rel='noopener noreferrer';local.replaceChildren(a);
+ }
+ document.querySelectorAll('.kp form').forEach(form=>form.addEventListener('submit',e=>{
+   if(form.dataset.busy){e.preventDefault();return}
+   form.dataset.busy='1';
+ }));
+ window.addEventListener('pageshow',()=>document.querySelectorAll('.kp form').forEach(f=>delete f.dataset.busy));
+})();
+</script>
+{% endblock %}

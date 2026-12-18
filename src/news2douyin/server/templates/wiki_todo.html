@@ -1,0 +1,22 @@
+{% extends 'base.html' %}
+{% block title %}待我处理 · News2Douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_desk_style.html' %}
+<section class="ns kd">
+ <div class="title"><h1>待我处理</h1><a href="/wiki/feedback">全部研究成果 →</a></div>
+ <div class="layout"><div>
+ {% if not (reports.total or changes or conflicts or pending) %}<div class="box">暂时没有需要裁决的内容。<a href="/wiki/discovery">查看研究进展 →</a></div>{% endif %}
+ {% for title,count,href,rows in [('研究回传',reports.total,'/wiki/feedback?state=pending',reports['items']),('结论分歧',conflicts|length,'/wiki/claims?state=conflict',conflicts),('导入修改',changes|length,'/wiki/review',changes),('待核对主张',pending|length,'/wiki/claims?state=pending',pending)] %}
+ {% if count %}<div class="line"><h2>{{ title }}　<small>{{ count }}</small></h2><a href="{{ href }}">全部 →</a></div>
+ <div class="feed">{% for r in rows[:10] %}
+ <a class="entry" href="{{ r.url if r.task_id else '/wiki/review/'~r.key if r.path else '/wiki/claims/group/'~r.key }}">
+ <div><b>{{ r.path if r.path else r.title }}</b><small>{% if r.path %}{{ r.reason }} · 批次 {{ r.job[:10] }}{% else %}{{ r.subject }} · {{ r.domain }}　{{ r.predicate or r.day }}{% endif %}</small></div>
+ <span class="flag {{ 'warn' if r.alternatives or r.path else '' }}">{{ '对照原文' if r.path else '核对报告' if r.task_id else '比较主张' }} →</span>
+ </a>{% endfor %}</div>{% endif %}{% endfor %}
+ </div><aside><section><h2>历史与撤回</h2>
+ <a href="/wiki/feedback?state=posted">已采纳的研究</a><a href="/wiki/review?past=true">已合并的修改</a>
+ <a href="/wiki/inbox">导入批次与撤销</a><a href="/wiki/claims">主张归并</a></section>
+ <section><h2>等待补充</h2><a href="/wiki/feedback?state=missing">尚未回传 · {{ reports.counts.missing }}</a>
+ <a href="/wiki/feedback?state=open">需补充证据 · {{ reports.counts.open }}</a></section></aside></div></section>
+{% endblock %}

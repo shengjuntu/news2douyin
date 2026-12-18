@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT/'src'))
 from news2douyin.server.wiki_inbox import register
 from news2douyin.server.wiki_pages import register as register_pages
 from news2douyin.server.template_filters import local_ts
+from news2douyin.server.navigation import navigation, WIKI_ADMIN
 
 
 def build(root,dispatch_options=None):
@@ -33,7 +34,9 @@ def build(root,dispatch_options=None):
                       autoescape=select_autoescape(['html']))
     env.filters['local_ts'] = local_ts
     def render(template, **context):
-        return HTMLResponse(env.get_template(template).render(inbox_only=True, **context))
+        shell=navigation(template,'wiki')
+        shell.update(group='wiki',areas=(),admin=WIKI_ADMIN,sections=navigation('wiki_home')['sections'])
+        return HTMLResponse(env.get_template(template).render(inbox_only=True,shell=shell, **context))
     register(app, root, render)
     register_pages(app, root, render,dispatch_options=dispatch_options)
 

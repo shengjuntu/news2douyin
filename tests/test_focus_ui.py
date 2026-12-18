@@ -26,7 +26,7 @@ def render(**values):
 
 def test_new_topic_default_is_description_and_manual_editor_starts_closed():
     page = render()
-    assert '<h1>焦点</h1>' in page and '新建焦点' in page
+    assert '<h1>我的专题</h1>' in page and '新建专题' in page
     assert 'id="topic-description"' in page and 'id="topic-generate"' in page
     assert 'id="topic-preview" hidden' in page
     assert 'id="desk-editor" class="card focus-manual"' in page
@@ -44,6 +44,7 @@ def test_existing_topic_retains_material_timeline_research_and_escaped_descripti
     context = dict(w=watch,data=vars(watch),watches=[watch],intent_definition={
         'description':description,'spec':{'name':'军援变化','entities':[],'relations':[]},'method':'model'})
     page = render(**context)
+    assert '/workbench/new?watch=w_example' in page and '新建研究项目' in page and '查看相关知识' in page
     assert description not in page
     assert '&lt;/textarea&gt;&lt;script&gt;bad()&lt;/script&gt;' in page
     assert 'id="focus-form"' not in page  # One source of truth for natural-language scopes.

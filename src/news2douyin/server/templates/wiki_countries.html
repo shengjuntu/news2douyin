@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}{{ subject or '选择国家与地区' }} · 知识体系{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_desk_style.html' %}
+<section class="ns kd">
+ <div class="title"><h1>知识体系</h1><div class="ns-links"><a href="/wiki/atlas">覆盖矩阵</a><a href="/wiki/country-plan">国别规划</a><a href="/wiki/atlas/templates">问题模板</a></div></div>
+ <div class="layout">
+  <div>
+   <form class="search" action="/wiki/countries">
+   <input list="countries" name="subject" aria-label="国家与地区" value="{{ subject }}" maxlength="80" placeholder="输入国家或地区，如越南" required>
+   <datalist id="countries">{% for s in subjects %}<option value="{{ s }}">{% endfor %}</datalist><button>查看</button></form>
+   {% if unknown %}<p role="alert">没有找到这个对象。请从下拉目录选择或<a href="/wiki/country-plan/edit?scope=focus">设置新的研究重点</a>。</p>
+   {% elif not subject %}<div class="empty">选择一个国家，查看已核实的结论和还缺哪些材料。<br><a href="/wiki/countries?subject=越南">打开越南档案 →</a></div>
+   {% else %}
+   <div class="line"><h1>{{ subject }}</h1><a class="ns-btn" href="{{ url('/wiki/schedule',subject=subject,create=1) }}#editor">＋ 登记问题</a></div>
+   <p class="quiet">领域进度按国别目标计算。近 7 天的新线索需核对后才能作为依据。</p>
+   {% if truncated %}<p class="quiet">仅列最近 2,000 组命中，完整列表见每日增量。</p>{% endif %}
+   <div class="feed">
+   {% set first=namespace(opened=false) %}
+   {% for r in rows %}{% set c=r.cell %}{% set args={'subject':subject,'domain':c.domain} %}
+   <details style="border-bottom:1px solid var(--rule);padding:14px 0" {% if r.hits or (r.questions and not first.opened) %}{% set first.opened=true %}open{% endif %}>
+    <summary><b style="color:var(--ink);font-size:16px">{{ c.domain }}</b>　<span class="flag {{ 'good' if c.state=='met' else 'warn' if c.state=='review' else '' }}">{{ labels[c.state] }}</span>
+     {% if r.hits %}　<span class="ns-tag">{{ r.hits }} 题有新线索</span>{% endif %}
+     <div style="margin-left:18px"><small>{{ r.questions|length }} 道题　·　{{ r.confirmed }} 道已核对{% if c.total %}　·　目标达成 {{ c.covered }}/{{ c.total }}{% endif %}</small></div>
+    </summary>
+    {% for q in r.questions %}
+    <section class="box" style="margin-top:10px">
+     <div class="line"><a href="/wiki/atlas/question/{{ q.id }}"><b>{{ q.title }}</b></a><small>已确认 L{{ q.confirmed }} / 目标 L{{ q.target }}</small></div>
+     {% if q.coverage=='stale' %}<p class="quiet">旧依据已变化，需要复核。</p>{% elif q.confirmed %}<p>{{ q.conclusion }}</p>{% else %}<p class="quiet">缺少有效的核对记录。</p>{% endif %}
+     {% for h in q.hits[:3] %}<p><span class="flag">新线索</span> <a href="{{ h.href }}">{{ h.title }}</a> <small>{{ h.day }}</small></p>{% endfor %}
+     <div class="ns-links"><a href="/wiki/reader?question={{ q.id }}">查资料</a><a href="/wiki/atlas/question/{{ q.id }}">核对依据</a><a href="/wiki/branches?q={{ q.id }}">研究分支</a><a href="/wiki/probe/question/{{ q.id }}">补充研究 →</a></div>
+    </section>{% endfor %}
+    {% for check in c.checks if not check.id %}<p>待建题　{{ check.title }}</p>{% endfor %}
+    <div class="ns-links" style="margin:10px 0 0 18px"><a href="{{ url('/wiki/country-plan/cell',**args) }}">查看目标和缺口</a>
+    <a href="{{ url('/wiki/atlas/templates',**args) }}">从模板建题</a>
+    <a href="{{ url('/wiki/schedule',create=1,**args) }}#editor">自定义问题</a></div>
+   </details>{% endfor %}
+   </div>{% endif %}
+  </div>
+  <aside><section><h2>已关注或建题</h2><div>
+  {% for s in names[:18] %}<a class="pill" href="{{ url('/wiki/countries',subject=s) }}">{{ s }}</a>{% else %}<p class="quiet">还没有研究对象。</p>{% endfor %}</div>
+  <a href="{{ url('/wiki/country-plan/edit',scope='focus',subject=subject) }}">＋ 设置单国重点</a></section>
+  {% if subject and not unknown %}<section><h2>相关资料</h2><a href="{{ url('/wiki',q=subject) }}">搜索卡片</a><a href="{{ url('/wiki/reader',subject=subject) }}">按问题阅读</a><a href="{{ url('/wiki/claims',search=subject) }}">查看主张与分歧</a></section>{% endif %}
+  {% if not inbox_only %}<a href="/country-reference.html">国家与地区目录 →</a>{% endif %}</aside>
+ </div>
+</section>
+{% endblock %}

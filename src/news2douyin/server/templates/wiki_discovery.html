@@ -1,0 +1,32 @@
+{% extends 'base.html' %}
+{% block title %}知识发现 · News2Douyin{% endblock %}
+{% block graph_libraries %}{% endblock %}
+{% block content %}
+{% include 'wiki_desk_style.html' %}
+<section class="ns kd">
+ <div class="title"><h1>知识发现</h1><a href="/wiki/daily" class="ns-btn">查看每日增量 →</a></div>
+ <div class="layout"><div>
+ <form class="search"><input type="search" name="subject" maxlength="80" value="{{ subject }}" aria-label="筛选研究对象" placeholder="按国家或对象筛选"><button>筛选</button></form>
+ <div class="line"><h2>值得跟进的问题　<small>{{ total }} 道</small></h2>{% if subject %}<a href="/wiki/discovery">显示全部</a>{% endif %}</div>
+ <p class="quiet">同一问题的线索合在一起，近 7 天重复的材料只列一次。{% if truncated %}当前仅汇总最近 2,000 组。{% endif %}</p>
+ <div class="feed">
+ {% for q in rows %}
+ <article style="padding:18px 0;border-bottom:1px solid var(--rule)">
+ <div class="line"><a href="{{ url('/wiki/countries',subject=q.subject) }}">{{ q.subject }} · {{ q.domain }}</a><small>确认 L{{ q.confirmed }} / 目标 L{{ q.target }}</small></div>
+ <h2 style="margin:8px 0 10px"><a style="color:inherit" href="/wiki/atlas/question/{{ q.id }}">{{ q.title }}</a></h2>
+ <div class="ns-links">{% if q.need %}<span class="flag warn">{{ '需复核' if q.coverage=='stale' else '待补查' }}</span>{% endif %}
+ {% if q.planned %}<span class="flag">已入今日计划</span>{% endif %}
+ {% if q.run %}<a class="flag good" href="{{ '/wiki/probe/run/'~q.run.id if q.run.operation.startswith('kp-') else '/wiki/dispatch?job='~q.run.id~'#jobs' }}">{{ states[q.run.state] }} →</a>{% endif %}
+ {% if q.hits %}<span class="flag">{{ q.hits|length }} 组新线索</span>{% endif %}
+ <a href="/wiki/reader?question={{ q.id }}">已有资料</a>{% if not q.run %}<a href="/wiki/probe/question/{{ q.id }}">补充研究 →</a>{% endif %}
+ </div>
+ {% if q.hits %}<details><summary>查看线索与出处</summary>{% for h in q.hits %}<p><small>{{ h.day }}</small>　<a href="{{ h.href }}">{{ h.title }}</a></p>{% endfor %}</details>{% endif %}
+ </article>{% else %}<div class="empty">暂时没有需要跟进的问题。<a href="/wiki/countries">查看国别档案</a>，或从每日增量发现新问题。</div>{% endfor %}
+ </div>
+ <div class="line">{% if start %}<a href="{{ url('/wiki/discovery',subject=subject,start=[0,start-25]|max) }}">上一页</a>{% endif %}{% if start+25<total %}<a href="{{ url('/wiki/discovery',subject=subject,start=start+25) }}">下一页</a>{% endif %}</div>
+ </div>
+ <aside><section><h2>今日研究</h2><p class="quiet">{{ scheduled }} 道题已列入计划</p>
+ <a href="/wiki/research-budget">安排今日计划</a><a href="/wiki/dispatch">查看派发记录</a><a href="/wiki/feedback?state=open">继续补证</a></section>
+ <section><h2>发现新问题</h2><a href="/wiki/daily?route=suggestions">待评估的建题建议</a><a href="/wiki/explore">从卡片追查关联</a><a href="/wiki/schedule?create=1#editor">手动登记问题</a></section></aside>
+ </div></section>
+{% endblock %}

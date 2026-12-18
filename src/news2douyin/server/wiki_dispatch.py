@@ -182,7 +182,7 @@ class Dispatcher:
         return dict(day=b['day'],mode=b['mode'],spent=b['spent'],remaining=b['remaining'],
                     active=b['active'],parallel=b['parallel'],total=len(rows),items=rows[offset:offset+limit])
 
-    def _reserve(self,conn,j,target):
+    def _reserve(self,conn,j,target,*,prepare=None):
         cfg=self.config
         plan=_plan(self.core,conn,j['day'],j['revision'],j['plan'])
         item=next((x for x in plan['items'] if x['key']==j['item']),None)
@@ -198,8 +198,9 @@ class Dispatcher:
         if active>=cfg.parallel:
             raise ValueError('在途任务已达并发上限，请先核对状态。')
         attempt=j['attempt']+1
-        operation='wiki-'+j['id']+'-'+str(attempt)
-        return dict(operation=operation,attempt=attempt,payload=encode(rd.payload(target,item,operation)),
+        operation=('kp-' if prepare else 'wiki-')+j['id']+'-'+str(attempt)
+        request=prepare(item,operation) if prepare else rd.payload(target,item,operation)
+        return dict(operation=operation,attempt=attempt,payload=encode(request),
                     remote='',session='',run='',state='sending',note='已预占点数，记录提交编号和请求。')
 
     def act(self,action,task_id,attempt):
@@ -211,6 +212,8 @@ class Dispatcher:
         with _write(self.core) as conn:
             j=_find(conn,mode,task_id)
             state=j['state']
+            if j['operation'].startswith('kp-'):
+                raise ValueError('请从 KnowledgeProbe 详情核对或停止研究。')
             if j['binding']!=binding:
                 raise ValueError('连接或凭据已更换。请恢复原绑定核对任务，不会跨凭据重发。')
             if action=='claim' and attempt!=0:
